@@ -574,6 +574,9 @@ function showStart() {
     el('div', { class: 'mode-grid' },
       el('div', { class: 'mode-card', onclick: () => start('scenario') }, el('h4', {}, '🎬 Mode scénarisé'), el('p', {}, 'Choisissez une intervention préparée, avec un briefing et des objectifs. Idéal pour apprendre.')),
       el('div', { class: 'mode-card', onclick: () => start('libre') }, el('h4', {}, '🌐 Mode libre'), el('p', {}, 'Une garde complète : les appels arrivent en continu, parfois en même temps. Lieux, appelants et événements changent à chaque partie.'))),
+    el('div', { class: 'pwa-install install-hint' + (pwa.installed ? ' hidden' : '') },
+      el('span', {}, '📲 Envie de l\'avoir comme une appli (plein écran, icône sur l\'écran d\'accueil, jouable hors ligne) ? C\'est facultatif.'),
+      el('button', { class: 'btn sm primary' }, 'Installer')),
     el('h3', {}, 'État des composants'), status));
 }
 

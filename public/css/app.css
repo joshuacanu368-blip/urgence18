@@ -262,6 +262,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12px; } .tbl th, 
    ===================================================================== */
 #mnav { display: none; }
 
+.install-hint { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; padding: 10px 12px; border: 1px dashed #3aa0ff88; border-radius: 8px; background: #3aa0ff12; font-size: 13px; }
+.install-hint span { flex: 1; }
+.install-hint.hidden, .pwa-install.hidden { display: none; }
+
 /* Bannière de mise à jour (PWA) */
 .update-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 3500; display: flex; align-items: center; gap: 10px;
   background: #0f1a33; border: 1px solid var(--accent, #3aa0ff); border-radius: 10px; padding: 10px 14px; box-shadow: 0 6px 30px #000a; max-width: calc(100vw - 24px); }

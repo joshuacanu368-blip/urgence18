@@ -22,7 +22,8 @@ const OfflineGrid = L.GridLayer.extend({
 });
 
 export function initMap() {
-  map = L.map('map', { zoomControl: true, attributionControl: true, preferCanvas: false }).setView([43.66, 4.70], 10);
+  // trackResize désactivé : refreshSize() s'en charge, seulement quand la carte est visible
+  map = L.map('map', { zoomControl: true, attributionControl: true, preferCanvas: false, trackResize: false }).setView([43.66, 4.70], 10);
   layers.plan = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'dark-tiles', attribution: '© OpenStreetMap' });
   layers.ign = L.tileLayer(IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), { maxZoom: 19, className: 'dark-tiles', attribution: '© IGN Géoplateforme' });
   layers.sat = L.tileLayer(IGN('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'), { maxZoom: 19, attribution: '© IGN Géoplateforme (orthophotos)' });
@@ -88,14 +89,20 @@ export function removeIncident(id) { if (iMarkers[id]) { map.removeLayer(iMarker
 // Une carte cachée (affichage téléphone) a une taille nulle : on mémorise le cadrage et on l'applique à l'affichage.
 let pendingView = null;
 const visible = () => map.getContainer().clientWidth > 0 && map.getContainer().clientHeight > 0;
+let flying = null; // cadrage en cours d'animation
 function applyView(v) {
+  flying = v; map.once('moveend', () => { flying = null; });
   try {
     if (v.bounds) map.flyToBounds(v.bounds, { maxZoom: 16, duration: 0.6 });
     else map.flyTo(v.latlng, v.zoom, { duration: 0.8 });
   } catch { try { v.bounds ? map.fitBounds(v.bounds) : map.setView(v.latlng, v.zoom); } catch {} }
 }
 function view(v) { if (visible()) { pendingView = null; applyView(v); } else pendingView = v; }
-export function refreshSize() { map.invalidateSize(); if (pendingView && visible()) { const v = pendingView; pendingView = null; map.setView(v.latlng || v.bounds.getCenter(), v.zoom || 15); if (v.bounds) map.fitBounds(v.bounds, { maxZoom: 16 }); } }
+export function refreshSize() {
+  // Carte cachée : on arrête une éventuelle animation (sinon calculs sur une taille nulle → NaN)
+  if (!visible()) { if (flying) { pendingView = flying; flying = null; try { map.stop(); } catch {} } return; }
+  map.invalidateSize();
+  if (pendingView) { const v = pendingView; pendingView = null; map.setView(v.latlng || v.bounds.getCenter(), v.zoom || 15); if (v.bounds) map.fitBounds(v.bounds, { maxZoom: 16 }); } }
 
 export function focus(latlng, zoom = 15) { view({ latlng, zoom }); }
 

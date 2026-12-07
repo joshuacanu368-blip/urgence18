@@ -16,8 +16,10 @@ export async function initPWA(opts = {}) {
     Object.assign(pwa, { version: v.version, build: v.build, notes: v.notes, date: v.date });
   } catch { /* hors ligne : la version en cache s'affichera plus tard */ }
 
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; pwa.canInstall = true; });
-  window.addEventListener('appinstalled', () => { pwa.installed = true; pwa.canInstall = false; toast('URGENCE 18 est installé sur cet appareil.', 'ok'); });
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; pwa.canInstall = true; updateInstallUI(); });
+  window.addEventListener('appinstalled', () => { pwa.installed = true; pwa.canInstall = false; updateInstallUI(); toast('URGENCE 18 est installé sur cet appareil.', 'ok'); });
+  document.addEventListener('click', (e) => { if (e.target.closest('button.pwa-install, .pwa-install button')) installApp(); });
+  updateInstallUI();
 
   $('#btnUpdate')?.addEventListener('click', applyUpdate);
   $('#btnUpdateLater')?.addEventListener('click', () => $('#updateBar').classList.add('hidden'));
@@ -38,6 +40,12 @@ export async function initPWA(opts = {}) {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
   } catch (e) { console.warn('Service worker non enregistré :', e.message); }
   return pwa;
+}
+
+// Les boutons « Installer » (classe pwa-install) sont visibles tant que le jeu n'est pas installé.
+// Installer reste facultatif : le jeu se joue directement dans la page.
+export function updateInstallUI() {
+  for (const b of document.querySelectorAll('.pwa-install')) b.classList.toggle('hidden', pwa.installed);
 }
 
 async function showUpdate() {
@@ -73,7 +81,8 @@ export async function installApp() {
     return;
   }
   deferredPrompt.prompt();
-  await deferredPrompt.userChoice.catch(() => {});
+  const choice = await deferredPrompt.userChoice.catch(() => null);
+  if (choice?.outcome === 'accepted') { pwa.installed = true; updateInstallUI(); }
   deferredPrompt = null; pwa.canInstall = false;
 }
 
