@@ -1,0 +1,120 @@
+# URGENCE 18 — Simulateur de régulation des secours
+
+Simulation **fictive et pédagogique** d'un poste d'opérateur de centre de traitement de l'alerte (sapeurs-pompiers).
+Ne jamais l'utiliser pour de vraies urgences : en cas d'urgence réelle, composez le **18** ou le **112**.
+
+100 % gratuit : aucune clé, aucun abonnement, aucune API payante.
+
+## Jouer en ligne / installer l'application (recommandé)
+
+Le jeu est publié gratuitement sur GitHub Pages (l'adresse figure en haut de la page GitHub du projet, rubrique « About »).
+Aucune installation de Node.js n'est nécessaire dans ce cas.
+
+**Installer sur téléphone ou PC (PWA)** :
+- Android / Chrome / Edge : ouvrez l'adresse, puis menu ⋮ → « Installer l'application » (ou ⚙ Paramètres du jeu → 📲 Installer l'application).
+- iPhone / Safari : bouton Partager ⬆ → « Sur l'écran d'accueil ».
+
+L'application installée s'ouvre en plein écran, fonctionne aussi sans connexion (avec le fond de carte simplifié et le répertoire d'adresses intégré), et le micro fonctionne directement (connexion sécurisée HTTPS).
+
+**Mises à jour** : quand une nouvelle version est publiée, un bandeau « 🔄 Mise à jour disponible » apparaît en bas de l'écran. Un clic sur **Mettre à jour** suffit : rien à réinstaller, la progression (XP, succès, historique) est conservée sur l'appareil. Vous pouvez aussi forcer la vérification dans ⚙ Paramètres → « Rechercher une mise à jour ».
+
+Note : en version en ligne, la progression est enregistrée dans le navigateur de chaque appareil (elle ne passe pas d'un appareil à l'autre).
+
+## Lancer le jeu sur le PC (version locale)
+
+1. Double-cliquez sur **`Lancer URGENCE 18.bat`**.
+2. Le navigateur s'ouvre sur http://localhost:3018 (Edge ou Chrome conseillés pour le micro).
+3. Pour arrêter : fermez la fenêtre noire.
+
+Prérequis : Node.js 22.13 ou plus récent (déjà installé sur ce PC : v24).
+
+### Micro
+Le micro s'ouvre tout seul quand vous décrochez et reste ouvert : parlez normalement, chaque phrase est envoyée quand vous faites une pause.
+Cliquez sur 🎙 (ou F2) pour **couper** le micro, recliquez pour le réactiver. Ce que dit l'appelant dans les haut-parleurs est filtré pour ne pas être pris pour vos paroles (un casque reste plus confortable).
+
+### Jouer sur téléphone
+1. Double-cliquez sur **`Lancer URGENCE 18 (telephone).bat`** sur le PC (acceptez le pare-feu Windows en « réseau privé » si demandé).
+2. La fenêtre noire affiche une adresse du type `http://192.168.1.20:3018` : ouvrez-la sur le téléphone, connecté au même Wi-Fi.
+3. L'écran s'organise en 4 onglets en bas : Appels (+ fiche), Appel (conversation, localisation), Carte / moyens, Radio.
+4. Micro : depuis une adresse `http://192.168…`, les navigateurs de téléphone bloquent souvent le micro de la page (sécurité). Utilisez alors le **micro de dictée du clavier** du téléphone dans la zone de texte : le résultat est le même.
+
+## Ce qui fonctionne (version 0.1)
+
+| Domaine | État |
+|---|---|
+| Interface plein écran (téléphonie / fiche à gauche, conversation au centre, carte + moyens à droite, radio en bas) | ✅ |
+| Appels entrants : sonnerie, clignotement, chrono d'attente, décrocher / attente / reprendre / raccrocher, appels multiples, appel perdu puis rappel | ✅ |
+| 7 profils d'appelants (homme, femme, personne âgée, adolescent, paniqué, calme, confus) avec voix et réactions différentes | ✅ |
+| Dialogue libre : ~60 types de questions et ~35 conseils reconnus, phrases reformulées ou incomplètes, mémoire par appel, stress, répétitions, interruptions, silences | ✅ (moteur intégré, hors ligne) |
+| IA locale Ollama (facultative) pour reformuler les réponses de façon encore plus naturelle | ✅ si Ollama est installé |
+| Micro → texte (reconnaissance vocale du navigateur), lecture vocale des réponses (voix Windows), repli clavier | ✅ |
+| Localisation : extraction automatique de l'adresse dans la conversation, recherche API Adresse, résultats avec fiabilité, validation, marqueur, coordonnées dans la fiche | ✅ |
+| Cas difficiles : adresse incomplète, appelant qui ne connaît pas l'adresse, sur une route (panneaux, direction), zone isolée (GPS), erreur de commune | ✅ |
+| Fiche de traitement : identification, compléments, qualification 3 niveaux, gravité, 8 raccourcis actifs, proposition de moyens | ✅ |
+| Carte : plan OSM, plan IGN, satellite IGN, fond hors ligne, casernes, véhicules animés sur de vrais itinéraires, secteurs, mesure de distance | ✅ |
+| 9 casernes fictives + SMUR, 49 véhicules (VSAV, FPT, EPA, VSR, CCF, VL, VTU, VPL, SMUR), 10 statuts colorés | ✅ |
+| Engagement, console radio automatique (départ, arrivée, reconnaissance, bilan, renfort, fin, transport, retour), acquittement | ✅ |
+| 22 scénarios (SAP, incendies, opérations diverses) avec événements dynamiques | ✅ |
+| Notation sur 20 (10 critères expliqués), erreurs, oublis, bonnes décisions | ✅ |
+| Progression : XP, niveaux, 7 grades, 12 succès, 3 défis du jour, scénarios à débloquer, tableau de bord | ✅ |
+| Sauvegarde SQLite locale (`data/urgence18.db`) | ✅ |
+| Mode scénarisé et mode libre | ✅ |
+
+## Ce qui reste à faire (prochaines étapes)
+
+- **Whisper local** pour la reconnaissance vocale : aujourd'hui le micro utilise la reconnaissance intégrée au navigateur (gratuite, mais Edge/Chrome l'exécutent en ligne). Une version 100 % hors ligne avec whisper.cpp est prévue.
+- **Piper** : le branchement existe (voir ci-dessous) mais les voix doivent être téléchargées et configurées.
+- Plus de scénarios, scénarios en plusieurs appels, renforts multi-casernes.
+
+## Options gratuites pour aller plus loin
+
+### IA locale Ollama (conversations encore plus naturelles)
+1. Installez Ollama : https://ollama.com (gratuit).
+2. Dans un terminal : `ollama pull mistral` (ou `llama3.2`, `qwen2.5`…).
+3. Relancez le jeu : l'indicateur **IA** passe au vert.
+4. Pour l'utiliser depuis la version en ligne (github.io) sur le même PC, Ollama doit autoriser le site : définissez la variable d'environnement Windows `OLLAMA_ORIGINS` = `https://*.github.io` puis redémarrez Ollama.
+Le moteur intégré décide toujours *quelles* informations l'appelant donne (pour une notation juste) ; Ollama ne fait que les reformuler, avec un garde-fou qui empêche d'inventer une adresse ou un chiffre.
+
+### Voix Piper
+Créez un fichier `config.local.json` à la racine :
+```json
+{ "piperPath": "C:\\piper\\piper.exe", "piperVoices": { "homme": "C:\\piper\\fr_FR-gilles-low.onnx", "femme": "C:\\piper\\fr_FR-siwis-medium.onnx" } }
+```
+
+## Architecture
+
+```
+urgence18/
+├─ server/server.js      Serveur Node.js (sans dépendance) : fichiers, proxy API Adresse + OSRM avec cache, pont Ollama, Piper, sauvegardes
+├─ server/db.js          SQLite intégré à Node (profil, missions, cache)
+├─ server/tools/         Construction du répertoire d'adresses hors ligne (adresses réelles de la Base Adresse Nationale)
+├─ .github/workflows/    Publication automatique sur GitHub Pages à chaque modification (numéro de version unique)
+├─ public/               Le jeu complet (c'est ce dossier qui est publié en ligne)
+│   ├─ sw.js             Service worker : installation, hors ligne, détection des mises à jour
+│   ├─ manifest.webmanifest, icons/, version.json
+│   ├─ data/adresses.json  153 adresses et routes réelles du secteur d'Arles (hors ligne / générateur)
+│   └─ vendor/leaflet/   Bibliothèque de carte (incluse, plus besoin de npm install)
+├─ public/js/
+│   ├─ backend.js        Mode autonome : remplace le serveur dans le navigateur (version en ligne)
+│   ├─ pwa.js            Installation et bandeau de mise à jour
+│   ├─ dialogue.js       Compréhension des phrases, mémoire, stress, réponses
+│   ├─ ai.js             Pont Ollama + garde-fous
+│   ├─ voice.js          Micro et synthèse vocale
+│   ├─ game.js           Appels, événements dynamiques, modes
+│   ├─ fleet.js          Véhicules, itinéraires, radio, renforts
+│   ├─ location.js       Extraction et recherche d'adresses
+│   ├─ map.js            Carte Leaflet
+│   ├─ ticket.js         Fiche de traitement
+│   ├─ scoring.js        Notation sur 20
+│   ├─ progress.js       XP, grades, succès, défis
+│   └─ data/             Scénarios, casernes, qualification, profils
+└─ tests/                Tests automatiques (`npm test`)
+```
+
+## Journal des modifications
+
+- **0.3 (08/12/2026)** — publication sur GitHub Pages ; application installable (PWA) sur téléphone et PC, jouable hors ligne ; mises à jour en un clic via le bandeau « Mise à jour disponible » ; le jeu fonctionne sans serveur (sauvegarde dans le navigateur) tout en gardant la version locale `.bat`.
+- **0.2 (08/12/2026)** — fiche et panneaux qui défilent correctement, textes plus grands, bouton « Rechercher et valider l'adresse » dans la fiche ; version téléphone (onglets en bas, gros boutons, lancement réseau local) ; micro ouvert en permanence avec bouton pour le couper et filtre anti-écho ; correction d'un plantage de la carte quand elle est cachée.
+- **0.1 (07/12/2026)** — première version jouable complète (voir tableau ci-dessus).
+
+Données : © contributeurs OpenStreetMap, IGN Géoplateforme, Base Adresse Nationale (data.gouv.fr), itinéraires OSRM. Casernes, personnes, numéros (tranche 06 39 98 réservée à la fiction) et événements sont fictifs.

@@ -1,0 +1,59 @@
+# Publie automatiquement le jeu sur GitHub Pages à chaque modification envoyée sur la branche main.
+# Chaque publication reçoit un numéro de version unique : l'application installée (PWA)
+# le détecte et propose « Mettre à jour » au joueur.
+name: Publier URGENCE 18
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Tests
+        run: npm test
+
+      - name: Numéro de version
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          BUILD="${GITHUB_SHA::12}"
+          DATE="$(TZ=Europe/Paris date '+%d/%m/%Y %H:%M')"
+          NOTES="$(printf '%s' "${MSG:-Mise à jour}" | head -n1 | cut -c1-120)"
+          sed -i "s/__BUILD__/${BUILD}/" public/sw.js
+          node -e '
+            const fs = require("fs"); const f = "public/version.json";
+            const v = JSON.parse(fs.readFileSync(f, "utf8"));
+            Object.assign(v, { version: require("./package.json").version, build: process.argv[1], date: process.argv[2], notes: process.argv[3] });
+            fs.writeFileSync(f, JSON.stringify(v));
+          ' "$BUILD" "$DATE" "$NOTES"
+          cat public/version.json
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

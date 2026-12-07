@@ -1,0 +1,351 @@
+// Cœur de la simulation : appels, mémoire de chaque appel, événements dynamiques, modes de jeu.
+import { bus, pick, chance, randInt, clamp, fill, sim } from './util.js';
+import { SCENARIOS, byId } from './data/scenarios.js';
+import { makeCaller, randomName } from './data/people.js';
+import { buildFleet } from './data/stations.js';
+import { answer, spontaneous, introLine } from './dialogue.js';
+import { rephrase } from './ai.js';
+import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
+import { speak, stopSpeaking, voiceState } from './voice.js';
+import { startRing, stopRing, beep } from './audio.js';
+import * as fleet from './fleet.js';
+
+export const G = {
+  mode: null, // 'scenario' | 'libre'
+  calls: [], activeId: null, stations: [], vehicles: [], radio: [],
+  seq: 0, startedAt: 0, nextCallAt: 0, maxConcurrent: 3, paused: false,
+  unlockedDifficulty: 1, scenarioId: null,
+};
+
+export const activeCall = () => G.calls.find((c) => c.id === G.activeId) || null;
+export const callById = (id) => G.calls.find((c) => c.id === id);
+
+export function initWorld() {
+  const { stations, vehicles } = buildFleet();
+  G.stations = stations; G.vehicles = vehicles;
+  bus.emit('fleet:init');
+}
+
+// ------------------------------------------------------------------
+// Création d'un appel
+// ------------------------------------------------------------------
+function pickTemplate() {
+  const pool = SCENARIOS.filter((s) => s.difficulte <= G.unlockedDifficulty);
+  // évite de répéter les 3 derniers scénarios
+  const recent = G.calls.slice(-3).map((c) => c.tpl.id);
+  const fresh = pool.filter((s) => !recent.includes(s.id));
+  return pick(fresh.length ? fresh : pool);
+}
+
+async function chooseLocation(tpl) {
+  try {
+    if (tpl.lieu === 'route') return await randomAddress({ rural: 1 });
+    if (tpl.lieu === 'eau') return await randomAddress(chance(0.6) ? { rural: 1 } : { type: 'street', rural: 0 });
+    if (tpl.lieu === 'rue') return await randomAddress({ rural: 0, type: chance(0.6) ? 'housenumber' : 'street' });
+    return await randomAddress({ type: 'housenumber', rural: 0 });
+  } catch { return null; }
+}
+
+function chooseLocMode(tpl, caller, loc) {
+  if (tpl.lieu === 'route') return chance(0.8) ? 'road' : 'isolated';
+  if (tpl.lieu === 'eau') return loc.rural ? (chance(0.5) ? 'isolated' : 'road') : 'partial';
+  if (tpl.lieu === 'erp') return 'full';
+  if (tpl.lieu === 'rue') return pick(['partial', 'partial', 'unknown', 'full']);
+  if (caller.profile === 'confus') return chance(0.6) ? 'wrongcommune' : 'partial';
+  if (caller.profile === 'panique' || caller.profile === 'ado') return pick(['partial', 'full', 'partial', 'unknown']);
+  const r = Math.random();
+  const hard = tpl.difficulte >= 2 ? 0.15 : 0;
+  if (r < 0.55 - hard) return 'full';
+  if (r < 0.75) return 'partial';
+  if (r < 0.88) return 'wrongcommune';
+  return 'unknown';
+}
+
+const LANDMARKS = ['la pharmacie', 'la boulangerie', 'l\'école', 'un arrêt de bus', 'la poste', 'un rond-point avec une fontaine', 'un grand parking', 'l\'église', 'un bureau de tabac', 'un petit supermarché', 'un garage automobile', 'un terrain de boules'];
+
+function buildDetails(tpl, loc, mode, call) {
+  const kind = tpl.lieu === 'logement' ? (loc.numero ? 'logement' : 'maison') : tpl.lieu === 'maison' ? 'maison' : tpl.lieu === 'erp' ? 'erp' : 'exterieur';
+  const floor = kind === 'logement' ? randInt(0, 6) : 0;
+  const d = {
+    kind, floor, floors: Math.max(floor + randInt(0, 3), 2), apt: kind === 'logement' ? `${floor}${randInt(1, 4)}` : '', bat: chance(0.35) ? pick(['A', 'B', 'C']) : '',
+    code: `${randInt(1, 9)}${pick(['A', 'B', 'C', ''])}${randInt(10, 99)}`, interphone: call.caller.nom.toUpperCase(),
+    gate: kind === 'maison' ? pick([null, 'il est fermé, je vais vous ouvrir', `avec un code : ${randInt(1000, 9999)}`]) : null,
+    landmark: pick(LANDMARKS), friend: pick(['une amie', 'un ami', 'ma tante', 'des cousins']),
+    provenance: loc.provenance || pick(NEIGHBORS[loc.commune] || ['Arles']), direction: loc.direction || pick(NEIGHBORS[loc.commune] || ['Tarascon']),
+    etab: call.v.etab || null,
+  };
+  if (d.direction === d.provenance) d.direction = loc.commune;
+  return d;
+}
+
+export async function newCall(opts = {}) {
+  const tpl = opts.tplId ? byId[opts.tplId] : pickTemplate();
+  const caller = makeCaller(pick(tpl.profils));
+  const v = tpl.setup ? tpl.setup() : {};
+  if (v.self) { const g = caller.gender; Object.assign(v, { g, il: g === 'f' ? 'elle' : 'il', Il: g === 'f' ? 'Elle' : 'Il', le: g === 'f' ? 'la' : 'le', e: g === 'f' ? 'e' : '' }); }
+  v.il ||= 'il'; v.Il ||= 'Il'; v.le ||= 'le'; v.e ??= '';
+  v.victimeNom = randomName(v.g || 'm');
+  let loc = await chooseLocation(tpl);
+  if (!loc) { bus.emit('notify', { kind: 'err', text: 'Impossible de générer un lieu (répertoire d\'adresses vide ?)' }); return null; }
+  G.seq++;
+  const call = {
+    id: `A${Date.now().toString(36)}${G.seq}`, num: `${new Date().getFullYear()}-${String(4000 + G.seq * 7 + randInt(0, 6)).padStart(6, '0')}`,
+    tpl, caller, v, loc, locMode: null, locDetails: null, wrongCommune: null, knownCommunes: COMMUNES,
+    status: 'ringing', firstRingAt: Date.now(), ringStart: Date.now(), pickupAt: null, endAt: null, closedAt: null,
+    transcript: [], stress: caller.baseStress, flags: {}, advice: new Set(), adviceTimes: {}, revealed: new Set(), asked: {},
+    lastVariant: {}, lastAnswer: {}, locStage: {}, turns: 0, speaking: false,
+    counters: { reassure: 0, greet: 0, repeats: 0, panicBlocks: 0, misunderstood: 0, silences: 0, missed: 0 },
+    events: (tpl.events || []).map((e) => ({ ...e, roll: e.chanceOf == null || Math.random() < e.chanceOf })), activeEvents: [],
+    ticket: newTicket(), location: null, engaged: [], engageAt: null, engageLog: [], renforts: [], radioIds: [],
+    phase: 'appel', lastOperatorAt: 0, lastCallerAt: 0, mode: G.mode, notes: [],
+  };
+  call.hasType = (t) => call.engaged.some((id) => fleet.vehicle(id)?.type === t);
+  call.locMode = chooseLocMode(tpl, caller, loc);
+  if (call.locMode === 'wrongcommune') call.wrongCommune = pick(NEIGHBORS[loc.commune] || ['Fourques']);
+  call.locDetails = buildDetails(tpl, loc, call.locMode, call);
+  call.ticket.nom = ''; call.ticket.tel = caller.phone; // numéro présenté par l'opérateur téléphonique (fictif)
+  G.calls.push(call);
+  startRing();
+  bus.emit('call:new', call);
+  bus.emit('notify', { kind: 'call', text: `Appel entrant ${caller.phone}` });
+  return call;
+}
+
+export function newTicket() {
+  return {
+    nom: '', tel: '', adresse: '', commune: '', cp: '', gps: '', etage: '', appartement: '', digicode: '', interphone: '', repere: '', acces: '',
+    domaine: '', categorie: '', motif: '', victimes: '', gravite: 0, risques: [], vehicules: '', infos: '', shortcuts: [],
+  };
+}
+
+// ------------------------------------------------------------------
+// Téléphonie
+// ------------------------------------------------------------------
+export function addLine(call, who, text, extra = {}) {
+  const m = { who, text, t: Date.now(), ...extra };
+  call.transcript.push(m);
+  if (who === 'caller') call.lastCallerAt = m.t;
+  bus.emit('call:line', { call, m });
+  return m;
+}
+
+function updateRing() { if (G.calls.some((c) => c.status === 'ringing')) startRing(); else stopRing(); }
+
+export function pickup(id) {
+  const call = callById(id);
+  if (!call || call.status !== 'ringing') return;
+  const cur = activeCall();
+  if (cur && cur.status === 'active') hold(cur.id, true);
+  call.status = 'active';
+  call.pickupAt ||= Date.now();
+  G.activeId = call.id;
+  updateRing();
+  beep.pickup();
+  addLine(call, 'sys', `Communication établie avec le ${call.caller.phone}.`);
+  const greet = 'Sapeurs-pompiers, bonjour.';
+  addLine(call, 'op', greet);
+  call.lastOperatorAt = Date.now();
+  setTimeout(() => {
+    let text = introLine(call);
+    if (call.flags.recalled) text = 'Ça fait longtemps que j\'attends ! ' + text;
+    callerSays(call, text);
+  }, 900);
+  bus.emit('call:update', call);
+}
+
+export function hold(id, auto = false) {
+  const call = callById(id);
+  if (!call || call.status !== 'active') return;
+  call.status = 'hold';
+  call.holdAt = Date.now();
+  stopSpeaking();
+  addLine(call, 'sys', auto ? 'Appel mis en attente (prise d\'un autre appel).' : 'Appel mis en attente.');
+  if (G.activeId === id) G.activeId = id; // reste sélectionné pour la fiche
+  bus.emit('call:update', call);
+}
+
+export function resume(id) {
+  const call = callById(id);
+  if (!call || call.status !== 'hold') return;
+  const cur = activeCall();
+  if (cur && cur.id !== id && cur.status === 'active') hold(cur.id, true);
+  call.status = 'active';
+  G.activeId = id;
+  const waited = (Date.now() - call.holdAt) / 1000;
+  if (waited > 30) call.stress = clamp(call.stress + 10, 0, 100);
+  addLine(call, 'sys', 'Reprise de la communication.');
+  setTimeout(() => callerSays(call, waited > 30 ? pick(['Allô ? Vous êtes là ? J\'ai attendu longtemps !', 'Ah, enfin ! Allô ?']) : 'Oui, allô ?'), 500);
+  bus.emit('call:update', call);
+}
+
+export function hangup(id) {
+  const call = callById(id);
+  if (!call || !['active', 'hold'].includes(call.status)) return;
+  call.status = 'ended';
+  call.endAt = Date.now();
+  stopSpeaking();
+  beep.hangup();
+  addLine(call, 'sys', `Fin de communication (durée ${Math.round((call.endAt - call.pickupAt) / 1000)} s).`);
+  bus.emit('call:update', call);
+  maybeFinish(call);
+}
+
+export function select(id) { G.activeId = id; bus.emit('call:select', callById(id)); }
+
+function callerSays(call, text, { evt = false } = {}) {
+  addLine(call, 'caller', text, { evt });
+  // durée estimée de la réplique (sert à détecter les interruptions, même si la voix est coupée)
+  call.speakUntil = Date.now() + Math.min(12000, text.length * 62 / (call.caller.rate || 1));
+  if (call.status === 'active' && G.activeId === call.id) speak(text, call.caller, call.stress);
+}
+const isSpeaking = (call) => voiceState.ttsEnabled && Date.now() < (call.speakUntil || 0);
+bus.on('tts:end', () => { const c = activeCall(); if (c) c.speakUntil = 0; });
+
+// Message de l'opérateur -> réponse de l'appelant
+export async function operatorSays(text) {
+  const call = activeCall();
+  text = String(text || '').trim();
+  if (!call || !text) return;
+  if (call.status !== 'active') { bus.emit('notify', { kind: 'warn', text: 'Aucune communication en cours sur cet appel.' }); return; }
+  call.speaking = isSpeaking(call);
+  if (call.speaking) stopSpeaking();
+  addLine(call, 'op', text);
+  call.lastOperatorAt = Date.now();
+  const res = answer(call, text);
+  for (const k of res.revealedNow) bus.emit('call:fact', { call, key: k });
+  bus.emit('call:typing', { call, on: true });
+  const started = Date.now();
+  let reply = res.text;
+  if (!res.repeat) {
+    const llm = await rephrase(call, text, res.text);
+    if (llm) reply = llm;
+  }
+  const delay = Math.max(0, (call.caller.profile === 'agee' ? 1300 : call.stress > 75 ? 500 : 850) - (Date.now() - started));
+  setTimeout(() => {
+    bus.emit('call:typing', { call, on: false });
+    if (call.status !== 'active') return;
+    callerSays(call, reply);
+    if (call.flags.byeSaid && call.engaged.length) setTimeout(() => call.status === 'active' && hangup(call.id), 2500);
+    bus.emit('call:update', call);
+  }, delay);
+}
+
+// ------------------------------------------------------------------
+// Boucle de simulation
+// ------------------------------------------------------------------
+function tickCall(call, now) {
+  if (call.status === 'ringing') {
+    const ring = (now - call.ringStart) / 1000;
+    if (ring > 75) {
+      call.status = 'missed';
+      call.counters.missed++;
+      addLine(call, 'sys', 'L\'appelant a raccroché avant le décroché.');
+      bus.emit('notify', { kind: 'err', text: `Appel perdu : ${call.caller.phone} a raccroché. Il va rappeler.` });
+      updateRing(); bus.emit('call:update', call);
+      setTimeout(() => {
+        if (call.status !== 'missed') return;
+        call.status = 'ringing'; call.ringStart = Date.now(); call.flags.recalled = true; call.stress = clamp(call.stress + 20, 0, 100);
+        startRing(); bus.emit('notify', { kind: 'call', text: `${call.caller.phone} rappelle !` }); bus.emit('call:update', call);
+      }, 12000);
+    }
+    return;
+  }
+  if (call.status !== 'active') return;
+  const el = (now - call.pickupAt) / 1000;
+  // événements dynamiques pendant l'appel
+  for (const ev of call.events) {
+    if (ev.fired || !ev.roll || ev.onScene || el < ev.at) continue;
+    if (ev.when && !ev.when(call)) { if (el > ev.at + 120) ev.fired = 'skipped'; continue; }
+    const anticipated = ev.need?.some((a) => call.advice.has(a));
+    ev.fired = true; ev.firedAt = now;
+    if (anticipated && !ev.flags) { ev.handled = true; ev.anticipated = true; continue; }
+    if (ev.flags) Object.assign(call.flags, ev.flags);
+    call.stress = clamp(call.stress + (ev.stress || 0), 0, 100);
+    if (anticipated) { ev.handled = true; ev.anticipated = true; }
+    call.activeEvents.push(ev);
+    beep.alert();
+    callerSays(call, spontaneous(call, ev.say), { evt: true });
+    bus.emit('notify', { kind: 'warn', text: `Évolution sur l'appel ${call.num}` });
+  }
+  for (const ev of call.activeEvents) {
+    if (!ev.handled && !ev.failed && ev.window && now - ev.firedAt > ev.window * 1000) {
+      ev.failed = true;
+      call.stress = clamp(call.stress + 10, 0, 100);
+      callerSays(call, spontaneous(call, pick(['Qu\'est-ce que je dois faire ?! Dites-moi !', 'Allô ? Je fais quoi, là ?'])), { evt: true });
+    }
+  }
+  // silence de l'opérateur
+  const lastAct = Math.max(call.lastOperatorAt, call.lastCallerAt);
+  if (!isSpeaking(call) && call.turns > 0 && now - lastAct > 22000) {
+    call.counters.silences++;
+    call.stress = clamp(call.stress + 6, 0, 100);
+    callerSays(call, spontaneous(call, pick(['Allô ? Vous êtes toujours là ?', 'Allô ? Allô ?', 'Vous m\'entendez ? Il se passe quoi ?'])));
+  }
+}
+
+let lastTick = Date.now();
+export function tick() {
+  const now = Date.now();
+  const dt = now - lastTick; lastTick = now;
+  if (G.paused || !G.mode) return;
+  for (const c of G.calls) tickCall(c, now);
+  fleet.tick(dt);
+  if (G.mode === 'libre' && now >= G.nextCallAt) {
+    const open = G.calls.filter((c) => ['ringing', 'active', 'hold', 'missed'].includes(c.status)).length;
+    if (open < G.maxConcurrent) newCall();
+    G.nextCallAt = now + randInt(70, 150) * 1000;
+  }
+  bus.emit('tick', now);
+}
+
+// ------------------------------------------------------------------
+// Localisation et engagement
+// ------------------------------------------------------------------
+export function confirmLocation(call, r) {
+  call.location = { ...r, confirmedAt: Date.now(), beforeEngage: !call.engaged.length };
+  Object.assign(call.ticket, { adresse: r.numero ? `${r.numero} ${r.voie}` : (r.voie || r.label), commune: r.commune || '', cp: r.cp || '', gps: `${(+r.lat).toFixed(5)}, ${(+r.lon).toFixed(5)}` });
+  addLine(call, 'sys', `Localisation validée : ${r.label}`);
+  bus.emit('call:location', call);
+  bus.emit('call:update', call);
+}
+
+export function engage(call, ids) {
+  if (!call.location) { bus.emit('notify', { kind: 'err', text: 'Validez d\'abord une localisation sur la carte.' }); return false; }
+  const ok = fleet.engage(call, ids);
+  if (ok.length) {
+    call.engageAt ||= Date.now();
+    call.phase = 'engagé';
+    addLine(call, 'sys', `Engagement : ${ok.join(', ')}`);
+    beep.engage();
+    for (const r of call.renforts) if (!r.doneAt && fleet.renfortSatisfied(call, r)) { r.doneAt = Date.now(); }
+    bus.emit('call:update', call);
+  }
+  return ok.length > 0;
+}
+
+// Fin d'affaire : communication terminée ET intervention terminée (ou jamais engagée)
+export function maybeFinish(call) {
+  if (call.closedAt) return;
+  const commOver = ['ended'].includes(call.status);
+  const interOver = call.phase === 'terminée';
+  if (commOver && interOver) close(call);
+}
+
+export function close(call, reason = '') {
+  if (call.closedAt) return;
+  if (['active', 'hold'].includes(call.status)) { call.status = 'ended'; call.endAt = Date.now(); }
+  call.closedAt = Date.now();
+  call.closeReason = reason;
+  bus.emit('call:closed', call);
+}
+
+export function startMode(mode, opts = {}) {
+  G.mode = mode;
+  G.startedAt = Date.now();
+  G.scenarioId = opts.tplId || null;
+  if (mode === 'libre') G.nextCallAt = Date.now() + 2500;
+  else setTimeout(() => newCall({ tplId: opts.tplId }), 1500);
+  bus.emit('mode', mode);
+}
+
+export function setSpeed(s) { sim.speed = s; }

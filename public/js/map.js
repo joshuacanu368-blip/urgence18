@@ -1,0 +1,164 @@
+// Cartographie Leaflet : fonds OSM / IGN (gratuits, sans clé), casernes, véhicules animés,
+// interventions, itinéraires, secteurs, mesure de distance.
+import { bus, haversine, fmtDist, esc } from './util.js';
+import { STATUS } from './data/stations.js';
+import { G } from './game.js';
+
+let map, layers = {}, vMarkers = {}, vRoutes = {}, sMarkers = {}, iMarkers = {}, candLayer, sectorLayer, measure = null;
+const L = window.L;
+
+const IGN = (layer, fmt) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${fmt}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
+
+// Fond de secours hors ligne : quadrillage
+const OfflineGrid = L.GridLayer.extend({
+  createTile(coords) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0b1424'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#1b2b48'; g.strokeRect(0, 0, 256, 256);
+    g.fillStyle = '#2a3d63'; g.font = '10px monospace'; g.fillText(`${coords.z}/${coords.x}/${coords.y}`, 6, 14);
+    return c;
+  },
+});
+
+export function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: true, preferCanvas: false }).setView([43.66, 4.70], 10);
+  layers.plan = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'dark-tiles', attribution: '© OpenStreetMap' });
+  layers.ign = L.tileLayer(IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), { maxZoom: 19, className: 'dark-tiles', attribution: '© IGN Géoplateforme' });
+  layers.sat = L.tileLayer(IGN('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'), { maxZoom: 19, attribution: '© IGN Géoplateforme (orthophotos)' });
+  layers.offline = new OfflineGrid();
+  layers.plan.addTo(map);
+  L.control.layers({ 'Plan (OpenStreetMap)': layers.plan, 'Plan IGN': layers.ign, 'Satellite (IGN)': layers.sat, 'Hors ligne (quadrillage)': layers.offline }, {}, { position: 'topleft' }).addTo(map);
+  L.control.scale({ imperial: false }).addTo(map);
+  candLayer = L.layerGroup().addTo(map);
+  map.on('click', onMapClick);
+  return map;
+}
+
+export function useOffline() { if (layers.plan && map.hasLayer(layers.plan)) { map.removeLayer(layers.plan); layers.offline.addTo(map); } }
+
+// ---------- Casernes ----------
+export function drawStations() {
+  for (const s of G.stations) {
+    const icon = L.divIcon({ className: '', html: `<div class="smark ${s.smur ? 'smur' : ''}">${s.smur ? 'H' : s.id}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+    sMarkers[s.id] = L.marker([s.lat, s.lon], { icon, zIndexOffset: 100 }).addTo(map).bindPopup(() => stationPopup(s));
+  }
+}
+function stationPopup(s) {
+  const vs = s.vehicleIds.map((id) => G.vehicles.find((v) => v.id === id));
+  return `<b>${esc(s.nom)}</b><br><small>${esc(s.commune)} — ${esc(s.statut)}</small><hr style="border-color:#24375a">` +
+    vs.map((v) => `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${STATUS[v.status].color}"></span> <b>${esc(v.id)}</b> — ${STATUS[v.status].label}</div>`).join('');
+}
+
+// ---------- Véhicules ----------
+function vIcon(v) {
+  const c = STATUS[v.status]?.color || '#888';
+  return L.divIcon({ className: '', html: `<div class="vmark ${v.status}" style="background:${c}">${v.type}</div>`, iconSize: [26, 18], iconAnchor: [13, 9] });
+}
+export function updateVehicle(v) {
+  const home = ['dispo', 'indispo', 'selection', 'attente'].includes(v.status);
+  if (home) { if (vMarkers[v.id]) { map.removeLayer(vMarkers[v.id]); delete vMarkers[v.id]; } return; }
+  if (!vMarkers[v.id]) {
+    vMarkers[v.id] = L.marker(v.pos, { icon: vIcon(v), zIndexOffset: 500 }).addTo(map).bindTooltip(() => `${v.id} — ${STATUS[v.status].label}`);
+    vMarkers[v.id]._st = v.status;
+  }
+  const m = vMarkers[v.id];
+  m.setLatLng(v.pos);
+  if (m._st !== v.status) { m.setIcon(vIcon(v)); m._st = v.status; }
+}
+export function updateRoute(v) {
+  if (vRoutes[v.id]) { map.removeLayer(vRoutes[v.id]); delete vRoutes[v.id]; }
+  if (v.route && v.move) {
+    const color = STATUS[v.status]?.color || '#2f8cff';
+    vRoutes[v.id] = L.polyline(v.route.coords, { color, weight: 3, opacity: 0.65, dashArray: v.status === 'retour' ? '4 6' : null }).addTo(map);
+  }
+}
+
+// ---------- Interventions ----------
+export function setIncident(call, selected = false) {
+  if (!call.location) return;
+  const done = !!call.closedAt || call.phase === 'terminée';
+  const icon = L.divIcon({ className: '', html: `<div class="imark ${done ? 'done' : selected ? 'sel' : ''}"></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
+  if (iMarkers[call.id]) { iMarkers[call.id].setLatLng([call.location.lat, call.location.lon]).setIcon(icon); }
+  else iMarkers[call.id] = L.marker([call.location.lat, call.location.lon], { icon, zIndexOffset: 800 }).addTo(map);
+  iMarkers[call.id].bindPopup(`<b>${esc(call.num)}</b><br>${esc(call.ticket.motif || call.tpl.titre && 'Intervention')}<br><small>${esc(call.location.label)}</small>`);
+}
+export function removeIncident(id) { if (iMarkers[id]) { map.removeLayer(iMarkers[id]); delete iMarkers[id]; } }
+
+// Une carte cachée (affichage téléphone) a une taille nulle : on mémorise le cadrage et on l'applique à l'affichage.
+let pendingView = null;
+const visible = () => map.getContainer().clientWidth > 0 && map.getContainer().clientHeight > 0;
+function applyView(v) {
+  try {
+    if (v.bounds) map.flyToBounds(v.bounds, { maxZoom: 16, duration: 0.6 });
+    else map.flyTo(v.latlng, v.zoom, { duration: 0.8 });
+  } catch { try { v.bounds ? map.fitBounds(v.bounds) : map.setView(v.latlng, v.zoom); } catch {} }
+}
+function view(v) { if (visible()) { pendingView = null; applyView(v); } else pendingView = v; }
+export function refreshSize() { map.invalidateSize(); if (pendingView && visible()) { const v = pendingView; pendingView = null; map.setView(v.latlng || v.bounds.getCenter(), v.zoom || 15); if (v.bounds) map.fitBounds(v.bounds, { maxZoom: 16 }); } }
+
+export function focus(latlng, zoom = 15) { view({ latlng, zoom }); }
+
+// ---------- Résultats de recherche ----------
+export function showCandidates(results, onPick) {
+  candLayer.clearLayers();
+  results.forEach((r, i) => {
+    const icon = L.divIcon({ className: '', html: `<div class="cmark">${i + 1}</div>`, iconSize: [18, 18], iconAnchor: [9, 9] });
+    L.marker([r.lat, r.lon], { icon, zIndexOffset: 900 }).addTo(candLayer).bindTooltip(r.label).on('click', () => onPick && onPick(r, i));
+  });
+  if (results.length) {
+    view({ bounds: L.latLngBounds(results.map((r) => [r.lat, r.lon])).pad(0.4) });
+  }
+}
+export function clearCandidates() { candLayer.clearLayers(); }
+
+// ---------- Secteurs (zone de premier appel de chaque caserne) ----------
+function hull(points) {
+  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = []; for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
+  const upper = []; for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+export function toggleSectors() {
+  if (sectorLayer) { map.removeLayer(sectorLayer); sectorLayer = null; return false; }
+  sectorLayer = L.layerGroup();
+  const st = G.stations.filter((s) => !s.smur);
+  const pts = {};
+  for (let lat = 43.33; lat <= 43.92; lat += 0.008) {
+    for (let lon = 4.36; lon <= 4.98; lon += 0.01) {
+      let best = null, bd = Infinity;
+      for (const s of st) { const d = haversine([lat, lon], [s.lat, s.lon]); if (d < bd) { bd = d; best = s.id; } }
+      if (bd < 16000) (pts[best] ||= []).push([lat, lon]);
+    }
+  }
+  const colors = ['#2f8cff', '#2fbf71', '#ff9f1a', '#a07bff', '#20c6d6', '#ff3b52', '#ffd23f', '#58b4ff', '#c264ff'];
+  st.forEach((s, i) => {
+    if (!pts[s.id] || pts[s.id].length < 3) return;
+    L.polygon(hull(pts[s.id]), { color: colors[i % colors.length], weight: 1.5, fillOpacity: 0.07, dashArray: '5 5' }).addTo(sectorLayer);
+    L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: `<div class="sector-label">Secteur ${s.id}</div>`, iconSize: [80, 12], iconAnchor: [40, -14] }), interactive: false }).addTo(sectorLayer);
+  });
+  sectorLayer.addTo(map);
+  return true;
+}
+
+// ---------- Mesure de distance ----------
+export function toggleMeasure() {
+  if (measure) { measure.layer.remove(); measure = null; map.getContainer().style.cursor = ''; return false; }
+  measure = { pts: [], layer: L.layerGroup().addTo(map) };
+  map.getContainer().style.cursor = 'crosshair';
+  return true;
+}
+function onMapClick(e) {
+  if (!measure) { bus.emit('map:click', e.latlng); return; }
+  if (measure.pts.length >= 2) { measure.pts = []; measure.layer.clearLayers(); }
+  measure.pts.push([e.latlng.lat, e.latlng.lng]);
+  L.circleMarker(e.latlng, { radius: 4, color: '#ffd23f' }).addTo(measure.layer);
+  if (measure.pts.length === 2) {
+    const [a, b] = measure.pts;
+    L.polyline([a, b], { color: '#ffd23f', weight: 2, dashArray: '6 4' }).addTo(measure.layer);
+    L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { icon: L.divIcon({ className: '', html: `<span class="measure-label">${fmtDist(haversine(a, b))}</span>`, iconSize: [70, 16] }) }).addTo(measure.layer);
+  }
+}
+
+export const getMap = () => map;

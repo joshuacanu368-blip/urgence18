@@ -1,0 +1,143 @@
+// Évaluation sur 20 : 10 critères notés sur 2 points, avec explications.
+import { haversine, fmtDist, clamp } from './util.js';
+import { FACT_LABELS, ADVICE_LABELS } from './dialogue.js';
+import { TYPE_EQUIV } from './data/stations.js';
+import { vehicle } from './fleet.js';
+import { norm } from './util.js';
+
+const base = (t) => TYPE_EQUIV[t] || t;
+const r1 = (x) => Math.round(x * 10) / 10;
+
+export function evaluate(call) {
+  const tpl = call.tpl;
+  const crit = [];
+  const errors = [], forgotten = [], good = [];
+  const add = (id, label, score, detail) => crit.push({ id, label, score: r1(clamp(score, 0, 2)), max: 2, detail });
+
+  // 1. Décroché
+  const wait = call.pickupAt ? (call.pickupAt - call.firstRingAt) / 1000 : Infinity;
+  let s1 = wait <= 8 ? 2 : wait <= 15 ? 1.6 : wait <= 25 ? 1.2 : wait <= 45 ? 0.8 : wait < Infinity ? 0.4 : 0;
+  if (call.counters.missed) { s1 -= 0.4; errors.push('Un appel a été perdu avant le décroché.'); }
+  if (wait <= 8) good.push(`Décroché rapide (${Math.round(wait)} s).`);
+  add('decroche', 'Rapidité de décroché', s1, wait < Infinity ? `${Math.round(wait)} s d'attente` : 'Appel non décroché');
+
+  // 2. Interrogatoire
+  const keys = tpl.key || [];
+  const obtained = keys.filter((k) => call.revealed.has(k) || (k === 'where' && call.location));
+  const missing = keys.filter((k) => !obtained.includes(k));
+  for (const k of missing) forgotten.push(FACT_LABELS[k] || k);
+  add('interro', 'Qualité de l\'interrogatoire', keys.length ? (2 * obtained.length) / keys.length : 2, `${obtained.length}/${keys.length} informations essentielles obtenues`);
+
+  // 3. Localisation
+  let s3 = 0, d3 = 'Aucune localisation validée';
+  if (call.location) {
+    const d = haversine([call.location.lat, call.location.lon], [call.loc.lat, call.loc.lon]);
+    s3 = d <= 60 ? 2 : d <= 250 ? 1.6 : d <= 800 ? 1.1 : d <= 3000 ? 0.6 : 0.2;
+    d3 = `Écart de ${fmtDist(d)} avec le lieu réel`;
+    if (d <= 60) good.push('Localisation précise.');
+    if (d > 800) errors.push(`Localisation erronée : écart de ${fmtDist(d)} (lieu réel : ${call.loc.label}).`);
+    if (call.locDetails.kind === 'logement' && !call.ticket.etage) { s3 -= 0.3; forgotten.push('Étage / appartement non renseigné dans la fiche'); }
+    if (call.locMode === 'wrongcommune' && !call.flags.communeCorrected && norm(call.location.commune) !== norm(call.loc.commune)) errors.push('L\'appelant s\'était trompé de commune : il fallait vérifier (code postal, relecture).');
+  } else errors.push('Aucune adresse n\'a été validée sur la carte.');
+  add('loc', 'Précision de la localisation', s3, d3);
+
+  // 4. Qualification
+  const t = call.ticket;
+  let s4 = 0;
+  for (const [dom, cat, mot] of tpl.accept || [[tpl.domaine, tpl.categorie, tpl.motif]]) {
+    let s = 0;
+    if (t.domaine === dom) { s = 0.6; if (t.categorie === cat) { s = 1.2; if (t.motif === mot) s = 2; } }
+    s4 = Math.max(s4, s);
+  }
+  if (s4 === 2) good.push('Qualification exacte.');
+  else errors.push(`Qualification attendue : ${tpl.domaine} › ${tpl.categorie} › ${tpl.motif}${t.motif ? ` (saisie : ${t.domaine} › ${t.categorie} › ${t.motif})` : ' (non saisie)'}.`);
+  add('qualif', 'Pertinence de la qualification', s4, t.motif ? `${t.domaine} › ${t.categorie} › ${t.motif}` : 'Fiche non qualifiée');
+
+  // 5. Communication
+  let s5 = 1.2;
+  const panicked = call.caller.baseStress > 70 || call.activeEvents.length > 0;
+  if (call.counters.reassure > 0) { s5 += 0.4; good.push('Appelant rassuré.'); } else if (panicked) { s5 -= 0.3; errors.push('Appelant stressé jamais rassuré.'); }
+  if (call.advice.has('help_coming')) s5 += 0.4; else forgotten.push('Annoncer à l\'appelant que les secours sont en route');
+  s5 -= Math.min(0.6, call.counters.repeats * 0.15);
+  s5 -= Math.min(0.4, call.counters.misunderstood * 0.08);
+  s5 -= Math.min(0.6, call.counters.silences * 0.2);
+  if (call.counters.repeats >= 2) errors.push(`Questions répétées (${call.counters.repeats} fois).`);
+  if (call.counters.silences) errors.push(`Silences prolongés pendant l'appel (${call.counters.silences}).`);
+  add('comm', 'Communication', s5, `${call.counters.reassure} réassurance(s), ${call.counters.repeats} répétition(s), ${call.counters.silences} silence(s)`);
+
+  // 6. Choix des moyens
+  const req = { ...(tpl.moyens?.required || {}) };
+  if (tpl.smurIf && tpl.smurIf(call)) req.SMUR = Math.max(req.SMUR || 0, 1);
+  const opt = tpl.moyens?.optional || {};
+  const have = {};
+  for (const id of call.engaged) { const ty = base(vehicle(id)?.type); have[ty] = (have[ty] || 0) + 1; }
+  const reqTotal = Object.values(req).reduce((a, b) => a + b, 0) || 1;
+  const covered = Object.entries(req).reduce((a, [ty, n]) => a + Math.min(n, have[ty] || 0), 0);
+  let s6 = (2 * covered) / reqTotal;
+  for (const [ty, n] of Object.entries(req)) if ((have[ty] || 0) < n) errors.push(`Moyen manquant : ${n - (have[ty] || 0)} ${ty}.`);
+  const allowed = reqTotal + Object.values(opt).reduce((a, b) => a + b, 0) + 1;
+  if (call.engaged.length > allowed) { s6 -= 0.5; errors.push(`Moyens surdimensionnés (${call.engaged.length} engagés).`); }
+  if (call.renforts.some((r) => r.reason === 'manque')) { s6 -= 0.6; errors.push('Moyens initiaux insuffisants : le chef d\'agrès a dû demander un renfort.'); }
+  const far = call.engageLog.filter((e) => e.dist > e.bestDist * 1.6 + 1500);
+  if (far.length) { s6 -= Math.min(0.6, far.length * 0.2); errors.push(`${far.length} moyen(s) engagé(s) alors qu'un véhicule du même type était plus proche.`); }
+  if (covered === reqTotal && !far.length && call.engaged.length <= allowed && !call.renforts.some((r) => r.reason === 'manque')) good.push('Moyens adaptés et les plus proches.');
+  add('moyens', 'Choix des moyens', s6, `Engagés : ${call.engaged.join(', ') || 'aucun'}`);
+
+  // 7. Rapidité d'engagement
+  const te = call.engageAt && call.pickupAt ? (call.engageAt - call.pickupAt) / 1000 : null;
+  const s7 = te == null ? 0 : te <= 60 ? 2 : te <= 100 ? 1.6 : te <= 150 ? 1.2 : te <= 240 ? 0.8 : 0.4;
+  if (te != null && te <= 90) good.push(`Engagement rapide (${Math.round(te)} s après le décroché).`);
+  if (te == null) errors.push('Aucun moyen engagé.');
+  add('engage', 'Rapidité d\'engagement', s7, te == null ? 'Pas d\'engagement' : `${Math.round(te)} s après le décroché`);
+
+  // 8. Suivi de l'intervention
+  const myRadio = call.radioIds.length;
+  const acked = (call.radioAcked || 0);
+  let s8 = myRadio ? Math.min(1, acked / Math.max(1, Math.min(myRadio, 4))) : 0.6;
+  if (call.renforts.length) {
+    const okR = call.renforts.filter((r) => r.doneAt && r.doneAt - r.at < 120000).length;
+    s8 += call.renforts.length ? okR / call.renforts.length : 1;
+    for (const r of call.renforts) if (!r.doneAt) errors.push(`Demande de renfort non honorée (${Object.entries(r.types).map(([a, b]) => `${b} ${a}`).join(', ')}).`);
+  } else s8 += t.victimes !== '' ? 1 : 0.6;
+  if (t.victimes === '') forgotten.push('Nombre de victimes non renseigné');
+  add('suivi', 'Suivi de l\'intervention', s8, `${acked} message(s) radio acquitté(s), ${call.renforts.length} demande(s) de renfort`);
+
+  // 9. Gestion des événements
+  const evs = call.events.filter((e) => e.fired === true && !e.onScene);
+  let s9 = 2, d9 = 'Aucun événement particulier';
+  if (evs.length) {
+    const ok = evs.filter((e) => e.handled).length;
+    s9 = (2 * ok) / evs.length;
+    d9 = `${ok}/${evs.length} évolution(s) correctement gérée(s)`;
+    for (const e of evs) {
+      if (e.anticipated) good.push('Évolution anticipée par un bon conseil.');
+      else if (e.handled) good.push(`Réaction adaptée à l'évolution (${(e.need || []).map((a) => ADVICE_LABELS[a]).join(' / ')}).`);
+      else errors.push(`Évolution non gérée : il fallait conseiller « ${(e.need || []).map((a) => ADVICE_LABELS[a]).join(' » ou « ')} ».`);
+    }
+  }
+  add('events', 'Gestion des événements', s9, d9);
+
+  // 10. Respect des procédures
+  const exp = tpl.advice?.expected || [];
+  const given = exp.filter((a) => call.advice.has(a));
+  for (const a of exp) if (!call.advice.has(a)) forgotten.push(`Conseil : ${ADVICE_LABELS[a]}`);
+  for (const a of tpl.advice?.good || []) if (call.advice.has(a)) good.push(`Conseil donné : ${ADVICE_LABELS[a]}.`);
+  let s10 = exp.length ? (1.2 * given.length) / exp.length : 1.2;
+  if (call.location?.beforeEngage) s10 += 0.2;
+  if (call.flags.addressConfirmed) { s10 += 0.2; good.push('Adresse relue et confirmée avec l\'appelant.'); } else forgotten.push('Relire l\'adresse à l\'appelant pour confirmation');
+  if (call.revealed.has('callback') || call.ticket.tel) s10 += 0.2;
+  if (call.ticket.gravite > 0) s10 += 0.2; else forgotten.push('Gravité non évaluée dans la fiche');
+  add('proc', 'Respect des procédures', s10, `${given.length}/${exp.length} conseils attendus donnés`);
+
+  const note = r1(crit.reduce((a, c) => a + c.score, 0));
+  const duration = call.pickupAt ? ((call.endAt || Date.now()) - call.pickupAt) / 1000 : 0;
+  const total = (call.closedAt - call.firstRingAt) / 1000;
+  const xp = Math.round(note * 10 * (1 + 0.25 * (tpl.difficulte - 1)));
+  return {
+    note, crit, errors, forgotten: [...new Set(forgotten)], good: [...new Set(good)], xp,
+    duration, total, engaged: [...call.engaged], bilan: call.bilanText || '', titre: tpl.titre, scenario: tpl.id, difficulte: tpl.difficulte,
+    domaine: tpl.domaine, adresse: call.loc.label, locMode: call.locMode, profil: call.caller.profileLabel,
+    eventsFired: evs.length, cpr: call.flags.cprStarted || false, waitPickup: wait, engageDelay: te,
+    locError: call.location ? haversine([call.location.lat, call.location.lon], [call.loc.lat, call.loc.lon]) : null,
+  };
+}
