@@ -160,6 +160,60 @@ export function stopNeural() {
   current = [];
 }
 
+// ---------------- Son « radio » (talkie-walkie) ----------------
+// Bande très étroite (400–2700 Hz), voix un peu saturée et compressée, souffle, et le « kshhh » d'ouverture / fermeture.
+let radioIn = null, radioNodes = [];
+function radioChain() {
+  const c = ac();
+  if (!radioIn) {
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; hp.Q.value = 0.9;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2700; lp.Q.value = 1.1;
+    const pk = c.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1700; pk.gain.value = 7; pk.Q.value = 1.2;
+    const sh = c.createWaveShaper(); const k = 9, curve = new Float32Array(2048);
+    for (let i = 0; i < curve.length; i++) { const x = (i / (curve.length - 1)) * 2 - 1; curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x)); }
+    sh.curve = curve; sh.oversample = '2x';
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -30; comp.ratio.value = 8; comp.attack.value = 0.002; comp.release.value = 0.1;
+    const out = c.createGain(); out.gain.value = 0.55;
+    hp.connect(lp); lp.connect(pk); pk.connect(sh); sh.connect(comp); comp.connect(out); out.connect(c.destination);
+    radioIn = hp;
+  }
+  return radioIn;
+}
+function radioNoise(dur, level, at = 0) {
+  const c = ac();
+  const len = Math.ceil(c.sampleRate * dur), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * level * (0.7 + 0.3 * Math.sin(i / 900));
+  const s = c.createBufferSource(); s.buffer = b; s.connect(radioChain()); s.start(c.currentTime + at);
+  radioNodes.push(s); s.onended = () => { radioNodes = radioNodes.filter((n) => n !== s); };
+  return dur * 1000;
+}
+const vol = () => (audioState.muted ? 0 : Math.min(1, 0.3 + (audioState.volume ?? 0.5)));
+// « kshhh » quand l'alternat s'ouvre ou se ferme (renvoie sa durée en ms)
+export function squelch(long = false) { return radioNoise(long ? 0.22 : 0.13, 0.5 * vol()); }
+export function stopRadio() { for (const n of radioNodes) { try { n.stop(); } catch {} } radioNodes = []; }
+export function playRadio(r, seg) {
+  return new Promise((resolve) => {
+    const c = ac();
+    let data = r.audio;
+    let a = 0, z = data.length - 1;
+    while (a < z && Math.abs(data[a]) < 0.01) a++;
+    while (z > a && Math.abs(data[z]) < 0.01) z--;
+    data = data.subarray(Math.max(0, a - 200), Math.min(data.length, z + 1200));
+    if (!data.length) { resolve(); return; }
+    let peak = 0; for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+    const buf = c.createBuffer(1, data.length, r.sampleRate); buf.copyToChannel(data, 0);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const p = r.p; src.playbackRate.value = p.pitch;
+    const dur = data.length / r.sampleRate / p.pitch;
+    const g = c.createGain(); g.gain.value = (0.9 / Math.max(0.05, peak)) * vol();
+    src.connect(g); g.connect(radioChain());
+    radioNoise(dur + 0.05, 0.045 * vol()); // souffle de fond pendant qu'il parle
+    radioNodes.push(src);
+    src.onended = () => { radioNodes = radioNodes.filter((n) => n !== src); resolve(); };
+    src.start();
+  });
+}
+
 // souffle de ligne téléphonique, très discret, pendant que l'appelant parle
 function lineHiss(dur) {
   const c = ac();

@@ -23,6 +23,7 @@
       <span id="modeBadge" class="badge">—</span>
       <span id="posteBadge" class="badge poste">POSTE 112</span>
       <span id="clock" class="clock">--:--:--</span>
+      <button id="moneyBadge" class="badge money" title="Budget du centre — cliquez pour acheter des unités">💶 —</button>
       <span class="ind" id="indAI" title="Intelligence artificielle">IA</span>
       <span class="ind" id="indNet" title="Connexion Internet">NET</span>
       <span class="ind" id="indMic" title="Microphone">MIC</span>
@@ -42,7 +43,7 @@
   <main id="desk">
     <!-- ======================= GAUCHE : TÉLÉPHONIE + FICHE ======================= -->
     <section id="left" class="panel">
-      <div class="panel-h"><span>☎ Téléphonie</span><span class="count" id="callCount">0</span></div>
+      <div class="panel-h"><span>☎ Téléphonie</span><span><button class="btn sm ghost" id="btnCallNow" title="Recevoir un appel tout de suite, sans attendre">➕ Appel</button> <span class="count" id="callCount">0</span></span></div>
       <div id="callList" class="call-list"><div class="empty">Aucun appel. Lancez une mission (🎬).</div></div>
       <div class="panel-h sub"><span>📝 Fiche de traitement de l'alerte</span><span id="ticketNum" class="muted"></span></div>
       <div id="ticket" class="ticket"><div class="empty">Sélectionnez un appel.</div></div>
@@ -50,6 +51,7 @@
 
     <!-- ======================= CENTRE : CONVERSATION ======================= -->
     <section id="center" class="panel">
+      <div id="ringBar" class="ring-bar hidden"></div>
       <div class="tabs" data-tabs="center">
         <button class="tab active" data-tab="conv">💬 Conversation</button>
         <button class="tab" data-tab="loc">📍 Localisation <span id="locDot" class="dot hidden"></span></button>
@@ -117,7 +119,7 @@
           <select id="typeFilter"><option value="">Tous les types</option></select>
           <label class="chk"><input type="checkbox" id="onlyDispo"> Disponibles</label>
           <button class="btn primary sm" id="btnWizard" title="Assistant pas à pas">🚨 Assistant</button>
-          <button class="btn sm" id="btnPropose" title="Proposer les moyens les plus proches selon la fiche">⚡ Proposition</button>
+          <button class="btn sm" id="btnPropose" title="Proposer les moyens les plus proches selon la fiche">⚡ Proposition</button> <button class="btn sm" id="btnShop" title="Acheter de nouvelles unités avec le budget du centre">🛒 Acheter</button>
         </div>
         <div id="fleetList" class="fleet-list"></div>
         <div class="engage-bar">
@@ -134,7 +136,7 @@
     <section id="bottom" class="panel">
       <div class="radio">
         <div class="panel-h"><span>📻 Console radio — canal opérationnel</span>
-          <span><label class="chk"><input type="checkbox" id="radioOnlyCall"> Appel sélectionné</label> <button class="btn ghost sm" id="btnAckAll">Tout acquitter</button></span></div>
+          <span><label class="chk"><input type="checkbox" id="radioOnlyCall"> Appel sélectionné</label> <button class="btn ghost sm" id="btnRadioVoice" title="Entendre (ou non) les messages radio à voix haute">🔊 Voix radio</button> <button class="btn ghost sm" id="btnAckAll">Tout acquitter</button></span></div>
         <div id="radioLog" class="radio-log"></div>
       </div>
       <div class="notifs">
@@ -155,7 +157,6 @@
 
   <div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
   <div id="toasts"></div>
-  <div id="ringBar" class="ring-bar hidden"></div>
   <div id="updateBar" class="update-bar hidden">
     <span>🔄 <b>Mise à jour disponible</b> <small id="updateNotes"></small></span>
     <button class="btn primary sm" id="btnUpdate">Mettre à jour</button>

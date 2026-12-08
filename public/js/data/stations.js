@@ -116,6 +116,11 @@ export const HOSPITALS = [
   { id: 'CHN', nom: 'CHU de Nîmes (fictif)', lat: 43.8160, lon: 4.3440 },
 ];
 
+// Un nouvel engin (achat) rattaché à une caserne / un commissariat / un SMUR
+export function makeVehicle(type, st) {
+  return { id: '', type, station: st.id, crew: crew(VEHICLE_TYPES[type].crew, type), status: 'dispo', pos: [st.lat, st.lon], dest: null, callId: null, history: [], route: null };
+}
+
 export function buildFleet() {
   nameIdx = Math.floor(Math.random() * NOMS.length);
   const stations = [], vehicles = [];

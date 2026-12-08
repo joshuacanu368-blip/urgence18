@@ -16,7 +16,7 @@ import * as fleet from './fleet.js';
 export const G = {
   mode: null, // 'scenario' | 'libre'
   calls: [], activeId: null, stations: [], vehicles: [], radio: [],
-  seq: 0, startedAt: 0, nextCallAt: 0, maxConcurrent: 3, paused: false,
+  seq: 0, startedAt: 0, nextCallAt: 0, maxConcurrent: 3, paused: false, callsPaused: false, callGap: [70, 150],
   unlockedDifficulty: 1, scenarioId: null, poste: '112',
 };
 
@@ -32,10 +32,15 @@ export function initWorld() {
 // ------------------------------------------------------------------
 // Création d'un appel
 // ------------------------------------------------------------------
+// Appels de tous les services : au 17 on peut aussi recevoir un feu ou un malaise (il faut alors prévenir le bon service),
+// comme dans la réalité où les gens n'appellent pas toujours le bon numéro.
 function pickTemplate() {
-  const forMe = SCENARIOS.filter((s) => !s.hidden && scenarioPostes(s).includes(G.poste));
-  const unlocked = forMe.filter((s) => s.difficulte <= G.unlockedDifficulty);
-  const pool = unlocked.length ? unlocked : forMe;
+  const visible = SCENARIOS.filter((s) => !s.hidden);
+  const forMe = visible.filter((s) => scenarioPostes(s).includes(G.poste));
+  const others = visible.filter((s) => !forMe.includes(s));
+  const base = G.mixCalls !== false && others.length && Math.random() < 0.35 ? others : forMe;
+  const unlocked = base.filter((s) => s.difficulte <= G.unlockedDifficulty);
+  const pool = unlocked.length ? unlocked : base;
   // évite de répéter les 3 derniers scénarios
   const recent = G.calls.slice(-3).map((c) => c.tpl.id);
   const fresh = pool.filter((s) => !recent.includes(s.id));
@@ -326,10 +331,11 @@ export function tick() {
   for (const c of G.calls) tickCall(c, now);
   updateRing();
   fleet.tick(dt);
-  if (G.mode === 'libre' && now >= G.nextCallAt) {
+  // « pause des appels » : plus aucun nouvel appel, mais les engins, la radio et les interventions continuent
+  if (G.mode === 'libre' && !G.callsPaused && now >= G.nextCallAt) {
     const open = G.calls.filter((c) => ['ringing', 'active', 'hold', 'missed'].includes(c.status)).length;
     if (open < G.maxConcurrent) newCall();
-    G.nextCallAt = now + randInt(70, 150) * 1000;
+    G.nextCallAt = now + randInt(G.callGap[0], G.callGap[1]) * 1000;
   }
   bus.emit('tick', now);
 }
@@ -471,3 +477,23 @@ export function startMode(mode, opts = {}) {
 }
 
 export function setSpeed(s) { sim.speed = s; }
+
+// Rythme des appels (réglage) et appel immédiat
+export const CALL_PACE = {
+  calme: { label: 'Calme (un appel toutes les 2 à 3 min)', gap: [120, 200], max: 2 },
+  normal: { label: 'Normal (toutes les 1 à 2 min)', gap: [70, 150], max: 3 },
+  soutenu: { label: 'Soutenu (toutes les 30 s à 1 min)', gap: [30, 70], max: 4 },
+  nonstop: { label: 'Non-stop (sans attendre)', gap: [10, 30], max: 5 },
+};
+export function setPace(id) {
+  const p = CALL_PACE[id] || CALL_PACE.normal;
+  G.callGap = p.gap; G.maxConcurrent = p.max;
+  if (G.nextCallAt > Date.now() + p.gap[1] * 1000) G.nextCallAt = Date.now() + p.gap[0] * 1000;
+}
+export function callNow() {
+  if (!G.mode) return false;
+  G.callsPaused = false;
+  newCall();
+  G.nextCallAt = Date.now() + randInt(G.callGap[0], G.callGap[1]) * 1000;
+  return true;
+}

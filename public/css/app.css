@@ -409,3 +409,18 @@ html, body { max-width: 100%; overflow-x: hidden; }
 }
 @media (max-width: 430px) { .ring-bar .rb-long { display: none; } .ring-bar { flex-wrap: nowrap; } .ring-bar .btn { white-space: nowrap; } }
 @media (max-width: 430px) { .ring-bar b { white-space: nowrap; } .ring-bar .btn.sm { padding: 6px 8px; } }
+
+/* ---------- 0.8 ---------- */
+/* le bandeau de double appel est dans la page (il ne recouvre plus les onglets) */
+.ring-bar { position: static; transform: none; margin: 4px 6px 0; max-width: none; box-shadow: none; flex: none; z-index: auto; }
+@media (max-width: 900px) { .ring-bar { top: auto; } }
+.pause-choices { display: grid; gap: 10px; margin-top: 10px; } .pause-choices .btn { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px; } .pause-choices small { font-weight: 400; opacity: .85; }
+.badge.money { background: #143d26; color: #9ff0c0; border: 1px solid #2fbf71; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+.shop-money { font-size: 18px; margin: 4px 0; } .shop-money b { color: #9ff0c0; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.shop-item { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line2); border-radius: 8px; padding: 8px; background: #0c1730; }
+.shop-item.off { opacity: .6; }
+.shop-item select { padding: 6px; font-size: 14px; }
+#btnRadioVoice.on { color: var(--green); }
+@media (max-width: 430px) { .badge.money { display: none; } }
+.shop-item select { background: #0a1222; color: #dfe8f7; border: 1px solid var(--line2); border-radius: 6px; } .shop-item.off select { color: #8a97ad; }
