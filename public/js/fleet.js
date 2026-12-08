@@ -1,12 +1,11 @@
 // Gestion des moyens : cycle de vie des véhicules, déplacements réels sur la carte, messages radio.
 import { bus, haversine, fill, sim, pick, fmtDist, api } from './util.js';
-import { VEHICLE_TYPES, TYPE_EQUIV, HOSPITALS, STATUS } from './data/stations.js';
+import { VEHICLE_TYPES, HOSPITALS, STATUS, baseType, requiredFor, coverage, needLabel } from './data/stations.js';
 import { G, addLine, maybeFinish } from './game.js';
 import { beep } from './audio.js';
 
 export const vehicle = (id) => G.vehicles.find((v) => v.id === id);
 export const station = (id) => G.stations.find((s) => s.id === id);
-const baseType = (t) => TYPE_EQUIV[t] || t;
 
 // Durée simulée (s) -> durée réelle (ms)
 const realMs = (simSec) => (simSec * 1000) / sim.speed;
@@ -71,8 +70,18 @@ function posAlong(route, frac) {
 }
 
 async function drive(v, to, { urgent = true, onArrive }) {
+  const vt = VEHICLE_TYPES[v.type] || {};
+  if (vt.air) { // hélicoptère : ligne droite
+    const d = haversine(v.pos, to);
+    const r = prepareRoute({ distance: d, duration: 90 + d / (vt.kmh / 3.6), coords: [v.pos, to], source: 'vol' });
+    v.route = r; v.dest = to;
+    v.move = { start: Date.now(), elapsed: 0, simDuration: r.duration, onArrive };
+    v.eta = Date.now() + realMs(r.duration);
+    bus.emit('vehicle:route', v);
+    return;
+  }
   const r = prepareRoute(await getRoute(v.pos, to));
-  const factor = (urgent ? 0.8 : 1.05) / (VEHICLE_TYPES[v.type]?.speed || 1);
+  const factor = (urgent ? 0.8 : 1.05) / (vt.speed || 1);
   v.route = r;
   v.dest = to;
   v.move = { start: Date.now(), elapsed: 0, simDuration: Math.max(40, r.duration * factor), onArrive };
@@ -124,6 +133,7 @@ function arrive(v, call) {
   if (!call.onSceneAt) {
     call.onSceneAt = Date.now();
     call.phase = 'sur les lieux';
+    bus.emit('call:onscene', { call, v });
     // Mauvaise localisation : l'équipage ne trouve pas
     if (distErr > 400) {
       call.flags.wrongPlace = true;
@@ -154,34 +164,30 @@ function startScene(v, call) {
   ];
 }
 
-function missingMeans(call) {
-  const req = { ...(call.tpl.moyens?.required || {}) };
-  if (call.tpl.smurIf && call.tpl.smurIf(call)) req.SMUR = Math.max(req.SMUR || 0, 1);
-  const have = {};
-  for (const id of call.engaged) { const t = baseType(vehicle(id).type); have[t] = (have[t] || 0) + 1; }
-  const miss = {};
-  for (const [t, n] of Object.entries(req)) if ((have[t] || 0) < n) miss[t] = n - (have[t] || 0);
-  return miss;
+// Moyens manquants (seulement ceux que ce poste peut engager : le reste relève d'un autre service à informer)
+export function missingMeans(call) {
+  const { need } = requiredFor(call, G.poste);
+  return coverage(need, call.engaged.map((id) => vehicle(id)?.type).filter(Boolean)).missing;
 }
+const fmtNeed = (types) => Object.entries(types).map(([t, n]) => `${n} ${needLabel(t)}`).join(', ');
 
 function requestRenfort(call, from, types, text, reason = 'evolution') {
+  if (!Object.keys(types).length) return;
   const r = { at: Date.now(), types, from, doneAt: null, reason };
   call.renforts.push(r);
   radio(from, text, call, 'renfort');
-  bus.emit('notify', { kind: 'warn', text: `Demande de renfort sur ${call.num} : ${Object.entries(types).map(([t, n]) => `${n} ${t}`).join(', ')}` });
+  bus.emit('notify', { kind: 'warn', text: `Demande de renfort sur ${call.num} : ${fmtNeed(types)}` });
   if (renfortSatisfied(call, r)) r.doneAt = Date.now();
 }
 
 export function renfortSatisfied(call, r) {
-  const after = call.engageLog.filter((e) => e.t >= r.at);
-  const before = {};
-  for (const e of call.engageLog) { const t = baseType(e.type); before[t] = (before[t] || 0) + 1; }
-  // satisfait si le nombre total engagé couvre besoin initial + renfort
-  const req = { ...(call.tpl.moyens?.required || {}) };
-  return Object.entries(r.types).every(([t, n]) => {
-    const afterCount = after.filter((e) => baseType(e.type) === t).length;
-    return afterCount >= n || (before[t] || 0) >= (req[t] || 0) + n;
-  });
+  const after = call.engageLog.filter((e) => e.t >= r.at).map((e) => e.type);
+  if (!Object.keys(coverage(r.types, after).missing).length) return true;
+  // ou bien le total engagé couvre besoin initial + renfort
+  const { need } = requiredFor(call, G.poste);
+  const sum = { ...need };
+  for (const [k, n] of Object.entries(r.types)) sum[k] = (sum[k] || 0) + n;
+  return !Object.keys(coverage(sum, call.engageLog.map((e) => e.type)).missing).length;
 }
 
 function bilan(v, call) {
@@ -193,15 +199,18 @@ function bilan(v, call) {
   call.bilanText = txt;
   const miss = missingMeans(call);
   if (Object.keys(miss).length) {
-    requestRenfort(call, chef.id, miss, `Demandons en renfort : ${Object.entries(miss).map(([t, n]) => `${n} ${t}`).join(', ')}.`, 'manque');
+    requestRenfort(call, chef.id, miss, `Demandons en renfort : ${fmtNeed(miss)}.`, 'manque');
   } else if (tpl.renfortSurPlace) {
-    requestRenfort(call, chef.id, tpl.renfortSurPlace, `Demandons en renfort : ${Object.entries(tpl.renfortSurPlace).map(([t, n]) => `${n} ${t}`).join(', ')}.`);
+    requestRenfort(call, chef.id, tpl.renfortSurPlace, `Demandons en renfort : ${fmtNeed(tpl.renfortSurPlace)}.`);
   }
 }
 
 function sceneEvent(e, v, call) {
   if (e.when && !e.when(call)) return;
-  requestRenfort(call, v.id, e.renfort || {}, e.radio);
+  // renfort d'un service que ce poste n'engage pas : l'autre service s'en charge
+  const types = Object.fromEntries(Object.entries(e.renfort || {}).filter(([k]) => Object.keys(requiredFor({ tpl: { moyens: { required: { [k]: 1 } } } }, G.poste).need).length));
+  if (!Object.keys(types).length) { radio(v.id, e.radio, call, 'info'); return; }
+  requestRenfort(call, v.id, types, e.radio);
 }
 
 function endScene(call) {
@@ -213,7 +222,7 @@ function endScene(call) {
   for (const v of call.engaged.map(vehicle)) {
     if (v.callId !== call.id) continue;
     if (['lieux', 'intervention'].includes(v.status)) {
-      if (call.tpl.transport && !transported && v.type === 'VSAV') {
+      if (call.tpl.transport && !transported && ['VSAV', 'AMBU', 'HELI'].includes(v.type)) {
         transported = true;
         const h = HOSPITALS.map((x) => ({ x, d: haversine(v.pos, [x.lat, x.lon]) })).sort((a, b) => a.d - b.d)[0].x;
         setStatus(v, 'transport', `Transport vers ${h.nom}`);

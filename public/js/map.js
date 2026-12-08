@@ -41,7 +41,8 @@ export function useOffline() { if (layers.plan && map.hasLayer(layers.plan)) { m
 // ---------- Casernes ----------
 export function drawStations() {
   for (const s of G.stations) {
-    const icon = L.divIcon({ className: '', html: `<div class="smark ${s.smur ? 'smur' : ''}">${s.smur ? 'H' : s.id}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+    const cls = s.service === 'samu' ? 'smur' : s.service === 'police' ? 'police' : '';
+    const icon = L.divIcon({ className: '', html: `<div class="smark ${cls}">${s.service === 'samu' ? 'H' : s.service === 'police' ? '★' : s.id}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
     sMarkers[s.id] = L.marker([s.lat, s.lon], { icon, zIndexOffset: 100 }).addTo(map).bindPopup(() => stationPopup(s));
   }
 }
@@ -130,7 +131,7 @@ function hull(points) {
 export function toggleSectors() {
   if (sectorLayer) { map.removeLayer(sectorLayer); sectorLayer = null; return false; }
   sectorLayer = L.layerGroup();
-  const st = G.stations.filter((s) => !s.smur);
+  const st = G.stations.filter((s) => s.service === 'pompiers');
   const pts = {};
   for (let lat = 43.33; lat <= 43.92; lat += 0.008) {
     for (let lon = 4.36; lon <= 4.98; lon += 0.01) {

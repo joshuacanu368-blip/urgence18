@@ -4,6 +4,7 @@
 import { aiState } from './ai.js';
 import { bus } from './util.js';
 import { vocalSound } from './audio.js';
+import { bestAlternative, correctTranscript } from './sttfix.js';
 
 export const voiceState = { sttSupported: false, listening: false, handsFree: false, ttsEnabled: true, speaking: false, voices: [] };
 
@@ -83,12 +84,13 @@ function prosody(seg, caller, mood, stress) {
   if (stress > 80) { rate += 0.22; pitch += 0.12; } else if (stress > 65) { rate += 0.12; pitch += 0.07; } else if (stress > 50) { rate += 0.05; pitch += 0.03; } else if (stress < 25) rate -= 0.04;
   if (mood.annoyed) { rate -= 0.04; pitch -= 0.08; if (seg.end.includes('!')) { rate += 0.08; pitch += 0.05; } }
   if (mood.relieved) { rate -= 0.06; pitch -= 0.03; }
+  if (mood.whisper) { rate -= 0.1; pitch -= 0.06; } // caché : voix basse, posée
   if (seg.end.includes('?')) pitch += 0.07;
   if (seg.end.includes('!')) { pitch += 0.05; rate += 0.04; }
   if (seg.end.includes('…') || /^(euh|hum|je…|attendez)/i.test(seg.text)) rate -= 0.12; // hésitation
   if (seg.text.length < 14) rate -= 0.05; // petits mots : moins mécanique
   rate += (Math.random() - 0.5) * 0.06; pitch += (Math.random() - 0.5) * 0.06; // jamais deux fois exactement pareil
-  return { rate: Math.max(0.6, Math.min(1.75, rate)), pitch: Math.max(0.3, Math.min(caller.gender === 'm' ? 1.22 : 1.6, pitch)) };
+  return { volume: mood.whisper ? 0.32 : 1, rate: Math.max(0.6, Math.min(1.75, rate)), pitch: Math.max(0.3, Math.min(caller.gender === 'm' ? 1.22 : 1.6, pitch)) };
 }
 function pauseAfter(seg, stress) {
   const k = stress > 75 ? 0.5 : 1;
@@ -108,12 +110,12 @@ export function stopSpeaking() {
   bus.emit('tts:end');
 }
 
-function sayChunk(text, voice, { rate, pitch }) {
+function sayChunk(text, voice, { rate, pitch, volume = 1 }) {
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = voice?.lang || 'fr-FR';
     if (voice) u.voice = voice;
-    u.rate = rate; u.pitch = pitch; u.volume = 1;
+    u.rate = rate; u.pitch = pitch; u.volume = volume;
     let done = false;
     const fin = () => { if (!done) { done = true; resolve(); } };
     u.onend = u.onerror = fin;
@@ -196,7 +198,7 @@ export function startListening() {
   rec.lang = 'fr-FR';
   rec.interimResults = true;
   rec.continuous = voiceState.handsFree;
-  rec.maxAlternatives = 1;
+  rec.maxAlternatives = 5; // plusieurs transcriptions possibles : on garde la plus plausible (sttfix.js)
   rec.onstart = () => { voiceState.listening = true; restartDelay = 300; bus.emit('stt:state', true); };
   rec.onresult = (e) => {
     let interim = '';
@@ -204,8 +206,8 @@ export function startListening() {
       const r = e.results[i];
       const txt = r[0].transcript.trim();
       if (r.isFinal) {
-        if (txt && !isEcho(txt)) bus.emit('stt:final', txt);
-      } else interim += r[0].transcript;
+        if (txt && !isEcho(txt)) bus.emit('stt:final', bestAlternative([...r]) || txt);
+      } else interim += correctTranscript(r[0].transcript) + ' ';
     }
     // l'opérateur coupe la parole à l'appelant (si ce n'est pas l'écho de sa voix)
     if (interim && voiceState.speaking && words(interim).length >= 2 && !isEcho(interim)) { stopSpeaking(); bus.emit('stt:bargein'); }

@@ -23,6 +23,11 @@ export function decorate(call, text, mood = {}) {
   let mid = null;   // son glissé entre deux phrases
   let lead = '';    // petit mot d'humeur affiché et dit
 
+  if (mood.whisper) {
+    // caché, il chuchote : pas de soupir ni de sanglot audibles, phrases hachées par la peur
+    if (s > 60 && chance(0.35)) parts[0] = stutter(parts[0]);
+    return { text: parts.join(' '), vocal: parts.join(' '), sounds: ['[chuchote]'] };
+  }
   if (mood.annoyed) {
     const a = call.annoyance || 0;
     if (chance(a > 55 ? 0.9 : 0.6)) pre.push(chance(0.8) ? '[soupir]' : '[tss]');
@@ -52,4 +57,4 @@ export function decorate(call, text, mood = {}) {
 }
 
 // Libellés affichés dans la conversation pour les bruits
-export const SOUND_LABELS = { soupir: 'soupire', inspire: 'inspire brusquement', souffle: 'souffle', respire: 'respire fort', sanglot: 'sanglote', tss: 'claque la langue', toux: 'tousse' };
+export const SOUND_LABELS = { soupir: 'soupire', inspire: 'inspire brusquement', souffle: 'souffle', respire: 'respire fort', sanglot: 'sanglote', tss: 'claque la langue', toux: 'tousse', chuchote: 'chuchote' };

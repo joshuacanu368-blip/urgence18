@@ -23,6 +23,16 @@ export const QUALIF = {
     'Risques technologiques': ['Risque électrique', 'Fuite de gaz'],
     'Météorologie': ['Événement météorologique'],
   },
+  'Police / gendarmerie': {
+    'Atteintes aux personnes': ['Agression sur la voie publique', 'Rixe', 'Violences intrafamiliales', 'Prise d\'otage / séquestration'],
+    'Atteintes aux biens': ['Cambriolage en cours', 'Vol à main armée', 'Vol de véhicule'],
+    'Ordre public': ['Individu menaçant / armé', 'Tapage / différend'],
+    'Terrorisme': ['Attaque armée / tuerie de masse', 'Colis suspect'],
+  },
+  'Aide médicale urgente': {
+    'Détresse vitale': ['Arrêt cardio-respiratoire', 'Accident vasculaire cérébral', 'Douleur thoracique', 'Détresse respiratoire', 'Hémorragie grave'],
+    'Nombreuses victimes': ['Afflux de blessés (plan blanc / NOVI)'],
+  },
 };
 
 export const GRAVITE = ['Non évaluée', 'Faible', 'Modérée', 'Sérieuse', 'Grave', 'Urgence absolue'];
@@ -37,6 +47,8 @@ export const SHORTCUTS = [
   { id: 'propagation', label: 'Propagation', icon: '🔥', title: 'Risque de propagation', add: { FPT: 1, VL: 1 } },
   { id: 'secteur', label: 'Secteur difficile', icon: '⛰️', title: 'Secteur difficile d\'accès', add: { VTU: 1 } },
   { id: 'nombreuses', label: 'Nombreuses victimes', icon: '👥', title: 'Nombreuses victimes', add: { VSAV: 2, VL: 1, SMUR: 1 }, gravite: 5 },
+  { id: 'arme', label: 'Arme', icon: '🔫', title: 'Individu armé', add: { PS: 1, BAC: 1 }, gravite: 4 },
+  { id: 'otages', label: 'Otages', icon: '⛓️', title: 'Personnes retenues / retranché', add: { RAID: 1, PS: 1 }, gravite: 5 },
 ];
 
 // Moyens de base proposés selon le motif (aide à la décision, le joueur reste maître de l'engagement)
@@ -57,4 +69,10 @@ export const BASE_MOYENS = {
   'Inondation': { VTU: 1 }, 'Fuite d\'eau': { VTU: 1 }, 'Animal en difficulté': { VTU: 1 }, 'Nid d\'insectes': { VTU: 1 },
   'Personne bloquée': { VTU: 1 }, 'Ouverture de porte': { VTU: 1 }, 'Risque électrique': { FPT: 1, VL: 1 }, 'Fuite de gaz': { FPT: 1, VL: 1 },
   'Événement météorologique': { VTU: 1, FPT: 1 },
+  'Agression sur la voie publique': { PS: 1, BAC: 1, VSAV: 1 }, 'Rixe': { PS: 2, VSAV: 1 }, 'Violences intrafamiliales': { PS: 2 },
+  'Prise d\'otage / séquestration': { PS: 2, BAC: 1, RAID: 1, VSAV: 1 }, 'Cambriolage en cours': { PS: 1, BAC: 1 },
+  'Vol à main armée': { PS: 1, BAC: 1 }, 'Vol de véhicule': { PS: 1 }, 'Individu menaçant / armé': { PS: 1, BAC: 1 }, 'Tapage / différend': { PS: 1 },
+  'Attaque armée / tuerie de masse': { PS: 2, BAC: 1, RAID: 1, VSAV: 3, SMUR: 2, VL: 1 }, 'Colis suspect': { PS: 1, VL: 1 },
+  'Arrêt cardio-respiratoire': { SMUR: 1, VSAV: 1 }, 'Accident vasculaire cérébral': { VSAV: 1 }, 'Douleur thoracique': { SMUR: 1, VSAV: 1 },
+  'Détresse respiratoire': { VSAV: 1, SMUR: 1 }, 'Hémorragie grave': { SMUR: 1, VSAV: 1 }, 'Afflux de blessés (plan blanc / NOVI)': { SMUR: 2, VSAV: 3, VL: 1 },
 };

@@ -1,6 +1,7 @@
 // URGENCE 18 — interface : relie téléphonie, conversation, voix, localisation, carte, moyens, radio, notation.
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
-import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode } from './game.js';
+import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService } from './game.js';
+import { openWizard } from './wizard.js';
 import * as fleet from './fleet.js';
 import * as M from './map.js';
 import { renderTicket, refreshDuration, proposedMeans } from './ticket.js';
@@ -11,7 +12,7 @@ import { audioState, unlockAudio, beep } from './audio.js';
 import { evaluate } from './scoring.js';
 import * as P from './progress.js';
 import { SCENARIOS } from './data/scenarios.js';
-import { VEHICLE_TYPES, STATUS, TYPE_EQUIV } from './data/stations.js';
+import { VEHICLE_TYPES, STATUS, baseType, POSTES, posteServices, scenarioPostes } from './data/stations.js';
 import { FACT_LABELS, ADVICE_LABELS } from './dialogue.js';
 import { SOUND_LABELS } from './emotion.js';
 import { pwa, initPWA, checkForUpdate, installApp, versionLabel } from './pwa.js';
@@ -50,6 +51,14 @@ function applySettings() {
   voiceState.ttsEnabled = s.tts !== false;
   aiState.enabled = s.ai !== false;
   audioState.volume = s.volume ?? 0.5;
+  setPoste(s.poste || '112');
+}
+
+function setPoste(p) {
+  G.poste = POSTES[p] ? p : '112';
+  const b = $('#posteBadge');
+  if (b) b.textContent = `POSTE ${G.poste}`;
+  if (G.stations.length) { clearSelection(); renderStations(); }
 }
 
 // =====================================================================
@@ -338,8 +347,10 @@ function renderFleet() {
   box.innerHTML = '';
   const stations = G.stations.slice();
   if (target) stations.sort((a, b) => haversine([a.lat, a.lon], target) - haversine([b.lat, b.lon], target));
+  const svc = posteServices(G.poste);
   for (const s of stations) {
-    const vs = s.vehicleIds.map(fleet.vehicle).filter((v) => (!tf || v.type === tf || TYPE_EQUIV[v.type] === tf) && (!only || ['dispo', 'selection'].includes(v.status)));
+    if (!svc.includes(s.service)) continue;
+    const vs = s.vehicleIds.map(fleet.vehicle).filter((v) => (!tf || v.type === tf || baseType(v.type) === tf) && (!only || ['dispo', 'selection'].includes(v.status)));
     if (!vs.length) continue;
     const dist = target ? ` · ${fmtDist(haversine([s.lat, s.lon], target))}` : '';
     const g = el('div', { class: 'st-group' }, el('h5', {}, el('span', {}, s.nom.replace(' (fictif)', '')), el('span', { class: 'muted' }, `${vs.filter((v) => v.status === 'dispo' || v.status === 'selection').length}/${vs.length} dispo${dist}`)));
@@ -367,24 +378,25 @@ function clearSelection() { for (const id of selected) { const v = fleet.vehicle
 function updateEngageBar() {
   const c = activeCall();
   const n = selected.size;
-  $('#selInfo').textContent = n ? `${n} sélectionné(s) : ${[...selected].join(', ')}` : (c?.location ? 'Sélectionnez les véhicules à engager.' : 'Validez une localisation avant d\'engager.');
+  $('#selInfo').textContent = n ? `${n} sélectionné(s) : ${[...selected].join(', ')}` : (c?.location ? 'Sélectionnez les véhicules à engager, ou utilisez 🚨 Assistant.' : 'Pas encore d\'adresse validée : cliquez sur 🚨 Assistant, il vous guide.');
   $('#btnEngage').disabled = !n || !c || !c.location || !!c.closedAt;
   $('#btnEngage').textContent = `🚨 Engager${n ? ` (${n})` : ''}`;
 }
 
 bus.on('propose', ({ call, means }) => proposeMeans(call, means));
+bus.on('inform', ({ call, svc }) => { informService(call, svc); if (call.id === G.activeId) renderTicket(call); });
 function proposeMeans(call, means) {
   call ||= activeCall();
   if (!call) return;
   if (!call.location) { toast('Validez d\'abord la localisation : la proposition tient compte des distances.', 'warn'); return; }
-  means ||= proposedMeans(call.ticket);
+  means ||= proposedMeans(call.ticket, call.poste);
   if (!Object.keys(means).length) { toast('Qualifiez l\'appel (motif) pour obtenir une proposition.', 'warn'); return; }
   clearSelection();
   const target = [call.location.lat, call.location.lon];
   const missing = [];
   for (const [type, n] of Object.entries(means)) {
     // ne propose pas ce qui est déjà engagé sur cet appel
-    const already = call.engaged.filter((id) => { const t = fleet.vehicle(id).type; return t === type || TYPE_EQUIV[t] === type; }).length;
+    const already = call.engaged.filter((id) => { const t = fleet.vehicle(id).type; return t === type || baseType(t) === type; }).length;
     const cands = fleet.nearestAvailable(type, target).filter((x) => !selected.has(x.v.id));
     for (let i = 0; i < n - already; i++) { const x = cands[i]; if (x) { selected.add(x.v.id); x.v.status = 'selection'; } else missing.push(type); }
   }
@@ -409,6 +421,7 @@ function renderStations() {
   const box = $('#stationList');
   box.innerHTML = '';
   for (const s of G.stations) {
+    if (!posteServices(G.poste).includes(s.service)) continue;
     const vs = s.vehicleIds.map(fleet.vehicle);
     const busy = vs.filter((v) => !['dispo', 'indispo', 'selection'].includes(v.status)).length;
     const color = s.statut === 'Saturé' ? 'var(--red)' : s.statut === 'Activité soutenue' ? 'var(--orange)' : 'var(--green)';
@@ -564,9 +577,22 @@ function showStart() {
     el('li', {}, `Synthèse vocale : ${aiState.piper ? 'Piper (local)' : `voix Windows (${voiceState.voices.length} voix françaises détectées)`}`),
     el('li', {}, `Internet : ${aiState.online ? 'disponible (API Adresse, fonds de carte, itinéraires)' : 'absent → mode hors ligne'}`),
     el('li', {}, `Adresses hors ligne : ${aiState.gazetteer || 0}`));
+  let poste = P.profile.settings.poste || '112';
+  const posteGrid = el('div', { class: 'poste-grid' });
+  const drawPostes = () => {
+    posteGrid.innerHTML = '';
+    for (const id of ['112', '18', '17', '15']) {
+      const p = POSTES[id];
+      posteGrid.append(el('button', { type: 'button', class: `poste-card ${poste === id ? 'on' : ''}`, onclick: () => { poste = id; drawPostes(); } },
+        el('b', {}, `${{ 112: '🆘', 18: '🚒', 17: '🚓', 15: '🚑' }[id]} ${p.label}`), el('small', {}, p.desc)));
+    }
+  };
+  drawPostes();
   const start = (mode) => {
     unlockAudio();
-    P.profile.name = nameInput.value.trim() || 'Opérateur'; P.saveProfile(); renderProfile();
+    P.profile.name = nameInput.value.trim() || 'Opérateur';
+    P.profile.settings.poste = poste; setPoste(poste);
+    P.saveProfile(); renderProfile();
     hideModal();
     if (mode === 'libre') { startMode('libre'); $('#modeBadge').textContent = 'MODE LIBRE'; toast('Mode libre : les appels vont arriver. Restez vigilant !', 'ok'); }
     else showScenarios();
@@ -575,6 +601,8 @@ function showStart() {
     el('h2', {}, '🚨 URGENCE 18 — Simulateur de régulation des secours'),
     el('p', { class: 'muted' }, 'Simulation pédagogique et fictive d\'un centre de traitement de l\'alerte des sapeurs-pompiers. Ne jamais utiliser pour de vraies urgences : en cas d\'urgence réelle, composez le 18 ou le 112.'),
     el('div', { class: 'form-row' }, el('label', {}, 'Nom de l\'opérateur'), nameInput),
+    el('h3', {}, '1. Votre poste'), posteGrid,
+    el('h3', {}, '2. Mode de jeu'),
     el('div', { class: 'mode-grid' },
       el('div', { class: 'mode-card', onclick: () => start('scenario') }, el('h4', {}, '🎬 Mode scénarisé'), el('p', {}, 'Choisissez une intervention préparée, avec un briefing et des objectifs. Idéal pour apprendre.')),
       el('div', { class: 'mode-card', onclick: () => start('libre') }, el('h4', {}, '🌐 Mode libre'), el('p', {}, 'Une garde complète : les appels arrivent en continu, parfois en même temps. Lieux, appelants et événements changent à chaque partie.'))),
@@ -587,18 +615,24 @@ function showStart() {
 function showScenarios() {
   const g = P.grade();
   const groups = {};
-  for (const s of SCENARIOS) (groups[s.domaine] ||= []).push(s);
+  const mine = SCENARIOS.filter((s) => !s.hidden && scenarioPostes(s).includes(G.poste));
+  for (const s of mine) (groups[s.domaine] ||= []).push(s);
   const content = el('div', {},
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '🎬 Missions'),
-    el('p', { class: 'muted' }, `Grade actuel : ${g.nom}. Les scénarios de difficulté supérieure se débloquent en progressant.`),
+    el('p', { class: 'muted' }, `Poste : ${POSTES[G.poste].label}. Grade actuel : ${g.nom}. Les scénarios de difficulté supérieure se débloquent en progressant.`),
+    el('div', { class: 'form-row' }, el('label', {}, 'Changer de poste'), (() => {
+      const sel = el('select', {}, ...Object.entries(POSTES).map(([id, p]) => el('option', { value: id, selected: id === G.poste || null }, p.label)));
+      sel.addEventListener('change', () => { P.profile.settings.poste = sel.value; P.saveProfile(); setPoste(sel.value); showScenarios(); });
+      return sel;
+    })()),
     el('div', { style: 'display:flex;gap:8px;margin-bottom:6px' },
       el('button', { class: 'btn primary', onclick: () => { hideModal(); startMode('libre'); $('#modeBadge').textContent = 'MODE LIBRE'; } }, '🌐 Passer en mode libre'),
-      el('button', { class: 'btn', onclick: () => { const pool = SCENARIOS.filter((s) => s.difficulte <= g.unlock); launchScenario(pool[Math.floor(Math.random() * pool.length)].id); } }, '🎲 Scénario aléatoire')),
+      el('button', { class: 'btn', onclick: () => { let pool = mine.filter((s) => s.difficulte <= g.unlock); if (!pool.length) pool = mine; launchScenario(pool[Math.floor(Math.random() * pool.length)].id); } }, '🎲 Scénario aléatoire')),
     ...Object.entries(groups).map(([dom, list]) => el('div', {}, el('h3', {}, dom),
       el('div', { class: 'scen-grid' }, ...list.map((s) => {
         const lock = s.difficulte > g.unlock;
-        return el('div', { class: `scen ${lock ? 'lock' : ''}`, onclick: () => !lock && launchScenario(s.id), title: lock ? 'Débloqué en progressant en grade' : '' },
+        return el('div', { class: `scen ${lock ? 'lock' : ''}`, onclick: () => { if (!lock || confirm('Ce scénario est prévu pour un grade plus élevé (plus difficile). Le lancer quand même ?')) launchScenario(s.id); }, title: lock ? 'Prévu pour un grade plus élevé : jouable quand même' : '' },
           el('h5', {}, `${lock ? '🔒 ' : ''}${s.titre}`),
           el('span', { class: `dom ${s.domaine.split(' ')[0]}` }, s.categorie), ' ', el('span', { class: 'diff' }, '★'.repeat(s.difficulte) + '☆'.repeat(3 - s.difficulte)),
           el('p', {}, s.brief));
@@ -744,6 +778,8 @@ function bindUI() {
   $('#btnPropose').addEventListener('click', () => proposeMeans());
   $('#btnClearSel').addEventListener('click', clearSelection);
   $('#btnEngage').addEventListener('click', doEngage);
+  $('#btnSendHelp').addEventListener('click', () => openWizard());
+  $('#btnWizard').addEventListener('click', () => openWizard());
   $('#radioOnlyCall').addEventListener('change', renderRadio);
   $('#btnAckAll').addEventListener('click', () => { for (const m of G.radio) if (!m.ack) fleet.ackRadio(m.id); });
   $('#btnMeasure').addEventListener('click', (e) => { e.currentTarget.classList.toggle('active', M.toggleMeasure()); });
@@ -764,6 +800,6 @@ function bindUI() {
 }
 
 // Exposé pour les tests automatisés dans le navigateur
-window.U18 = { G, fleet, newCall, pickup, operatorSays, confirmLocation, engage, hangup, close, evaluate, sim };
+window.U18 = { G, fleet, newCall, pickup, operatorSays, confirmLocation, engage, hangup, close, evaluate, sim, startMode, openWizard, informService };
 
 boot();

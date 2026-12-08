@@ -9,6 +9,9 @@ import { stylize } from './data/people.js';
 // ------------------------------------------------------------------
 // Conseils (impératifs). Les formes négatives sont testées en premier et "consomment" le texte.
 const ADVICE = [
+  ['silence', /(silencieux|mode silence|vibreur|baissez (le|la) (son|volume|sonnerie|luminosite)|coupez (le son|la sonnerie|le vibreur|la luminosite)|ne parlez pas|chuchotez|parlez (tout |tres )?bas|parlez doucement|ne faites (pas|aucun|plus) (de )?bruit|sans bruit|en silence|tapez (sur )?une touche|repondez (juste )?par oui ou (par )?non)/],
+  ['no_confront', /(ne vous interposez pas|n'intervenez pas|ne (le|la|les) (suivez|poursuivez|provoquez|affrontez|retenez) (pas|surtout pas)|ne jouez pas (les|au) heros?|ne cherchez pas a (l'|les )?(arreter|attraper|retenir|raisonner|desarmer)|laissez (le|la|les) partir|ne vous montrez pas|n'ouvrez (pas|surtout pas) (la porte|a personne)|ne (lui|leur) repondez pas|ne sortez pas de (votre )?cachette)/],
+  ['hide', /(cachez vous|restez cache|restez cachee|planquez vous|enfermez vous|restez enferme|barricadez|verrouillez|fermez (la porte )?a cle|bloquez la porte|mettez quelque chose (devant|contre) la porte|eloignez vous des (portes|fenetres)|ne bougez pas de (votre|la) cachette|restez ou vous etes|couchez vous (par terre|au sol))/],
   ['no_stairs', /(ne (prenez|descendez|utilisez|empruntez) (pas|surtout pas|jamais) (l'|par l')?escalier|pas par l'escalier|n'empruntez pas l'escalier|n'utilisez pas l'ascenseur)/],
   ['stay_inside', /(restez (chez vous|a l'interieur|dans (votre|l') ?appartement|enferme|dedans|confine|dans la maison|a l'abri chez vous)|ne sortez (pas|surtout pas)|ne quittez pas (votre|l') ?(appartement|logement|maison)|confinez|calfeutrez vous)/],
   ['no_go_water', /(n'allez pas dans l'eau|ne (sautez|plongez|descendez|allez|rentrez|entrez|mettez) (pas|surtout pas|jamais)|ne vous mettez pas (a l'eau|en danger)|restez sur (la berge|le bord|le chemin)|n'y allez pas|ne prenez (pas|aucun) (de )?risques?|ne touchez pas l'eau|qu'il ne saute pas|empechez (le|la|les) de (sauter|descendre|y aller))/],
@@ -25,7 +28,7 @@ const ADVICE = [
   ['breath_check', /(regardez s'(il|elle) respire|verifiez (qu'(il|elle)|s'il|si elle) respire|regardez (son ventre|sa poitrine)|verifiez sa respiration|ecoutez sa respiration|approchez votre joue)/],
   ['secure', /(eloignez|reculez|mettez vous (en securite|a l'abri|a l'ecart)|restez (a l'ecart|a distance|loin|en retrait)|ne restez pas (a cote|pres|la)|faites reculer|ecartez (vous|les gens)|mettez les gens a l'abri|mettez vous en securite)/],
   ['door', /(fermez (bien )?(la|les|toutes les) portes?|refermez|fermer la porte|porte fermee)/],
-  ['evacuate', /(sortez|evacuez|evacuer|quittez (le|la|les|votre)|faites sortir|sortir (de|tout le monde|dehors)|allez dehors|tout le monde dehors|allez a l'exterieur)/],
+  ['evacuate', /(fuyez|enfuyez vous|courez|echappez vous|sauvez vous|partez (vite|loin|de la)|sortez|evacuez|evacuer|quittez (le|la|les|votre)|faites sortir|sortir (de|tout le monde|dehors)|allez dehors|tout le monde dehors|allez a l'exterieur)/],
   ['wet_towel', /(serviettes? mouillees?|linges? mouilles?|chiffons? mouilles?|bas de la porte|calfeutrez)/],
   ['signal_window', /(montrez vous|signalez vous|faites vous voir|manifestez vous|faites des signes|au balcon|a la fenetre)/],
   ['aerate', /(ouvrez (les|la|toutes les|grand les) fenetres?|aerez|aerer|ventilez|courant d'air|ouvrez tout)/],
@@ -57,6 +60,15 @@ const QUESTIONS = [
   ['callback', /(numero de (telephone|portable|tel)|votre numero|vous rappeler|rappeler|vous joindre|numero (ou|pour) vous)/],
   ['cp', /(code postal)/],
   ['gps', /(gps|coordonnees|latitude|longitude|position (sur|de) (votre|ton) telephone|localisation (sur|de) (votre|ton) telephone|application (de )?(plan|carte))/],
+  // Police / gendarmerie / crises
+  ['can_talk', /(vous pouvez parler|pouvez vous parler|on peut vous entendre|(il|ils|elle) peu(t|vent) vous entendre|vous etes cache|vous etes a l'abri|ou etes vous cache|vous etes en securite la ou vous etes)/],
+  ['hostages', /(otage|retenu|sequestr|combien de personnes (avec vous|retenues|enfermees|a l'interieur)|combien de gens (avec vous|a l'interieur))/],
+  ['shots', /(coups? de feu|\btirs?\b|ca tire|ils? tirent|il tire|detonation|des balles|rafale)/],
+  ['weapon', /(\barmes?\b|couteau|pistolet|fusil|revolver|kalach|cutter|batte|avec quoi (il|ils|elle))/],
+  ['suspect', /(signalement|description|decrivez|(me |nous )?(le|la|les) decrire|decri\w* (l'|le |la |les |cet |cette |ces |ce )?(auteur|agresseur|individu|homme|femme|type|gars|personne|voleur|cambrioleur|braqueur|tireur|suspect|mec)|a quoi (il|elle|ils|elles) ressembl|habill|vetement|corpulence|il est comment|ils sont comment|cagoul|capuche|(l'auteur|l'agresseur|l'individu|le suspect) (est|il est|ressemble))/],
+  ['fled', /(parti par ou|partis? (par|dans|vers|en)|direction de fuite|direction (il|ils|elle) (a|ont|est|sont) (pris|parti)|enfui|en fuite|\bfui\b|par ou (il|ils|elle|elles)|vehicule de fuite|comment (il|ils) (est|sont) parti|ils sont partis|il est parti)/],
+  ['still_there', /((l'auteur|l'agresseur|l'individu|le type|les types|les voleurs|les cambrioleurs|les braqueurs|le tireur|les tireurs|ils|il) (est|sont) (toujours|encore) (la|sur place|present|presents|a l'interieur|dans|chez)|(toujours|encore) (sur place|present|presents|dans la maison|dans le batiment))/],
+  ['demands', /(qu'est ce qu'(il|ils) (veut|veulent|demande|demandent)|(il|ils) (demande|demandent|reclame|reclament|exige|exigent|veut|veulent) (quelque chose|quoi|de l'argent|a parler)|(il|ils) (dit|disent|crie|crient) quoi|revendication|exigence|qu'est ce qu'(il|ils) (dit|disent|crie|crient))/],
   ['since', /(depuis (quand|combien)|combien de temps|ca fait combien|ca a commence quand|quand est ce que ca|c'est arrive quand|a quelle heure)/],
   ['vehicles', /(combien de (voitures|vehicules)|quels? (vehicules?|voitures?)|vehicule|voiture|camion|moto|poids lourd|scooter|vl ou pl|type de vehicule)/],
   ['terme', /(terme|combien de mois|mois de grossesse|date prevue|enceinte de)/],
@@ -114,6 +126,8 @@ const QUESTIONS = [
 const ALIASES = { treatment: ['history'], heating: ['appliance'], appliance: ['heating'], animal: ['animals'], animals: ['animal'], stairs: ['smoke'], cables: ['hazards'], color: ['breathing'], health: ['conscious'], current: ['what'], visible: ['evolution'], with: ['what'] };
 
 // Questions clés qui servent à décrire l'appel (affichées dans l'évaluation)
+// « à le supermarché » -> « au supermarché »
+const aLe = (x) => (/^le /i.test(x) ? 'au ' + x.slice(3) : /^les /i.test(x) ? 'aux ' + x.slice(4) : 'à ' + x);
 export const FACT_LABELS = {
   what: 'Nature de l\'événement', where: 'Adresse', commune: 'Commune', cp: 'Code postal', number: 'Numéro', street: 'Nom de la voie',
   signs: 'Repères', road: 'Sens de circulation', floor: 'Étage / appartement', access: 'Accès / digicode', building: 'Type de bâtiment',
@@ -124,6 +138,8 @@ export const FACT_LABELS = {
   premier: 'Premier enfant', symptoms: 'Symptômes', heating: 'Appareil de chauffage', surface: 'Surface', wind: 'Vent',
   visible: 'Victime visible', current: 'Courant', water: 'Hauteur d\'eau', animal: 'Animal', with: 'Présence auprès de la victime',
   danger: 'Mise en danger', health: 'État des personnes', gps: 'Coordonnées GPS',
+  weapon: 'Arme', suspect: 'Signalement de l\'auteur', fled: 'Direction de fuite', still_there: 'Auteur toujours sur place', hostages: 'Nombre de personnes retenues',
+  shots: 'Tirs / détonations', demands: 'Paroles / revendications de l\'auteur', can_talk: 'Sécurité de l\'appelant (peut-il parler ?)',
 };
 
 export const ADVICE_LABELS = {
@@ -136,7 +152,10 @@ export const ADVICE_LABELS = {
   stay_line: 'Rester en ligne', help_coming: 'Annoncer l\'arrivée des secours', open_access: 'Faciliter l\'accès des secours', calm_talk: 'Rester auprès de la personne',
   no_go_water: 'Ne pas se mettre à l\'eau', throw_float: 'Lancer un objet flottant', keep_eye: 'Garder la victime en vue', no_smoke: 'Pas de flamme / cigarette',
   no_force: 'Ne pas forcer les portes',
+  hide: 'Rester caché / se barricader', silence: 'Téléphone en silencieux, parler à voix basse', no_confront: 'Ne pas intervenir / ne pas poursuivre l\'auteur',
 };
+// Conseils équivalents (dire l'un compte pour l'autre)
+const ADVICE_EQUIV = { hide: ['stay_inside'], stay_inside: ['hide'] };
 
 const ADVICE_ACK = {
   secure: ['D\'accord, je recule.', 'OK, je m\'éloigne.', 'D\'accord, je fais reculer les gens.'],
@@ -160,6 +179,9 @@ const ADVICE_ACK = {
   calm_talk: ['D\'accord, je reste avec {le}.', 'Oui, je ne {le} laisse pas.'], no_go_water: ['D\'accord, je reste sur le bord.', 'OK, personne n\'y va.'],
   throw_float: ['D\'accord, je cherche quelque chose qui flotte.'], keep_eye: ['D\'accord, je ne le quitte pas des yeux.'],
   no_smoke: ['D\'accord.'], no_force: ['D\'accord, on attend.'],
+  hide: ['D\'accord… je bouge pas d\'ici.', 'Oui… j\'ai bloqué la porte.', 'D\'accord… je reste là, je bouge pas.'],
+  silence: ['D\'accord… j\'ai coupé le son.', 'Oui… je parle tout bas.', 'D\'accord… je fais pas de bruit.'],
+  no_confront: ['D\'accord, je fais rien.', 'Oui, oui, je bouge pas.', 'D\'accord, je les laisse.'],
 };
 
 const DONT_KNOW = ['Je ne sais pas.', 'Je ne sais pas, je suis désolé.', 'Aucune idée.', 'Ça, je ne sais pas.'];
@@ -204,7 +226,7 @@ function locAnswer(key, c) {
   const addrFull = hasNum ? `au ${L.numero} ${voieArt(L.voie)}` : `${voieArt(L.voie)}`;
   switch (key) {
     case 'where':
-      if (m === 'full' || m === 'wrongcommune') return d.etab ? `Je suis à ${d.etab}, ${addrFull}, à ${comSaid}.` : pick([`Je suis ${addrFull}, à ${comSaid}.`, `C'est ${addrFull}, à ${comSaid}.`]);
+      if (m === 'full' || m === 'wrongcommune') return d.etab ? `Je suis ${aLe(d.etab)}, ${addrFull}, à ${comSaid}.` : pick([`Je suis ${addrFull}, à ${comSaid}.`, `C'est ${addrFull}, à ${comSaid}.`]);
       if (m === 'partial') {
         if (st === 1) return hasNum ? `C'est ${voieArt(L.voie)}… euh, à côté de ${d.landmark}.` : `${voieArt(L.voie)}, près de ${d.landmark}.`;
         c.flags.saidCommune = true;
@@ -380,6 +402,7 @@ export function answer(c, text) {
   for (const a of intents.advice) {
     const already = c.advice.has(a);
     c.advice.add(a);
+    for (const eq of ADVICE_EQUIV[a] || []) c.advice.add(eq);
     c.adviceTimes[a] ||= Date.now();
     // événement en attente résolu ?
     for (const ev of c.activeEvents) if (!ev.handled && ev.need?.includes(a)) { ev.handled = true; ev.handledAt = Date.now(); c.stress = clamp(c.stress - 10, 5, 100); }

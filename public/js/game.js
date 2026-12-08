@@ -2,7 +2,7 @@
 import { bus, pick, chance, randInt, clamp, fill, sim } from './util.js';
 import { SCENARIOS, byId } from './data/scenarios.js';
 import { makeCaller, randomName } from './data/people.js';
-import { buildFleet } from './data/stations.js';
+import { buildFleet, scenarioPostes, requiredFor, servicesOfKey, SERVICES } from './data/stations.js';
 import { answer, spontaneous, introLine } from './dialogue.js';
 import { rephrase } from './ai.js';
 import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
@@ -15,7 +15,7 @@ export const G = {
   mode: null, // 'scenario' | 'libre'
   calls: [], activeId: null, stations: [], vehicles: [], radio: [],
   seq: 0, startedAt: 0, nextCallAt: 0, maxConcurrent: 3, paused: false,
-  unlockedDifficulty: 1, scenarioId: null,
+  unlockedDifficulty: 1, scenarioId: null, poste: '112',
 };
 
 export const activeCall = () => G.calls.find((c) => c.id === G.activeId) || null;
@@ -31,15 +31,19 @@ export function initWorld() {
 // Création d'un appel
 // ------------------------------------------------------------------
 function pickTemplate() {
-  const pool = SCENARIOS.filter((s) => s.difficulte <= G.unlockedDifficulty);
+  const forMe = SCENARIOS.filter((s) => !s.hidden && scenarioPostes(s).includes(G.poste));
+  const unlocked = forMe.filter((s) => s.difficulte <= G.unlockedDifficulty);
+  const pool = unlocked.length ? unlocked : forMe;
   // évite de répéter les 3 derniers scénarios
   const recent = G.calls.slice(-3).map((c) => c.tpl.id);
   const fresh = pool.filter((s) => !recent.includes(s.id));
   return pick(fresh.length ? fresh : pool);
 }
 
-async function chooseLocation(tpl) {
+async function chooseLocation(tpl, opts = {}) {
   try {
+    const commune = opts.commune || tpl.commune;
+    if (commune) return await randomAddress({ commune, type: tpl.lieu === 'rue' ? 'street' : 'housenumber' });
     if (tpl.lieu === 'route') return await randomAddress({ rural: 1 });
     if (tpl.lieu === 'eau') return await randomAddress(chance(0.6) ? { rural: 1 } : { type: 'street', rural: 0 });
     if (tpl.lieu === 'rue') return await randomAddress({ rural: 0, type: chance(0.6) ? 'housenumber' : 'street' });
@@ -86,7 +90,8 @@ export async function newCall(opts = {}) {
   if (v.self) { const g = caller.gender; Object.assign(v, { g, il: g === 'f' ? 'elle' : 'il', Il: g === 'f' ? 'Elle' : 'Il', le: g === 'f' ? 'la' : 'le', e: g === 'f' ? 'e' : '' }); }
   v.il ||= 'il'; v.Il ||= 'Il'; v.le ||= 'le'; v.e ??= '';
   v.victimeNom = randomName(v.g || 'm');
-  let loc = await chooseLocation(tpl);
+  v.ce = caller.gender === 'f' ? 'e' : '';
+  let loc = await chooseLocation(tpl, opts);
   if (!loc) { bus.emit('notify', { kind: 'err', text: 'Impossible de générer un lieu (répertoire d\'adresses vide ?)' }); return null; }
   G.seq++;
   const call = {
@@ -99,8 +104,10 @@ export async function newCall(opts = {}) {
     events: (tpl.events || []).map((e) => ({ ...e, roll: e.chanceOf == null || Math.random() < e.chanceOf })), activeEvents: [],
     ticket: newTicket(), location: null, engaged: [], engageAt: null, engageLog: [], renforts: [], radioIds: [],
     phase: 'appel', lastOperatorAt: 0, lastCallerAt: 0, mode: G.mode, notes: [],
+    poste: G.poste, informed: new Set(), autoEngaged: [], parentId: opts.parentId || null,
   };
   call.hasType = (t) => call.engaged.some((id) => fleet.vehicle(id)?.type === t);
+  if (tpl.flagsInit) Object.assign(call.flags, tpl.flagsInit);
   call.locMode = chooseLocMode(tpl, caller, loc);
   if (call.locMode === 'wrongcommune') call.wrongCommune = pick(NEIGHBORS[loc.commune] || ['Fourques']);
   call.locDetails = buildDetails(tpl, loc, call.locMode, call);
@@ -143,7 +150,8 @@ export function pickup(id) {
   updateRing();
   beep.pickup();
   addLine(call, 'sys', `Communication établie avec le ${call.caller.phone}.`);
-  const greet = 'Sapeurs-pompiers, bonjour.';
+  const greet = { 112: '112, bonjour, quelle est votre urgence ?', 18: 'Sapeurs-pompiers, bonjour.', 17: 'Police secours, bonjour.', 15: 'SAMU, bonjour.' }[call.poste] || 'Sapeurs-pompiers, bonjour.';
+  scheduleWave(call);
   addLine(call, 'op', greet);
   call.lastOperatorAt = Date.now();
   setTimeout(() => {
@@ -195,7 +203,8 @@ export function select(id) { G.activeId = id; bus.emit('call:select', callById(i
 
 function callerSays(call, raw, { evt = false, emotion = {} } = {}) {
   // émotions : soupirs, inspirations, bégaiements… (le contenu ne change pas)
-  const mood = { ...emotion, evt };
+  const w = call.tpl.whisper;
+  const mood = { ...emotion, evt, whisper: typeof w === 'function' ? !!w(call) : !!w };
   const { text, vocal, sounds } = decorate(call, raw, mood);
   addLine(call, 'caller', text, { evt, sounds });
   // durée estimée de la réplique (sert à détecter les interruptions, même si la voix est coupée)
@@ -310,6 +319,7 @@ export function confirmLocation(call, r) {
   call.location = { ...r, confirmedAt: Date.now(), beforeEngage: !call.engaged.length };
   Object.assign(call.ticket, { adresse: r.numero ? `${r.numero} ${r.voie}` : (r.voie || r.label), commune: r.commune || '', cp: r.cp || '', gps: `${(+r.lat).toFixed(5)}, ${(+r.lon).toFixed(5)}` });
   addLine(call, 'sys', `Localisation validée : ${r.label}`);
+  for (const svc of call.informed) partnerEngage(call, svc); // un service prévenu attendait l'adresse
   bus.emit('call:location', call);
   bus.emit('call:update', call);
 }
@@ -327,6 +337,59 @@ export function engage(call, ids) {
   }
   return ok.length > 0;
 }
+
+// ------------------------------------------------------------------
+// Interservices : prévenir le 17, le 15 ou le 18 quand leurs moyens sont nécessaires
+// ------------------------------------------------------------------
+export function informService(call, svc) {
+  if (!call || call.informed.has(svc)) return;
+  call.informed.add(svc);
+  const S = SERVICES[svc];
+  addLine(call, 'sys', `${S.icon} ${S.label} (${S.num}) informé : fiche transmise.`);
+  if (!call.location) fleet.radio(`Centre ${S.num}`, `Bien reçu l'affaire ${call.num}. Nous attendons la localisation pour engager nos moyens.`, call, 'info');
+  else partnerEngage(call, svc);
+  bus.emit('call:update', call);
+}
+
+function partnerEngage(call, svc) {
+  if (!call.location) return;
+  call.partnerDone ||= {};
+  const { outside } = requiredFor(call, call.poste);
+  const target = [call.location.lat, call.location.lon];
+  const ids = [];
+  for (const [k, n] of Object.entries(outside)) {
+    if (call.partnerDone[k]) continue;
+    const alts = k.split('|').filter((t) => servicesOfKey(t)[0] === svc);
+    if (!alts.length) continue;
+    call.partnerDone[k] = true;
+    for (let i = 0; i < n; i++) {
+      const cand = alts.flatMap((t) => fleet.nearestAvailable(t, target)).filter((x) => !ids.includes(x.v.id)).sort((a, b) => a.d - b.d)[0];
+      if (cand) ids.push(cand.v.id);
+    }
+  }
+  const S = SERVICES[svc];
+  if (!ids.length) { fleet.radio(`Centre ${S.num}`, `Bien reçu l'affaire ${call.num}. Pas d'engagement supplémentaire de notre part pour le moment.`, call, 'info'); return; }
+  const ok = fleet.engage(call, ids);
+  call.autoEngaged.push(...ok);
+  if (call.phase === 'appel') call.phase = 'engagé';
+  fleet.radio(`Centre ${S.num}`, `Bien reçu l'affaire ${call.num}. Nous engageons : ${ok.join(', ')}.`, call, 'info');
+  bus.emit('call:update', call);
+}
+
+// Attaque multi-sites : d'autres appels arrivent depuis des lieux proches
+function scheduleWave(call) {
+  if (!call.tpl.wave || call.waveScheduled) return;
+  call.waveScheduled = true;
+  for (const w of call.tpl.wave) {
+    setTimeout(() => { if (G.mode) newCall({ tplId: w.tpl, commune: call.loc.commune, parentId: call.id }); }, w.after * 1000);
+  }
+}
+
+// Les secours arrivent : l'appelant caché le dit (et peut reparler normalement)
+bus.on('call:onscene', ({ call }) => {
+  if (!call.tpl.arrivalSay) return;
+  setTimeout(() => { if (call.status === 'active') callerSays(call, spontaneous(call, call.tpl.arrivalSay), { emotion: { relieved: true } }); }, 1500);
+});
 
 // Fin d'affaire : communication terminée ET intervention terminée (ou jamais engagée)
 export function maybeFinish(call) {

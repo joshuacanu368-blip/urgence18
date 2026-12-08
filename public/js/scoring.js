@@ -1,11 +1,10 @@
 // Évaluation sur 20 : 10 critères notés sur 2 points, avec explications.
 import { haversine, fmtDist, clamp } from './util.js';
 import { FACT_LABELS, ADVICE_LABELS } from './dialogue.js';
-import { TYPE_EQUIV } from './data/stations.js';
+import { SERVICES, requiredFor, coverage, needLabel, servicesOfKey } from './data/stations.js';
 import { vehicle } from './fleet.js';
 import { norm } from './util.js';
 
-const base = (t) => TYPE_EQUIV[t] || t;
 const r1 = (x) => Math.round(x * 10) / 10;
 
 export function evaluate(call) {
@@ -66,21 +65,26 @@ export function evaluate(call) {
   add('comm', 'Communication', s5, `${call.counters.reassure} réassurance(s), ${call.counters.repeats} répétition(s), ${call.counters.silences} silence(s)`);
 
   // 6. Choix des moyens
-  const req = { ...(tpl.moyens?.required || {}) };
-  if (tpl.smurIf && tpl.smurIf(call)) req.SMUR = Math.max(req.SMUR || 0, 1);
+  const poste = call.poste || '112';
+  const { need, outside } = requiredFor(call, poste);
   const opt = tpl.moyens?.optional || {};
-  const have = {};
-  for (const id of call.engaged) { const ty = base(vehicle(id)?.type); have[ty] = (have[ty] || 0) + 1; }
-  const reqTotal = Object.values(req).reduce((a, b) => a + b, 0) || 1;
-  const covered = Object.entries(req).reduce((a, [ty, n]) => a + Math.min(n, have[ty] || 0), 0);
+  const mine = call.engaged.filter((id) => !call.autoEngaged?.includes(id));
+  const cov = coverage(need, mine.map((id) => vehicle(id)?.type).filter(Boolean));
+  const reqTotal = cov.total || 1;
+  const covered = cov.total ? cov.covered : 1;
   let s6 = (2 * covered) / reqTotal;
-  for (const [ty, n] of Object.entries(req)) if ((have[ty] || 0) < n) errors.push(`Moyen manquant : ${n - (have[ty] || 0)} ${ty}.`);
+  for (const [ty, n] of Object.entries(cov.missing)) errors.push(`Moyen manquant : ${n} ${needLabel(ty)}.`);
+  // services partenaires à prévenir (ex. : au 18, prévenir le 17 pour une agression)
+  const outKeys = Object.keys(outside);
+  const notInformed = outKeys.filter((k) => !servicesOfKey(k).some((s) => call.informed?.has(s)));
+  for (const s of new Set(notInformed.map((k) => servicesOfKey(k)[0]))) { s6 -= 0.4; errors.push(`Il fallait informer le ${SERVICES[s].num} (${SERVICES[s].label}) : ses moyens étaient nécessaires.`); }
+  if (outKeys.length && !notInformed.length) good.push(`Service(s) partenaire(s) informé(s) : ${[...call.informed].map((s) => SERVICES[s].num).join(', ')}.`);
   const allowed = reqTotal + Object.values(opt).reduce((a, b) => a + b, 0) + 1;
-  if (call.engaged.length > allowed) { s6 -= 0.5; errors.push(`Moyens surdimensionnés (${call.engaged.length} engagés).`); }
+  if (mine.length > allowed) { s6 -= 0.5; errors.push(`Moyens surdimensionnés (${mine.length} engagés).`); }
   if (call.renforts.some((r) => r.reason === 'manque')) { s6 -= 0.6; errors.push('Moyens initiaux insuffisants : le chef d\'agrès a dû demander un renfort.'); }
   const far = call.engageLog.filter((e) => e.dist > e.bestDist * 1.6 + 1500);
   if (far.length) { s6 -= Math.min(0.6, far.length * 0.2); errors.push(`${far.length} moyen(s) engagé(s) alors qu'un véhicule du même type était plus proche.`); }
-  if (covered === reqTotal && !far.length && call.engaged.length <= allowed && !call.renforts.some((r) => r.reason === 'manque')) good.push('Moyens adaptés et les plus proches.');
+  if (covered === reqTotal && !far.length && mine.length <= allowed && !call.renforts.some((r) => r.reason === 'manque')) good.push('Moyens adaptés et les plus proches.');
   add('moyens', 'Choix des moyens', s6, `Engagés : ${call.engaged.join(', ') || 'aucun'}`);
 
   // 7. Rapidité d'engagement

@@ -1,11 +1,22 @@
 // Fiche de traitement de l'alerte (identification, compléments, qualification 3 niveaux, raccourcis, gravité)
 import { $, el, esc, bus, fmtTime, fmtDuration } from './util.js';
 import { QUALIF, GRAVITE, SHORTCUTS, BASE_MOYENS } from './data/qualif.js';
+import { posteServices, serviceOf, SERVICES } from './data/stations.js';
 
 let current = null;
 
 // Moyens proposés à partir de la fiche (motif + raccourcis)
-export function proposedMeans(t) {
+// (seulement ce que le poste engage lui-même ; le reste est demandé au service partenaire)
+export function proposedMeans(t, poste = '112') {
+  const svc = posteServices(poste);
+  return Object.fromEntries(Object.entries(allMeans(t)).filter(([ty]) => svc.includes(serviceOf(ty))));
+}
+// Services partenaires à informer d'après la fiche (ex. : au 17, une victime blessée -> 15 ou 18)
+export function partnerServices(t, poste = '112') {
+  const svc = posteServices(poste);
+  return [...new Set(Object.keys(allMeans(t)).map(serviceOf).filter((s) => !svc.includes(s)))];
+}
+function allMeans(t) {
   const out = { ...(BASE_MOYENS[t.motif] || {}) };
   for (const id of t.shortcuts) {
     const sc = SHORTCUTS.find((s) => s.id === id);
@@ -68,7 +79,8 @@ export function renderTicket(call) {
     return el('button', { type: 'button', class: `sc ${on ? 'on' : ''}`, title: sc.title, onclick: () => toggleShortcut(call, sc) }, el('span', {}, sc.icon), sc.label);
   }));
   const grav = el('div', { class: 'grav' }, ...GRAVITE.slice(1).map((g, i) => el('button', { type: 'button', title: g, class: `g${i + 1} ${t.gravite === i + 1 ? 'on' : ''}`, onclick: () => { t.gravite = t.gravite === i + 1 ? 0 : i + 1; rerender(); bus.emit('ticket:change', call); } }, String(i + 1))));
-  const means = proposedMeans(t);
+  const means = proposedMeans(t, call.poste);
+  const partners = partnerServices(t, call.poste);
   const meansTxt = Object.entries(means).map(([ty, n]) => `${n} ${ty}`).join(' + ');
   const qual = el('fieldset', {}, el('legend', {}, 'Qualification'),
     select('domaine', 'Niveau 1 — Domaine', doms, () => { t.categorie = ''; t.motif = ''; rerender(); }),
@@ -82,6 +94,10 @@ export function renderTicket(call) {
     el('div', { style: 'margin-top:6px' }, field('infos', 'Informations complémentaires', { textarea: true, full: true, ph: 'Risques particuliers, observations…' })),
     meansTxt ? el('div', { class: 'propose' }, el('b', {}, 'Moyens suggérés : '), meansTxt, ' ',
       el('button', { type: 'button', class: 'btn sm', onclick: () => bus.emit('propose', { call, means }) }, 'Sélectionner')) : null,
+    partners.length ? el('div', { class: 'propose partners' }, el('b', {}, 'Autres services concernés : '),
+      ...partners.map((s) => (call.informed?.has(s)
+        ? el('span', { class: 'tag ok' }, `✔ ${SERVICES[s].num} informé`)
+        : el('button', { type: 'button', class: 'btn sm warn', onclick: () => bus.emit('inform', { call, svc: s }) }, `📞 Informer le ${SERVICES[s].num} (${SERVICES[s].label})`)))) : null,
   );
   box.append(id, comp, qual);
 }

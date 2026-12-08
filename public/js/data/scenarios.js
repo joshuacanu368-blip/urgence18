@@ -2,6 +2,7 @@
 // Les faits ("facts") sont révélés progressivement par le moteur de dialogue, selon les questions de l'opérateur.
 // Contenu pédagogique : conseils de sécurité génériques, aucune description choquante.
 import { pick, randInt, chance } from '../util.js';
+import { SCENARIOS_CRISE } from './scenarios-crise.js';
 
 const rel = (g) => (g === 'f' ? pick(['ma femme', 'ma mère', 'ma voisine', 'ma grand-mère', 'ma sœur']) : pick(['mon mari', 'mon père', 'mon voisin', 'mon grand-père', 'mon frère']));
 const pron = (g) => (g === 'f' ? { il: 'elle', Il: 'Elle', le: 'la', e: 'e' } : { il: 'il', Il: 'Il', le: 'le', e: '' });
@@ -521,4 +522,5 @@ export const SCENARIOS = [
   },
 ];
 
+SCENARIOS.push(...SCENARIOS_CRISE); // police / gendarmerie, SAMU, crises multi-sites
 export const byId = Object.fromEntries(SCENARIOS.map((s) => [s.id, s]));
