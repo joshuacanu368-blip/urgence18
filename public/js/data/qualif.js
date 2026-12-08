@@ -24,9 +24,10 @@ export const QUALIF = {
     'Météorologie': ['Événement météorologique'],
   },
   'Police / gendarmerie': {
-    'Atteintes aux personnes': ['Agression sur la voie publique', 'Rixe', 'Violences intrafamiliales', 'Prise d\'otage / séquestration'],
-    'Atteintes aux biens': ['Cambriolage en cours', 'Vol à main armée', 'Vol de véhicule'],
-    'Ordre public': ['Individu menaçant / armé', 'Tapage / différend'],
+    'Atteintes aux personnes': ['Agression sur la voie publique', 'Rixe', 'Violences intrafamiliales', 'Prise d\'otage / séquestration', 'Harcèlement / personne suivie', 'Disparition inquiétante'],
+    'Atteintes aux biens': ['Cambriolage en cours', 'Vol à main armée', 'Vol de véhicule', 'Vol simple / vol à l\'étalage', 'Vol à l\'arraché', 'Escroquerie / vol par ruse', 'Dégradations / vandalisme'],
+    'Ordre public': ['Individu menaçant / armé', 'Tapage / différend', 'Individu suspect / rôdeur', 'Rodéo urbain'],
+    'Circulation': ['Conduite dangereuse', 'Délit de fuite'],
     'Terrorisme': ['Attaque armée / tuerie de masse', 'Colis suspect'],
   },
   'Aide médicale urgente': {
@@ -72,6 +73,9 @@ export const BASE_MOYENS = {
   'Agression sur la voie publique': { PS: 1, BAC: 1, VSAV: 1 }, 'Rixe': { PS: 2, VSAV: 1 }, 'Violences intrafamiliales': { PS: 2 },
   'Prise d\'otage / séquestration': { PS: 2, BAC: 1, RAID: 1, VSAV: 1 }, 'Cambriolage en cours': { PS: 1, BAC: 1 },
   'Vol à main armée': { PS: 1, BAC: 1 }, 'Vol de véhicule': { PS: 1 }, 'Individu menaçant / armé': { PS: 1, BAC: 1 }, 'Tapage / différend': { PS: 1 },
+  'Harcèlement / personne suivie': { PS: 1 }, 'Disparition inquiétante': { PS: 2 }, 'Vol simple / vol à l\'étalage': { PS: 1 }, 'Vol à l\'arraché': { PS: 1, BAC: 1 },
+  'Escroquerie / vol par ruse': { PS: 1 }, 'Dégradations / vandalisme': { PS: 1 }, 'Individu suspect / rôdeur': { PS: 1 }, 'Rodéo urbain': { PS: 1, BAC: 1 },
+  'Conduite dangereuse': { PS: 1 }, 'Délit de fuite': { PS: 1, VSAV: 1 },
   'Attaque armée / tuerie de masse': { PS: 2, BAC: 1, RAID: 1, VSAV: 3, SMUR: 2, VL: 1 }, 'Colis suspect': { PS: 1, VL: 1 },
   'Arrêt cardio-respiratoire': { SMUR: 1, VSAV: 1 }, 'Accident vasculaire cérébral': { VSAV: 1 }, 'Douleur thoracique': { SMUR: 1, VSAV: 1 },
   'Détresse respiratoire': { VSAV: 1, SMUR: 1 }, 'Hémorragie grave': { SMUR: 1, VSAV: 1 }, 'Afflux de blessés (plan blanc / NOVI)': { SMUR: 2, VSAV: 3, VL: 1 },
