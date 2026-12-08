@@ -8,6 +8,7 @@ import { rephrase } from './ai.js';
 import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
 import { speak, stopSpeaking, voiceState } from './voice.js';
 import { startRing, stopRing, beep } from './audio.js';
+import { decorate } from './emotion.js';
 import * as fleet from './fleet.js';
 
 export const G = {
@@ -147,8 +148,8 @@ export function pickup(id) {
   call.lastOperatorAt = Date.now();
   setTimeout(() => {
     let text = introLine(call);
-    if (call.flags.recalled) text = 'Ça fait longtemps que j\'attends ! ' + text;
-    callerSays(call, text);
+    if (call.flags.recalled) { text = 'Ça fait longtemps que j\'attends ! ' + text; call.annoyance = 50; }
+    callerSays(call, text, { emotion: { annoyed: !!call.flags.recalled } });
   }, 900);
   bus.emit('call:update', call);
 }
@@ -172,9 +173,9 @@ export function resume(id) {
   call.status = 'active';
   G.activeId = id;
   const waited = (Date.now() - call.holdAt) / 1000;
-  if (waited > 30) call.stress = clamp(call.stress + 10, 0, 100);
+  if (waited > 30) { call.stress = clamp(call.stress + 10, 0, 100); call.annoyance = Math.min(100, (call.annoyance || 0) + 25); }
   addLine(call, 'sys', 'Reprise de la communication.');
-  setTimeout(() => callerSays(call, waited > 30 ? pick(['Allô ? Vous êtes là ? J\'ai attendu longtemps !', 'Ah, enfin ! Allô ?']) : 'Oui, allô ?'), 500);
+  setTimeout(() => callerSays(call, waited > 30 ? pick(['Allô ? Vous êtes là ? J\'ai attendu longtemps !', 'Ah, enfin ! Allô ?']) : 'Oui, allô ?', { emotion: { annoyed: waited > 30 } }), 500);
   bus.emit('call:update', call);
 }
 
@@ -192,11 +193,14 @@ export function hangup(id) {
 
 export function select(id) { G.activeId = id; bus.emit('call:select', callById(id)); }
 
-function callerSays(call, text, { evt = false } = {}) {
-  addLine(call, 'caller', text, { evt });
+function callerSays(call, raw, { evt = false, emotion = {} } = {}) {
+  // émotions : soupirs, inspirations, bégaiements… (le contenu ne change pas)
+  const mood = { ...emotion, evt };
+  const { text, vocal, sounds } = decorate(call, raw, mood);
+  addLine(call, 'caller', text, { evt, sounds });
   // durée estimée de la réplique (sert à détecter les interruptions, même si la voix est coupée)
-  call.speakUntil = Date.now() + Math.min(12000, text.length * 62 / (call.caller.rate || 1));
-  if (call.status === 'active' && G.activeId === call.id) speak(text, call.caller, call.stress);
+  call.speakUntil = Date.now() + Math.min(14000, text.length * 62 / (call.caller.rate || 1) + sounds.length * 700);
+  if (call.status === 'active' && G.activeId === call.id) speak(vocal, call.caller, call.stress, mood);
 }
 const isSpeaking = (call) => voiceState.ttsEnabled && Date.now() < (call.speakUntil || 0);
 bus.on('tts:end', () => { const c = activeCall(); if (c) c.speakUntil = 0; });
@@ -224,7 +228,7 @@ export async function operatorSays(text) {
   setTimeout(() => {
     bus.emit('call:typing', { call, on: false });
     if (call.status !== 'active') return;
-    callerSays(call, reply);
+    callerSays(call, reply, { emotion: res.emotion });
     if (call.flags.byeSaid && call.engaged.length) setTimeout(() => call.status === 'active' && hangup(call.id), 2500);
     bus.emit('call:update', call);
   }, delay);
@@ -279,7 +283,8 @@ function tickCall(call, now) {
   if (!isSpeaking(call) && call.turns > 0 && now - lastAct > 22000) {
     call.counters.silences++;
     call.stress = clamp(call.stress + 6, 0, 100);
-    callerSays(call, spontaneous(call, pick(['Allô ? Vous êtes toujours là ?', 'Allô ? Allô ?', 'Vous m\'entendez ? Il se passe quoi ?'])));
+    call.annoyance = Math.min(100, (call.annoyance || 0) + 15);
+    callerSays(call, spontaneous(call, pick(['Allô ? Vous êtes toujours là ?', 'Allô ? Allô ?', 'Vous m\'entendez ? Il se passe quoi ?'])), { emotion: { annoyed: call.annoyance > 30 } });
   }
 }
 

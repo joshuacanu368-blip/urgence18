@@ -262,6 +262,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12px; } .tbl th, 
    ===================================================================== */
 #mnav { display: none; }
 
+.msg i.nv { color: #9fb3d9; font-style: italic; opacity: .85; }
 .install-hint { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; padding: 10px 12px; border: 1px dashed #3aa0ff88; border-radius: 8px; background: #3aa0ff12; font-size: 13px; }
 .install-hint span { flex: 1; }
 .install-hint.hidden, .pwa-install.hidden { display: none; }

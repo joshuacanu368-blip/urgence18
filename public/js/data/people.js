@@ -29,7 +29,8 @@ export function makeCaller(profileId) {
   return {
     profile: profileId, profileLabel: p.label, gender, age,
     prenom: pick(PRENOMS[gender][group]), nom: pick(NOMS), phone: fakePhone(),
-    rate: p.rate, pitch: p.pitch, baseStress: p.stress,
+    // chaque appelant a son propre timbre et son propre débit
+    rate: +(p.rate + (Math.random() - 0.5) * 0.16).toFixed(2), pitch: +(p.pitch + (gender === 'm' ? -0.05 : 0.03) + (Math.random() - 0.5) * 0.3).toFixed(2), baseStress: p.stress,
   };
 }
 
@@ -43,10 +44,11 @@ const joinLower = (prefix, s) => {
   return prefix + (continues && /^[A-ZÀ-Ý][a-zà-ÿ' ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 };
 
-export function stylize(text, caller, stress) {
+export function stylize(text, caller, stress, { annoyed = false } = {}) {
   let t = text;
   const pre = (p) => { t = joinLower(p, t); };
   const prof = caller.profile;
+  if (annoyed) return t.replace(/\s+/g, ' ').trim(); // agacé : il va droit au but (le soupir est ajouté à la voix)
   if (stress > 75) {
     if (chance(0.45)) pre(pick(['Vite ! ', 'Mon Dieu… ', 'Dépêchez-vous ! ', 'S\'il vous plaît… ', 'Oh là là… ']));
     if (chance(0.3)) t += pick([' Venez vite !', ' Faites vite, je vous en supplie !', ' Je sais pas quoi faire !']);

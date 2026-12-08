@@ -13,6 +13,7 @@ import * as P from './progress.js';
 import { SCENARIOS } from './data/scenarios.js';
 import { VEHICLE_TYPES, STATUS, TYPE_EQUIV } from './data/stations.js';
 import { FACT_LABELS, ADVICE_LABELS } from './dialogue.js';
+import { SOUND_LABELS } from './emotion.js';
 import { pwa, initPWA, checkForUpdate, installApp, versionLabel } from './pwa.js';
 
 const selected = new Set();
@@ -145,7 +146,10 @@ function renderTranscript() {
 }
 function msgEl(m) {
   if (m.who === 'sys') return el('div', { class: 'msg sys' }, `${fmtTime(m.t)} — ${m.text}`);
-  return el('div', { class: `msg ${m.who} ${m.evt ? 'evt' : ''}` }, el('small', {}, `${m.who === 'op' ? 'Opérateur' : 'Appelant'} · ${fmtTime(m.t)}`), m.text);
+  // bruits de l'appelant (soupir, sanglot…) affichés en italique avant la réplique
+  const nv = (m.sounds || []).map((s) => SOUND_LABELS[s.replace(/[[\]]/g, '')]).filter(Boolean);
+  return el('div', { class: `msg ${m.who} ${m.evt ? 'evt' : ''}` }, el('small', {}, `${m.who === 'op' ? 'Opérateur' : 'Appelant'} · ${fmtTime(m.t)}`),
+    nv.length ? el('i', { class: 'nv' }, `(${[...new Set(nv)].join(', ')}) `) : '', m.text);
 }
 
 function refreshAll() { renderCalls(); renderCallerBar(); renderTranscript(); renderTicket(activeCall()); renderLocExtract(); renderLocConfirmed(); renderRadio(); renderInfo(); highlightIncident(); renderFleet(); }
@@ -654,7 +658,7 @@ function showSettings() {
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '⚙ Paramètres'),
     el('div', { class: 'form-row' }, el('label', {}, 'Vitesse de la simulation (trajets, interventions)'), speed),
-    el('div', { class: 'form-row' }, el('label', {}, 'Voix des appelants'), tts, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); voiceState.ttsEnabled = true; speak('Allô, les pompiers ? Je vous entends bien.', { gender: 'f', prenom: 'Test', nom: 'Voix', rate: 1, pitch: 1.1 }, 40); } }, '▶ Tester')),
+    el('div', { class: 'form-row' }, el('label', {}, 'Voix des appelants'), tts, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); voiceState.ttsEnabled = true; const g = Math.random() < 0.5 ? 'f' : 'm'; const t = { gender: g, prenom: 'Test', nom: 'Voix', rate: 1 + (Math.random() - 0.5) * 0.12, pitch: (g === 'f' ? 1.1 : 0.9) + (Math.random() - 0.5) * 0.2 }; speak('[inspire] Allô, les pompiers ? Euh… oui, je vous entends. [soupir] Mais je vous l\'ai déjà dit, c\'est au douze !', t, 60, { annoyed: true }); toast(`Voix : ${t.voiceName || 'par défaut'}`, 'ok'); } }, '▶ Tester (voix au hasard)')),
     el('div', { class: 'form-row' }, el('label', {}, 'Utiliser l\'IA locale Ollama si présente'), ai, el('span', { class: 'muted small' }, aiState.ollama ? `détectée : ${aiState.models.join(', ')}` : 'non détectée')),
     el('div', { class: 'form-row' }, el('label', {}, 'Micro toujours ouvert (se rallume à chaque appel décroché)'), hands),
     el('div', { class: 'form-row' }, el('label', {}, 'Afficher les questions rapides'), chips),

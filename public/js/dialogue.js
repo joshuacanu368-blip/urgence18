@@ -344,6 +344,11 @@ export function answer(c, text) {
   c.turns++;
   c.lastOperatorAt = Date.now();
   const firstTurn = c.turns === 1;
+  // Agacement : monte quand on lui fait répéter / qu'on ne se comprend pas, redescend doucement sinon
+  const annoyBefore = c.annoyance || 0;
+  c.annoyance = Math.max(0, annoyBefore - 6);
+  const stressBefore = c.stress;
+  const emotion = {};
 
   // Interruption pendant que l'appelant parle
   if (c.speaking && chance(0.5)) { c.counters.interruptions = (c.counters.interruptions || 0) + 1; parts.push(pick(['Oui ? Pardon…', 'Oui, oui, je vous écoute.', 'Pardon, allez-y.'])); }
@@ -363,7 +368,11 @@ export function answer(c, text) {
   }
   if (intents.social.includes('greet')) c.counters.greet++;
   if (intents.social.includes('hold') && !intents.questions.length) parts.push(pick(['D\'accord, j\'attends.', 'Oui… faites vite.']));
-  if (intents.social.includes('repeat') && c.lastCallerText) return { text: c.lastCallerText, intents, revealedNow, repeat: true };
+  if (intents.social.includes('repeat') && c.lastCallerText) {
+    c.annoyance = Math.min(100, c.annoyance + 15);
+    if (c.annoyance > 40) emotion.annoyed = true;
+    return { text: c.lastCallerText, intents, revealedNow, repeat: true, emotion };
+  }
   if (intents.social.includes('end')) { c.flags.byeSaid = true; parts.push(pick(['D\'accord, merci beaucoup.', 'Merci, au revoir.', 'Merci… faites vite s\'il vous plaît.'])); }
 
   // Conseils de l'opérateur
@@ -397,9 +406,19 @@ export function answer(c, text) {
     let val = LOC_KEYS.has(key) ? locAnswer(key, c) : factValue(key, c);
     if (val == null) { parts.push(pick(DONT_KNOW)); continue; }
     val = fill(val, c.v);
-    const again = c.revealed.has(key) && c.lastAnswer[key] === val;
-    if (again) { c.counters.repeats++; c.stress = clamp(c.stress + 4, 0, 100); val = c.stress > 55 ? 'Je vous l\'ai déjà dit ! ' + val : 'Comme je vous disais, ' + val.charAt(0).toLowerCase() + val.slice(1); }
-    c.lastAnswer[key] = val;
+    c.askedAt ||= {};
+    const recentAsk = !LOC_KEYS.has(key) && Date.now() - (c.askedAt[key] || 0) < 90000;
+    c.askedAt[key] = Date.now();
+    const again = c.revealed.has(key) && (c.lastAnswer[key] === val || recentAsk);
+    const base = val;
+    if (again) {
+      c.counters.repeats++; c.stress = clamp(c.stress + 4, 0, 100);
+      c.annoyance = Math.min(100, c.annoyance + 30); emotion.annoyed = true;
+      const lower = val.charAt(0).toLowerCase() + val.slice(1);
+      val = c.annoyance > 60 || c.stress > 55 ? pick(['Je vous l\'ai déjà dit ! ', 'Mais je vous l\'ai déjà dit ! ', 'Je viens de vous le dire ! ', 'Encore ? ']) + val
+        : pick(['Comme je vous disais, ', 'Je vous ai dit, ', 'Oui, alors, ']) + lower;
+    }
+    c.lastAnswer[key] = base; // on compare toujours à l'information brute (sinon la 3e répétition passait inaperçue)
     if (!c.revealed.has(key)) { c.revealed.add(key); revealedNow.push(key); }
     parts.push(val);
   }
@@ -411,6 +430,8 @@ export function answer(c, text) {
     else if (c.stress > 70) parts.push(pick(['Quoi ? Je comprends pas, envoyez quelqu\'un !', 'Comment ? Venez vite !']));
     else parts.push(pick(['Pardon ? Je n\'ai pas compris.', 'Comment ?', 'Je ne comprends pas votre question.']));
     c.counters.misunderstood++;
+    c.annoyance = Math.min(100, c.annoyance + 12);
+    if (c.annoyance > 30) emotion.annoyed = true;
   }
 
   // Appelant calme : donne parfois spontanément une information utile non encore dite
@@ -423,9 +444,12 @@ export function answer(c, text) {
   // Le stress monte avec le temps si rien n'avance
   if (!intents.advice.length && !intents.social.includes('reassure')) c.stress = clamp(c.stress + 2, 0, 100);
 
-  const out = stylize(parts.map((p) => cap(p.trim())).join(' '), c.caller, c.stress);
+  const out = stylize(parts.map((p) => cap(p.trim())).join(' '), c.caller, c.stress, { annoyed: !!emotion.annoyed });
   c.lastCallerText = out;
-  return { text: out, intents, revealedNow, firstTurn };
+  // soulagement : on vient de le rassurer / de lui annoncer les secours alors qu'il était tendu
+  if (!emotion.annoyed && stressBefore > 50 && c.stress <= stressBefore - 8) emotion.relieved = true;
+  if (intents.social.includes('reassure')) c.annoyance = Math.max(0, c.annoyance - 10);
+  return { text: out, intents, revealedNow, firstTurn, emotion };
 }
 
 // Réplique spontanée (événement dynamique, silence…)

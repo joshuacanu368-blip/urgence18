@@ -113,6 +113,7 @@ urgence18/
 
 ## Journal des modifications
 
+- **0.4 (08/12/2026)** — voix plus humaines : une voix différente à chaque appel (voix « naturelles » de l'appareil en priorité) avec un timbre et un débit propres à chaque appelant ; intonation qui suit l'émotion phrase par phrase (panique, agacement, soulagement, hésitation) ; soupirs, inspirations, halètements, sanglots, « tss » et toux synthétisés ; l'appelant s'agace quand on lui fait répéter (et le montre). Astuce : sur PC, Microsoft Edge propose des voix naturelles bien plus réalistes que Chrome.
 - **0.3 (08/12/2026)** — publication sur GitHub Pages ; application installable (PWA) sur téléphone et PC, jouable hors ligne ; mises à jour en un clic via le bandeau « Mise à jour disponible » ; le jeu fonctionne sans serveur (sauvegarde dans le navigateur) tout en gardant la version locale `.bat`.
 - **0.2 (08/12/2026)** — fiche et panneaux qui défilent correctement, textes plus grands, bouton « Rechercher et valider l'adresse » dans la fiche ; version téléphone (onglets en bas, gros boutons, lancement réseau local) ; micro ouvert en permanence avec bouton pour le couper et filtre anti-écho ; correction d'un plantage de la carte quand elle est cachée.
 - **0.1 (07/12/2026)** — première version jouable complète (voir tableau ci-dessus).

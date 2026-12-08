@@ -9,7 +9,7 @@ const CACHE = 'u18-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'version.json', 'css/app.css', 'data/adresses.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
-  'js/app.js', 'js/ai.js', 'js/audio.js', 'js/backend.js', 'js/dialogue.js', 'js/fleet.js', 'js/game.js',
+  'js/app.js', 'js/ai.js', 'js/audio.js', 'js/backend.js', 'js/dialogue.js', 'js/emotion.js','js/fleet.js', 'js/game.js',
   'js/location.js', 'js/map.js', 'js/progress.js', 'js/pwa.js','js/scoring.js', 'js/ticket.js', 'js/util.js', 'js/voice.js',
   'js/data/people.js', 'js/data/qualif.js', 'js/data/scenarios.js', 'js/data/stations.js',
   'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js',
