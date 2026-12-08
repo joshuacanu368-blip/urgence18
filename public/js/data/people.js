@@ -58,6 +58,6 @@ export function stylize(text, caller, stress, { annoyed = false } = {}) {
   if (prof === 'ado' && chance(0.35)) { pre(pick(['Genre… ', 'Euh, en fait ', 'Bah ', ''])); t = t.replace(/\.$/, pick(['.', ', j\'vous jure.', ', c\'est chaud.'])); }
   if (prof === 'agee' && chance(0.25)) pre(pick(['Ah, mon pauvre monsieur… ', 'Écoutez… ', 'Oh, vous savez… ']));
   if (prof === 'confus' && chance(0.35)) pre(pick(['Euh… attendez… ', 'Je… je ne sais plus… si… ', 'Pardon, je m\'embrouille… ']));
-  if (prof === 'calme' && chance(0.2)) pre(pick(['Bien sûr. ', 'D\'accord. ', 'Alors, ']));
+  if (prof === 'calme' && chance(0.2) && !/^(oui|d'accord|ok|hm|bien sûr|merci)\b/i.test(t)) pre(pick(['Bien sûr. ', 'D\'accord. ', 'Alors, ']));
   return t.replace(/\s+/g, ' ').trim();
 }

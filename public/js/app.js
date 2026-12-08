@@ -1,12 +1,13 @@
 // URGENCE 18 — interface : relie téléphonie, conversation, voix, localisation, carte, moyens, radio, notation.
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
-import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller } from './game.js';
+import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing } from './game.js';
 import { openWizard } from './wizard.js';
 import { autoFillState } from './autofill.js';
+import { infoItems, makeBilan, transmitBilan, bilanTargets } from './bilan.js';
 import { neural, checkInstalled, download, removeVoices, PACKS, neuralReady, warmUp, testVoice } from './neural.js';
 import * as fleet from './fleet.js';
 import * as M from './map.js';
-import { renderTicket, refreshDuration, proposedMeans } from './ticket.js';
+import { renderTicket, refreshDuration, proposedMeans, partnerServices } from './ticket.js';
 import { extractAddress, searchAddress } from './location.js';
 import { voiceState, startListening, stopListening, setHandsFree, speak, stopSpeaking } from './voice.js';
 import { aiState, refreshStatus } from './ai.js';
@@ -87,7 +88,28 @@ function renderProfile() {
 }
 bus.on('profile', renderProfile);
 
+// Bandeau d'appel entrant / double appel, avec « Couper la sonnerie »
+let ringKey = '';
+function renderRingBar() {
+  const bar = $('#ringBar');
+  const s = ringState();
+  const key = `${s.ringing.map((c) => c.id).join(',')}|${s.inCall}|${s.muted}`;
+  if (key === ringKey) return;
+  ringKey = key;
+  if (!s.ringing.length) { bar.classList.add('hidden'); return; }
+  const n = s.ringing.length;
+  bar.className = `ring-bar ${s.inCall ? 'incall' : ''}`;
+  bar.replaceChildren(
+    el('b', {}, s.inCall ? '📞 Double appel' : `📞 ${n > 1 ? `${n} appels entrants` : 'Appel entrant'}`, s.inCall ? el('span', { class: 'rb-long' }, n > 1 ? ` : ${n} appelants attendent` : ' : un autre appelant attend') : null),
+    el('button', { class: 'btn sm ok', title: s.inCall ? 'L\'appel en cours est mis en attente' : '', onclick: () => doPickup(s.ringing[0].id) }, s.inCall ? 'Prendre l\'appel' : 'Décrocher'),
+    s.muted ? el('span', { class: 'muted small' }, '🔕 sonnerie coupée') : el('button', { class: 'btn sm', onclick: () => { muteRing(); renderRingBar(); } }, '🔕 Couper la sonnerie'));
+}
+bus.on('ring:update', renderRingBar);
+bus.on('call:update', renderRingBar);
+bus.on('call:new', renderRingBar);
+
 function uiSecond() {
+  renderRingBar();
   $('#clock').textContent = new Date().toLocaleTimeString('fr-FR');
   // chronos des appels
   for (const c of G.calls) {
@@ -157,6 +179,7 @@ function renderTranscript() {
   box.innerHTML = '';
   if (!c || !c.transcript.length) { box.append(el('div', { class: 'empty big', html: c ? 'Appel en attente de décroché.<br><small>Cliquez sur « Décrocher » dans la colonne de gauche.</small>' : 'Décrochez un appel entrant pour commencer.<br><small>Parlez dans le micro ou tapez vos questions.</small>' })); return; }
   for (const m of c.transcript) box.append(msgEl(m));
+  if (c.bilan) box.append(bilanCard(c));
   box.scrollTop = box.scrollHeight;
 }
 function msgEl(m) {
@@ -167,7 +190,35 @@ function msgEl(m) {
     nv.length ? el('i', { class: 'nv' }, `(${[...new Set(nv)].join(', ')}) `) : '', m.text);
 }
 
-function refreshAll() { renderCalls(); renderCallerBar(); renderTranscript(); renderTicket(activeCall()); renderLocExtract(); renderLocConfirmed(); renderGeo(); renderRadio(); renderInfo(); highlightIncident(); renderFleet(); }
+// Bilan de l'appel : affiché à la fin de la conversation, transmissible en un clic
+function bilanCard(c) {
+  const b = c.bilan;
+  const targets = bilanTargets(c, partnerServices(c.ticket, c.poste));
+  const label = (id) => targets.find((x) => x.id === id)?.label.replace(/^\S+\s/, '') || id;
+  const send = (id) => {
+    if (transmitBilan(c, id, fleet.radio)) {
+      addLine(c, 'sys', `📤 Bilan transmis ${label(id).replace(/^Aux?/, (m) => m.toLowerCase())}.`);
+      toast('Bilan transmis.', 'ok');
+      renderTranscript();
+    }
+  };
+  return el('div', { class: 'msg sys bilan-card' },
+    el('div', {}, el('b', {}, '📋 Bilan de l\'appel enregistré'), el('small', { class: 'muted' }, ` à ${fmtTime(b.at)}`)),
+    el('pre', { class: 'bilan' }, b.text),
+    el('div', { class: 'bilan-targets' },
+      ...targets.map((x) => (b.sentTo.includes(x.id)
+        ? el('span', { class: 'tag ok' }, `✔ Transmis ${x.label.replace(/^\S+\s/, '').toLowerCase()}`)
+        : el('button', { class: 'btn sm primary', onclick: () => send(x.id) }, `📤 Transmettre ${x.label.replace(/^(\S+)\s/, '$1 ').replace(' Au', ' au').replace(' Aux', ' aux')}`))),
+      el('button', { class: 'btn sm', onclick: () => { makeBilan(c); renderTranscript(); } }, '🔄 Mettre à jour'),
+      el('button', { class: 'btn sm ghost', onclick: () => { navigator.clipboard?.writeText(b.text).then(() => toast('Bilan copié.', 'ok'), () => toast('Copie impossible sur cet appareil.', 'warn')); } }, '📋 Copier')),
+    targets.length ? null : el('div', { class: 'small muted' }, 'Aucun destinataire pour l\'instant : engagez des moyens ou informez un service partenaire, puis transmettez le bilan.'));
+}
+bus.on('call:bilan', (c) => {
+  if (c.id === G.activeId) renderTranscript();
+  notify({ kind: 'ok', text: `📋 Bilan de l'affaire ${c.num} enregistré${c.engaged.length || c.informed?.size ? ' — pensez à le transmettre' : ''}.` });
+});
+
+function refreshAll() { renderCalls(); renderCallerBar(); renderTranscript(); renderTicket(activeCall()); renderLocExtract(); renderLocConfirmed(); renderGeo(); renderInfoStrip(); renderRadio(); renderInfo(); highlightIncident(); renderFleet(); }
 
 bus.on('call:new', () => { renderCalls(); if (!activeCall()) { select(G.calls[G.calls.length - 1].id); } });
 bus.on('call:update', (c) => { renderCalls(); if (c.id === G.activeId) renderCallerBar(); M.setIncident(c, c.id === G.activeId); });
@@ -527,6 +578,7 @@ bus.on('notify', notify);
 async function onClosed(call) {
   const res = evaluate(call);
   res.mode = call.mode; res.maxSimultaneous = G.maxSim || 1;
+  res.bilan = call.bilan?.text || ''; res.bilanSentTo = call.bilan?.sentTo || [];
   evaluations[call.id] = res;
   const news = await P.recordMission({ ...res, errors: res.errors });
   res.news = news;
@@ -597,6 +649,23 @@ function renderInfo() {
   box.append(el('h3', {}, '⌨ Raccourcis clavier'), el('ul', {}, el('li', {}, 'F2 : activer / couper le micro'), el('li', {}, 'F4 : décrocher l\'appel qui sonne'), el('li', {}, 'Échap : fermer une fenêtre'), el('li', {}, 'Entrée : envoyer votre phrase')));
 }
 bus.on('call:fact', ({ call }) => { if (call.id === G.activeId && $('[data-pane="info"]').classList.contains('active')) renderInfo(); });
+
+// Bandeau « Infos recueillies » sous la conversation : tout ce que l'appelant a répondu, en un coup d'œil
+function renderInfoStrip() {
+  const c = activeCall();
+  const box = $('#infoStrip');
+  if (!box) return;
+  if (!c) { box.classList.add('hidden'); return; }
+  const items = infoItems(c);
+  box.classList.toggle('hidden', !items.length);
+  $('#infoCount').textContent = items.length ? `(${items.length})` : '';
+  $('#infoList').replaceChildren(...items.flatMap(([k, v]) => [el('b', {}, k), el('span', {}, v)]));
+}
+bus.on('call:fact', ({ call }) => { if (call.id === G.activeId) setTimeout(renderInfoStrip, 1000); });
+bus.on('ticket:change', (c) => { if (c.id === G.activeId) renderInfoStrip(); });
+bus.on('call:location', renderInfoStrip);
+bus.on('call:geoloc', renderInfoStrip);
+bus.on('call:select', renderInfoStrip);
 
 // =====================================================================
 // Fenêtres : accueil, missions, tableau de bord, paramètres, aide

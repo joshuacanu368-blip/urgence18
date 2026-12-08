@@ -19,17 +19,24 @@ function tone(freqs, dur, { type = 'sine', gain = 0.12, at = 0 } = {}) {
   }
 }
 
-// Sonnerie : 440 Hz modulée, 1,5 s de sonnerie / 3,5 s de silence (cadence française)
-let ringTimer = null;
-export function startRing() {
-  if (ringTimer) return;
-  const ring = () => { for (let i = 0; i < 30; i++) tone([440, 480], 0.045, { type: 'square', gain: 0.05, at: i * 0.05 }); };
+// Sonnerie : 440 Hz modulée, 1,5 s de sonnerie / 3,5 s de silence (cadence française).
+// Si l'opérateur est déjà en ligne : simple « double bip » discret de signal d'appel (comme un téléphone en double appel).
+let ringTimer = null, ringMode = null;
+const RINGS = {
+  full: { every: 3000, play: () => { for (let i = 0; i < 30; i++) tone([440, 480], 0.045, { type: 'square', gain: 0.05, at: i * 0.05 }); } },
+  waiting: { every: 5000, play: () => { tone(440, 0.16, { gain: 0.035 }); tone(440, 0.16, { gain: 0.035, at: 0.32 }); } },
+};
+export function setRing(mode) {
+  if (mode === ringMode) return;
+  clearInterval(ringTimer); ringTimer = null; ringMode = mode;
+  const r = RINGS[mode];
+  if (!r) return;
   try { ac().resume(); } catch {}
-  ring();
-  ringTimer = setInterval(ring, 3000);
+  r.play();
+  ringTimer = setInterval(r.play, r.every);
 }
-export function stopRing() { clearInterval(ringTimer); ringTimer = null; }
-
+export function startRing() { setRing('full'); }
+export function stopRing() { setRing(null); }
 export const beep = {
   radio: () => { tone(1750, 0.12, { gain: 0.06 }); tone(1350, 0.1, { gain: 0.05, at: 0.13 }); },
   pickup: () => tone(880, 0.08, { gain: 0.06 }),

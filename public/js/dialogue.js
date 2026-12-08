@@ -39,7 +39,7 @@ const ADVICE = [
   ['warm', /(couvrez|couverture|au chaud|rechauffez|plaid|manteau)/],
   ['signal', /(triangle|warning|feux de detresse|gilet|balis|protegez la zone|faites ralentir|signalez l'accident)/],
   ['stay_line', /(restez en ligne|ne raccrochez pas|gardez le telephone|je reste avec vous|restez avec moi|je reste en ligne|restez au telephone|ne coupez pas)/],
-  ['help_coming', /(secours (arrivent|sont en route|sont partis|vont arriver|sont prevenus|sont engages|sont en chemin)|on (vous )?envoie|j'envoie|nous envoyons|on arrive|pompiers arrivent|une equipe|ambulance|en route|ils arrivent|j'engage|on engage|ils sont partis|ils sont en chemin|on vient|on va venir|quelqu'un arrive)/],
+  ['help_coming', /((je|nous|on) (vous )?(envoie|envoyons|envoyer|ai envoye|avons envoye|fais partir|ai engage|declenche)|j'ai (envoye|engage|declenche|fait partir)|les (pompiers|secours|policiers|gendarmes|ambulanciers|medecins|equipes|collegues|renforts) (arrivent|viennent|sont en route|vont arriver|sont partis|sont prevenus|sont en chemin|sont la dans)|secours (arrivent|sont en route|sont partis|vont arriver|sont prevenus|sont engages|sont en chemin)|on (vous )?envoie|j'envoie|nous envoyons|on arrive|pompiers arrivent|une equipe|ambulance|en route|ils arrivent|j'engage|on engage|ils sont partis|ils sont en chemin|on vient|on va venir|quelqu'un arrive)/],
   ['open_access', /(ouvrez (la porte|le portail|l'acces|aux secours)|deverrouillez|allumez (la lumiere|les lumieres|l'eclairage)|quelqu'un (en bas|dehors|devant|pour (guider|accueillir|ouvrir))|accueillir les secours|guidez les secours|attendez les secours (devant|en bas|dehors)|faites signe aux secours|descendez ouvrir|enfermez (le chien|les animaux)|attachez le chien|preparez (les|ses) (medicaments|ordonnances|papiers))/],
   ['calm_talk', /(parlez (lui|avec lui|avec elle)|restez (pres|a cote|avec|aupres) (de )?(lui|elle)|ne (le|la) laissez pas( tout)? seule?|ne partez pas|gardez le contact|rassurez (le|la)|soyez a ses cotes|tenez lui la main|parlez lui|qu'(il|elle) ne reste pas seule?|restez calme avec (lui|elle))/],
   ['throw_float', /(jetez (lui )?(quelque chose|une bouee|un objet|une corde)|bouee|qui flotte|une corde|tendez (une|un) (branche|baton|corde)|objet flottant)/],
@@ -65,7 +65,7 @@ const QUESTIONS = [
   ['hostages', /(otage|retenu|sequestr|combien de personnes (avec vous|retenues|enfermees|a l'interieur)|combien de gens (avec vous|a l'interieur))/],
   ['shots', /(coups? de feu|\btirs?\b|ca tire|ils? tirent|il tire|detonation|des balles|rafale)/],
   ['weapon', /(\barmes?\b|couteau|pistolet|fusil|revolver|kalach|cutter|batte|avec quoi (il|ils|elle))/],
-  ['suspect', /(signalement|description|decrivez|(me |nous )?(le|la|les) decrire|decri\w* (l'|le |la |les |cet |cette |ces |ce )?(auteur|agresseur|individu|homme|femme|type|gars|personne|voleur|cambrioleur|braqueur|tireur|suspect|mec)|a quoi (il|elle|ils|elles) ressembl|habill|vetement|corpulence|il est comment|ils sont comment|cagoul|capuche|(l'auteur|l'agresseur|l'individu|le suspect) (est|il est|ressemble))/],
+  ['suspect', /(signalement|description|decrivez|(me |nous )?(le|la|les) decrire|decri\w* (l'|le |la |les |cet |cette |ces |ce )?(auteur|agresseur|individu|homme|femme|type|gars|personne|voleur|cambrioleur|braqueur|tireur|suspect|mec)|(a )?quoi (il|elle|ils|elles) ressembl|ressembl\w* a quoi|habill|vetement|corpulence|il est comment|ils sont comment|cagoul|capuche|(l'auteur|l'agresseur|l'individu|le suspect) (est|il est|ressemble))/],
   ['fled', /(parti par ou|partis? (par|dans|vers|en)|direction de fuite|direction (il|ils|elle) (a|ont|est|sont) (pris|parti)|enfui|en fuite|\bfui\b|par ou (il|ils|elle|elles)|vehicule de fuite|comment (il|ils) (est|sont) parti|ils sont partis|il est parti)/],
   ['still_there', /((l'auteur|l'agresseur|l'individu|le type|les types|les voleurs|les cambrioleurs|les braqueurs|le tireur|les tireurs|ils|il) (est|sont) (toujours|encore) (la|sur place|present|presents|a l'interieur|dans|chez)|(toujours|encore) (sur place|present|presents|dans la maison|dans le batiment))/],
   ['demands', /(qu'est ce qu'(il|ils) (veut|veulent|demande|demandent)|(il|ils) (demande|demandent|reclame|reclament|exige|exigent|veut|veulent) (quelque chose|quoi|de l'argent|a parler)|(il|ils) (dit|disent|crie|crient) quoi|revendication|exigence|qu'est ce qu'(il|ils) (dit|disent|crie|crient))/],
@@ -77,16 +77,16 @@ const QUESTIONS = [
   ['premier', /(premier (enfant|bebe|accouchement)|deja (eu )?(des enfants|accouche)|combien d'enfants)/],
   ['surface', /(surface|superficie|hectare|metres carres|la taille|quelle taille|c'est grand)/],
   ['wind', /(\bvent\b|mistral)/],
-  ['count', /(combien (de (victimes|blesses|personnes|gens)|y a|il y a|etes|sont|de personnes)|nombre de|plusieurs (victimes|personnes|blesses)|d'autres (blesses|victimes|personnes)|une seule personne|qu'une personne|y a t il des blesses|il y a des blesses|des blesses)/],
+  ['count', /(vous etes combien|combien vous etes|combien etes vous|quelqu'un d'autre|d'autres gens|vous etes seule?|(il|elle) est seule? (dans|a)|combien (de (victimes|blesses|personnes|gens)|y a|il y a|etes|sont|de personnes)|nombre de|plusieurs (victimes|personnes|blesses)|d'autres (blesses|victimes|personnes)|une seule personne|qu'une personne|y a t il des blesses|il y a des blesses|des blesses)/],
   ['vname', /(son nom|comment (il|elle) s'appelle|nom de la victime|il s'appelle comment|elle s'appelle comment)/],
   ['name', /(votre nom|comment vous vous appelez|vous vous appelez comment|qui est a l'appareil|c'est de la part|nom de famille|vous etes qui|qui etes vous|votre prenom|qui je vous prie)/],
-  ['who', /(qui est la victime|c'est qui|qui est ce|c'est votre|vous (le|la) connaissez|lien avec|qui est concerne|de qui s'agit)/],
+  ['who', /(qui est la victime|de (votre|ta) famille|un proche|un voisin|une voisine|votre (mari|femme|epouse|compagne|compagnon|pere|mere|fils|fille|enfant|frere|soeur|grand pere|grand mere|ami|amie|collegue)|c'est qui|qui est ce|c'est votre|vous (le|la) connaissez|lien avec|qui est concerne|de qui s'agit)/],
   ['age', /(quel age|son age|age a t (il|elle)|age de la victime|(il|elle) a quel age|combien d'annees|\bans\b)/],
   ['conscious', /(conscien|repond|reagit|(il|elle) (vous )?parle|vous parle|ouvre les yeux|reveille|connaissance|evanoui|vous entend|les yeux ouverts)/],
   ['breathing', /(respir|souffl|poitrine se souleve|ventre se souleve|ventre bouge)/],
   ['bleeding', /(saign|\bsang\b|hemorrag|plaie|coupure)/],
   ['pain', /(douleur|(il|elle) a mal|mal (ou|a quel|au|a la|aux)|ou a t (il|elle) mal|souffre|se plaint|ou est ce qu'(il|elle) a mal)/],
-  ['history', /(antecedent|traitement|medicament|maladie|malade du|diabet|cardiaque|probleme de sante|suivi pour|allergi|asthm|epilep|pathologie)/],
+  ['history', /(antecedent|problemes? de sante|soucis? de sante|des maladies|(il|elle) est (cardiaque|diabetique|asthmatique|epileptique|malade)|traitement|medicament|maladie|malade du|diabet|cardiaque|probleme de sante|suivi pour|allergi|asthm|epilep|pathologie)/],
   ['fall', /(est tombe|chute|glisse|comment (il|elle) est tombe)/],
   ['trapped', /(coince|incarcer|bloque dans|peut sortir|peuvent sortir|sortir (du|de la) (vehicule|voiture)|portiere|prisonnier)/],
   ['stairs', /(escalier|cage d'escalier)/],
@@ -99,7 +99,7 @@ const QUESTIONS = [
   ['water', /(hauteur d'eau|combien d'eau|niveau de l'eau|l'eau monte|profond|de l'eau|combien de centimetres)/],
   ['visible', /(vous (le|la) voyez|toujours visible|vous l'apercevez|voyez la victime|vous (le|la) voyez toujours|ou est (il|elle) dans l'eau)/],
   ['current', /(courant|derive|emporte)/],
-  ['symptoms', /(symptome|mal a la tete|maux de tete|nausee|vomi|vertige|etourdi|comment vous sentez|comment vous vous sentez)/],
+  ['symptoms', /(symptome|fievre|temperature|(il|elle) est (tout )?(chaud|chaude|brulant|brulante|froid|froide|glace)|frissons?|tremble|mal a la tete|maux de tete|nausee|vomi|vertige|etourdi|comment vous sentez|comment vous vous sentez)/],
   ['heating', /(chauffage|chaudiere|chauffe eau|poele|brasero|groupe electrogene|appareil de chauffage|appareil)/],
   ['animal', /(animaux|animal|quel animal|chien|chat|cheval|vache)/],
   ['with', /(vous etes avec|etes vous avec|a cote de (lui|elle)|(il|elle) est seule?|vous etes (pres|aupres) de)/],
@@ -107,7 +107,7 @@ const QUESTIONS = [
   ['alcohol', /(alcool|\bbu\b|drogue|consomme)/],
   ['health', /(malaise|malade|tout le monde va bien|(il|elle) va bien|ca va (tout le monde|les personnes)|etat de sante|personnes? fragiles?|enceinte)/],
   ['alarm', /(alarme|bouton d'appel|ascensoriste|societe de maintenance)/],
-  ['color', /(couleur|levres|teint|pale|bleu)/],
+  ['color', /(couleur|levres|teint|pale|bleu|(il|elle) est (tout )?(blanc|blanche|gris|grise)|transpir|sueur|moite)/],
   ['treatment', /(pompe|ventoline|inhalateur|il a pris|elle a pris)/],
   ['safe', /(en securite|a l'abri|vous etes loin|a quelle distance|bas cote|vous etes ou par rapport)/],
   ['signs', /(panneau|repere|qu'est ce que vous voyez|vous voyez quoi|que voyez vous|autour de vous|a cote de quoi|pres de quoi|devant quoi|magasin|enseigne|reconnaissable|batiment proche|plaque)/],
@@ -118,12 +118,12 @@ const QUESTIONS = [
   ['building', /(maison|immeuble|pavillon|type de batiment|quel genre de batiment|combien d'etages)/],
   ['commune', /(commune|quelle ville|la ville|village|localite|dans quelle ville|quel endroit de|ville)/],
   ['number', /(numero|quel numero|a quel numero|le numero)/],
-  ['where', /(adresse|ou etes vous|ou vous etes|vous etes ou|ou ca se passe|ou se passe|ou est ce que (vous|ca|c'est)|ou exactement|quel endroit|localisation|ou vous trouvez|vous trouvez ou|ou vous situez|ou est la victime|ou est (il|elle)|lieu|vous etes a quel endroit|c'est ou|ou ca|ou c'est|vous etes chez)/],
+  ['where', /(adresse|vous habitez|habitez ou|vous residez|chez vous c'est ou|vous etes ou exactement|ou etes vous|ou vous etes|vous etes ou|ou ca se passe|ou se passe|ou est ce que (vous|ca|c'est)|ou exactement|quel endroit|localisation|ou vous trouvez|vous trouvez ou|ou vous situez|ou est la victime|ou est (il|elle)|lieu|vous etes a quel endroit|c'est ou|ou ca|ou c'est|vous etes chez)/],
   ['evolution', /(et maintenant|comment (il|elle|ca) va|ca evolue|toujours pareil|ca s'arrange|ca empire|quelle est la situation|il se passe quoi|du nouveau|ou en est|vous en etes ou|la situation|ca donne quoi)/],
-  ['what', /(que se passe|qu'est ce qui se passe|qu'est ce qu'il se passe|qu'est ce qu'il y a|quel est le probleme|que s'est il passe|qu'y a t il|racontez|expliquez|dites moi ce qui|je vous ecoute|pourquoi vous appelez|c'est pour quoi|quel est le souci|qu'est ce qui arrive|ce qui s'est passe|motif|c'est quoi le probleme|qu'est ce qui ne va pas|il se passe quoi|que puis je|en quoi puis je|qu'est ce que je peux faire pour vous|que vous arrive|quoi exactement|a quel sujet)/],
+  ['what', /(que se passe|qui vous arrive|ce qui vous arrive|qu'est ce qui (lui|vous) arrive|pour quelle raison|pourquoi vous (nous )?appelez|comment (c'est|ca s'est|c'est) (arrive|passe)|comment ca (est )?arrive|ce qui est arrive|qu'est ce qui s'est passe|qu'est ce qui se passe|qu'est ce qu'il se passe|qu'est ce qu'il y a|quel est le probleme|que s'est il passe|qu'y a t il|racontez|expliquez|dites moi ce qui|je vous ecoute|pourquoi vous appelez|c'est pour quoi|quel est le souci|qu'est ce qui arrive|ce qui s'est passe|motif|c'est quoi le probleme|qu'est ce qui ne va pas|il se passe quoi|que puis je|en quoi puis je|qu'est ce que je peux faire pour vous|que vous arrive|quoi exactement|a quel sujet)/],
 ];
 
-const ALIASES = { treatment: ['history'], heating: ['appliance'], appliance: ['heating'], animal: ['animals'], animals: ['animal'], stairs: ['smoke'], cables: ['hazards'], color: ['breathing'], health: ['conscious'], current: ['what'], visible: ['evolution'], with: ['what'] };
+const ALIASES = { treatment: ['history'], heating: ['appliance'], appliance: ['heating'], animal: ['animals'], animals: ['animal'], stairs: ['smoke'], cables: ['hazards'],  health: ['conscious'], current: ['what'], visible: ['evolution'], with: ['what'] };
 
 // Questions clés qui servent à décrire l'appel (affichées dans l'évaluation)
 // « à le supermarché » -> « au supermarché »
@@ -137,7 +137,9 @@ export const FACT_LABELS = {
   spread: 'Propagation', hazards: 'Risques particuliers', terme: 'Terme de la grossesse', contractions: 'Contractions', waters: 'Poche des eaux',
   premier: 'Premier enfant', symptoms: 'Symptômes', heating: 'Appareil de chauffage', surface: 'Surface', wind: 'Vent',
   visible: 'Victime visible', current: 'Courant', water: 'Hauteur d\'eau', animal: 'Animal', with: 'Présence auprès de la victime',
-  danger: 'Mise en danger', health: 'État des personnes', gps: 'Coordonnées GPS',
+  danger: 'Mise en danger', health: 'État des personnes', gps: 'Coordonnées GPS', color: 'Teint / sueurs', fall: 'Circonstances de la chute',
+  alcohol: 'Alcool / produits', alarm: 'Alarme / maintenance', treatment: 'Traitement pris', vname: 'Nom de la victime', who: 'Lien avec la victime',
+  safe: 'Sécurité de l\'appelant', evolution: 'Évolution', stairs: 'Escalier', cables: 'Câbles / réseau électrique',
   weapon: 'Arme', suspect: 'Signalement de l\'auteur', fled: 'Direction de fuite', still_there: 'Auteur toujours sur place', hostages: 'Nombre de personnes retenues',
   shots: 'Tirs / détonations', demands: 'Paroles / revendications de l\'auteur', can_talk: 'Sécurité de l\'appelant (peut-il parler ?)',
 };
@@ -184,6 +186,25 @@ const ADVICE_ACK = {
   no_confront: ['D\'accord, je fais rien.', 'Oui, oui, je bouge pas.', 'D\'accord, je les laisse.'],
 };
 
+// La question parle d'une chose que l'appelant connaît déjà (« il transpire ? » alors qu'il a dit « il est pâle et il transpire ») :
+// on cherche les mots importants de la question dans ce qu'il sait, et il répond avec cette information.
+const STOP = new Set(['est', 'elle', 'vous', 'votre', 'quelque', 'chose', 'maintenant', 'encore', 'toujours', 'personne', 'monsieur', 'madame', 'combien', 'comment', 'quand', 'pourquoi', 'quoi', 'avez', 'etes', 'sont', 'fait', 'faire', 'dire', 'pouvez', 'savez', 'cette', 'dans', 'avec', 'pour', 'plus', 'tout', 'tres', 'bien', 'alors', 'est-ce', 'quel', 'quelle']);
+function factByWords(text, c) {
+  const words = norm(text).split(/[^a-z0-9]+/).filter((w) => w.length >= 5 && !STOP.has(w)).map((w) => w.slice(0, 6));
+  if (!words.length) return null;
+  let best = null;
+  for (const [key, raw] of Object.entries(c.tpl.facts || {})) {
+    let v = raw;
+    try { if (typeof v === 'function') v = v(c); } catch { continue; }
+    if (Array.isArray(v)) v = v[0];
+    if (typeof v !== 'string') continue;
+    const f = norm(fill(v, c.v));
+    const score = words.filter((w) => f.includes(w)).length;
+    if (score && (!best || score > best.score)) best = { key, score, val: fill(v, c.v) };
+  }
+  return best;
+}
+const CONTEXT_ALT = { suspect: ['conscious', 'evolution'], symptoms: ['pain'], history: ['treatment'], who: ['vname'], safe: ['evolution'], with: ['who'], health: ['conscious', 'evolution'] };
 const DONT_KNOW = ['Je ne sais pas.', 'Je ne sais pas, je suis désolé.', 'Aucune idée.', 'Ça, je ne sais pas.'];
 
 // Découpe en propositions et détecte les intentions
@@ -344,6 +365,7 @@ function factValue(key, c) {
     if (key === 'vname') return c.v.victimeNom ? `${c.v.il === 'elle' ? 'Elle' : 'Il'} s'appelle ${c.v.victimeNom}.` : 'Je ne connais pas son nom.';
     if (key === 'who') return c.v.victime ? `C'est ${c.v.victime}.` : 'Je ne sais pas, je ne connais pas la personne.';
     if (key === 'safe') return 'Oui, je suis en sécurité.';
+    if (key === 'color') return pick(['{Il} est un peu pâle, je crois.', 'Je ne sais pas… {il} a l\'air un peu pâle.']);
     if (key === 'evolution') return 'C\'est pareil, ça ne change pas.';
     return null;
   }
@@ -376,7 +398,8 @@ export function answer(c, text) {
   if (c.speaking && chance(0.5)) { c.counters.interruptions = (c.counters.interruptions || 0) + 1; parts.push(pick(['Oui ? Pardon…', 'Oui, oui, je vous écoute.', 'Pardon, allez-y.'])); }
 
   // Malentendant (personne âgée)
-  if (c.caller.profile === 'agee' && chance(0.15) && c.lastWasHearing !== true && intents.questions.length) {
+  if (c.caller.profile === 'agee' && (c.counters.hearing || 0) < 2 && chance(0.07) && c.lastWasHearing !== true && intents.questions.length) {
+    c.counters.hearing = (c.counters.hearing || 0) + 1;
     c.lastWasHearing = true;
     return { text: stylize('Comment ? Je n\'entends pas bien, parlez plus fort s\'il vous plaît.', c.caller, c.stress), intents, revealedNow };
   }
@@ -420,13 +443,16 @@ export function answer(c, text) {
 
   // Questions
   const qs = intents.questions.slice(0, 3);
-  for (const key of qs) {
+  for (let key of qs) {
     c.asked[key] = (c.asked[key] || 0) + 1;
     // panique : l'information ne sort pas tant que l'appelant n'est pas rassuré
-    if (c.stress > 82 && !c.flags.reassured && chance(0.4)) { parts.push(pick(PANIC)); c.counters.panicBlocks++; continue; }
+    if (c.stress > 82 && !c.flags.reassured && !c.revealed.has(key) && chance(0.35) && !(c.panicKeys ||= new Set()).has(key)) { c.panicKeys.add(key); parts.push(pick(PANIC)); c.counters.panicBlocks++; continue; }
     // confusion : premier essai raté
-    if (c.caller.profile === 'confus' && c.asked[key] === 1 && !LOC_KEYS.has(key) && chance(0.25)) { parts.push(pick(['Je… je ne sais plus… attendez…', 'Euh… pardon, vous pouvez répéter la question ?'])); continue; }
+    if (c.caller.profile === 'confus' && c.asked[key] === 1 && !LOC_KEYS.has(key) && chance(0.12)) { parts.push(pick(['Je… je ne sais plus… attendez…', 'Euh… pardon, vous pouvez répéter la question ?'])); continue; }
     let val = LOC_KEYS.has(key) ? locAnswer(key, c) : factValue(key, c);
+    // même question, autre sens selon la situation (« il est comment ? » = son état, pas son signalement)
+    if (val == null) { const hit = factByWords(text, c); if (hit) { val = hit.val; key = hit.key; } }
+    if (val == null) for (const alt of CONTEXT_ALT[key] || []) { val = factValue(alt, c); if (val != null) { key = alt; break; } }
     if (val == null) { parts.push(pick(DONT_KNOW)); continue; }
     val = fill(val, c.v);
     c.askedAt ||= {};
@@ -449,12 +475,17 @@ export function answer(c, text) {
   // Rien de compris
   if (!parts.length) {
     const t = norm(text);
-    if (/^(oui|ok|d'accord|daccord|hum|euh|tres bien|bien|entendu|parfait|bon)\b/.test(t)) parts.push(pick(c.stress > 60 ? ['Alors ? Vous envoyez quelqu\'un ?', 'Qu\'est-ce que je fais ?'] : ['Oui ?', '…', 'D\'accord.']));
-    else if (c.stress > 70) parts.push(pick(['Quoi ? Je comprends pas, envoyez quelqu\'un !', 'Comment ? Venez vite !']));
-    else parts.push(pick(['Pardon ? Je n\'ai pas compris.', 'Comment ?', 'Je ne comprends pas votre question.']));
-    c.counters.misunderstood++;
-    c.annoyance = Math.min(100, c.annoyance + 12);
-    if (c.annoyance > 30) emotion.annoyed = true;
+    const question = /\?\s*$/.test(text) || /^(est ce|qui|que|quoi|ou|quand|comment|combien|quel|quelle|pourquoi|vous (pouvez|savez|avez|etes)|il (y a|est|a)|elle (est|a))\b/.test(t);
+    if (/^(oui|ok|d'accord|daccord|hum|euh|tres bien|bien|entendu|parfait|bon|je note|c'est note|note)\b/.test(t)) parts.push(pick(c.stress > 60 ? ['Alors ? Vous envoyez quelqu\'un ?', 'Qu\'est-ce que je fais ?'] : ['Oui ?', 'Oui.', 'D\'accord.']));
+    else if (!question) {
+      // une phrase de l'opérateur qui n'est pas une question (« je vais vous poser des questions », « je regarde ») : on acquiesce
+      parts.push(pick(c.stress > 70 ? ['Oui… oui… faites vite.', 'D\'accord… vite, s\'il vous plaît.'] : ['Oui.', 'D\'accord.', 'Oui, allez-y.', 'Hm hm.']));
+    } else {
+      // vraie question hors de ce que l'appelant sait : il répond qu'il ne sait pas (au lieu de « je ne comprends pas »)
+      c.counters.misunderstood++;
+      c.annoyance = Math.min(100, c.annoyance + 6);
+      parts.push(pick(c.stress > 70 ? ['Je sais pas… je sais pas ! Envoyez quelqu\'un !', 'J\'en sais rien, venez vite !'] : ['Euh… je ne sais pas trop.', 'Je ne sais pas, je ne pourrais pas vous dire.', 'Ça, je ne sais pas.', 'Euh… je ne vois pas. C\'est-à-dire ?']));
+    }
   }
 
   // Appelant calme : donne parfois spontanément une information utile non encore dite

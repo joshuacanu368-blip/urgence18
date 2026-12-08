@@ -69,6 +69,7 @@
         </div>
         <div id="transcript" class="transcript"><div class="empty big">Décrochez un appel entrant pour commencer.<br><small>Parlez dans le micro ou tapez vos questions.</small></div></div>
         <div id="typing" class="typing hidden"><i></i><i></i><i></i> l'appelant parle…</div>
+        <details id="infoStrip" class="info-strip hidden" open><summary>📋 Infos recueillies <span id="infoCount"></span></summary><div id="infoList"></div></details>
         <div class="chips" id="chips"></div>
         <form id="inputRow" class="input-row" autocomplete="off">
           <button type="button" class="mic" id="btnMic" title="Micro : cliquez pour couper / réactiver (touche F2)">🎙</button>
@@ -147,12 +148,14 @@
   <nav id="mnav">
     <button data-view="appels" class="active">☎<span>Appels</span><i class="mbadge hidden" id="mbAppels"></i></button>
     <button data-view="conv">💬<span>Appel</span></button>
+    <button data-view="fiche">📝<span>Fiche</span></button>
     <button data-view="carte">🗺<span>Carte / moyens</span></button>
     <button data-view="radio">📻<span>Radio</span><i class="mbadge hidden" id="mbRadio"></i></button>
   </nav>
 
   <div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
   <div id="toasts"></div>
+  <div id="ringBar" class="ring-bar hidden"></div>
   <div id="updateBar" class="update-bar hidden">
     <span>🔄 <b>Mise à jour disponible</b> <small id="updateNotes"></small></span>
     <button class="btn primary sm" id="btnUpdate">Mettre à jour</button>

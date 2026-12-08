@@ -7,9 +7,10 @@ import { answer, spontaneous, introLine } from './dialogue.js';
 import { rephrase } from './ai.js';
 import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
 import { speak, stopSpeaking, voiceState } from './voice.js';
-import { startRing, stopRing, beep } from './audio.js';
+import { setRing, beep } from './audio.js';
 import { decorate } from './emotion.js';
 import { neuralReady } from './neural.js';
+import { makeBilan } from './bilan.js';
 import * as fleet from './fleet.js';
 
 export const G = {
@@ -114,7 +115,7 @@ export async function newCall(opts = {}) {
   call.locDetails = buildDetails(tpl, loc, call.locMode, call);
   call.ticket.nom = ''; call.ticket.tel = caller.phone; // numéro présenté par l'opérateur téléphonique (fictif)
   G.calls.push(call);
-  startRing();
+  updateRing();
   bus.emit('call:new', call);
   bus.emit('notify', { kind: 'call', text: `Appel entrant ${caller.phone}` });
   return call;
@@ -138,7 +139,20 @@ export function addLine(call, who, text, extra = {}) {
   return m;
 }
 
-function updateRing() { if (G.calls.some((c) => c.status === 'ringing')) startRing(); else stopRing(); }
+// Sonnerie : normale si personne n'est en ligne, signal d'appel discret si on est déjà au téléphone ;
+// « Couper la sonnerie » fait taire les appels qui sonnent déjà (un nouvel appel sonnera de nouveau).
+G.ringMuted = new Set();
+export function ringState() {
+  const ringing = G.calls.filter((c) => c.status === 'ringing');
+  const inCall = G.calls.some((c) => c.status === 'active');
+  const muted = ringing.length > 0 && ringing.every((c) => G.ringMuted.has(c.id));
+  return { ringing, inCall, muted, mode: !ringing.length || muted || G.paused ? null : inCall ? 'waiting' : 'full' };
+}
+function updateRing() { setRing(ringState().mode); }
+export function muteRing() {
+  for (const c of G.calls) if (c.status === 'ringing') G.ringMuted.add(c.id);
+  updateRing(); bus.emit('ring:update');
+}
 
 export function pickup(id) {
   const call = callById(id);
@@ -196,6 +210,7 @@ export function hangup(id) {
   stopSpeaking();
   beep.hangup();
   addLine(call, 'sys', `Fin de communication (durée ${Math.round((call.endAt - call.pickupAt) / 1000)} s).`);
+  makeBilan(call); // bilan enregistré automatiquement
   bus.emit('call:update', call);
   maybeFinish(call);
 }
@@ -225,7 +240,10 @@ export async function operatorSays(text) {
   if (call.speaking) stopSpeaking();
   addLine(call, 'op', text);
   call.lastOperatorAt = Date.now();
+  const panicBefore = call.counters.panicBlocks || 0;
   const res = answer(call, text);
+  // l'appelant panique trop pour répondre : on explique pourquoi (une fois par appel)
+  if ((call.counters.panicBlocks || 0) > panicBefore && !call.flags.panicHint) { call.flags.panicHint = true; setTimeout(() => addLine(call, 'sys', '💡 L\'appelant panique trop pour répondre : rassurez-le d\'abord (« Calmez-vous, je suis là, les secours arrivent ») puis reposez votre question.'), 1800); }
   for (const k of res.revealedNow) bus.emit('call:fact', { call, key: k });
   bus.emit('call:typing', { call, on: true });
   const started = Date.now();
@@ -261,7 +279,7 @@ function tickCall(call, now) {
       setTimeout(() => {
         if (call.status !== 'missed') return;
         call.status = 'ringing'; call.ringStart = Date.now(); call.flags.recalled = true; call.stress = clamp(call.stress + 20, 0, 100);
-        startRing(); bus.emit('notify', { kind: 'call', text: `${call.caller.phone} rappelle !` }); bus.emit('call:update', call);
+        G.ringMuted.delete(call.id); updateRing(); bus.emit('notify', { kind: 'call', text: `${call.caller.phone} rappelle !` }); bus.emit('call:update', call);
       }, 12000);
     }
     return;
@@ -306,6 +324,7 @@ export function tick() {
   const dt = now - lastTick; lastTick = now;
   if (G.paused || !G.mode) return;
   for (const c of G.calls) tickCall(c, now);
+  updateRing();
   fleet.tick(dt);
   if (G.mode === 'libre' && now >= G.nextCallAt) {
     const open = G.calls.filter((c) => ['ringing', 'active', 'hold', 'missed'].includes(c.status)).length;
@@ -436,6 +455,7 @@ export function maybeFinish(call) {
 export function close(call, reason = '') {
   if (call.closedAt) return;
   if (['active', 'hold'].includes(call.status)) { call.status = 'ended'; call.endAt = Date.now(); }
+  if (!call.bilan) makeBilan(call);
   call.closedAt = Date.now();
   call.closeReason = reason;
   bus.emit('call:closed', call);
