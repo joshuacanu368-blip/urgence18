@@ -1,7 +1,9 @@
 // URGENCE 18 — interface : relie téléphonie, conversation, voix, localisation, carte, moyens, radio, notation.
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
-import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService } from './game.js';
+import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller } from './game.js';
 import { openWizard } from './wizard.js';
+import { autoFillState } from './autofill.js';
+import { neural, checkInstalled, download, removeVoices, PACKS, neuralReady, warmUp, testVoice } from './neural.js';
 import * as fleet from './fleet.js';
 import * as M from './map.js';
 import { renderTicket, refreshDuration, proposedMeans } from './ticket.js';
@@ -40,6 +42,8 @@ async function boot() {
   setInterval(tick, 250);
   setInterval(uiSecond, 1000);
   await refreshStatus(true);
+  await checkInstalled();
+  if (neuralReady()) setTimeout(() => warmUp(), 1500); // charge la voix à l'avance
   renderIndicators();
   if (!aiState.online) { M.useOffline(); toast('Mode hors ligne : fond de carte simplifié et répertoire d\'adresses intégré.', 'warn', 6000); }
   showStart();
@@ -51,6 +55,8 @@ function applySettings() {
   voiceState.ttsEnabled = s.tts !== false;
   aiState.enabled = s.ai !== false;
   audioState.volume = s.volume ?? 0.5;
+  neural.enabled = s.neural !== false;
+  autoFillState.enabled = s.autoFill !== false;
   setPoste(s.poste || '112');
 }
 
@@ -69,7 +75,7 @@ function renderIndicators() {
   set('#indAI', aiState.ollama && aiState.enabled ? 'on' : 'mid', aiState.ollama ? `IA locale Ollama active (${aiState.models.join(', ')})` : 'Moteur de dialogue intégré (Ollama non détecté)');
   set('#indNet', aiState.online ? 'on' : 'off', aiState.online ? 'Internet disponible (API Adresse, cartes, itinéraires)' : 'Hors ligne : adresses et itinéraires simplifiés');
   set('#indMic', voiceState.sttSupported ? (voiceState.listening ? 'on' : 'mid') : 'off', voiceState.sttSupported ? 'Reconnaissance vocale disponible' : 'Reconnaissance vocale non disponible dans ce navigateur : utilisez le clavier');
-  set('#indTTS', voiceState.ttsEnabled ? (aiState.piper ? 'on' : 'mid') : 'off', voiceState.ttsEnabled ? (aiState.piper ? 'Voix Piper (locale)' : `Voix du système (${voiceState.voices.length} voix françaises)`) : 'Synthèse vocale désactivée');
+  set('#indTTS', voiceState.ttsEnabled ? (aiState.piper || neuralReady() ? 'on' : 'mid') : 'off', voiceState.ttsEnabled ? (neuralReady() ? 'Voix ultra-réalistes (neuronales, sur l\'appareil)' : aiState.piper ? 'Voix Piper (locale)' : `Voix du système (${voiceState.voices.length} voix françaises)`) : 'Synthèse vocale désactivée');
 }
 
 function renderProfile() {
@@ -161,7 +167,7 @@ function msgEl(m) {
     nv.length ? el('i', { class: 'nv' }, `(${[...new Set(nv)].join(', ')}) `) : '', m.text);
 }
 
-function refreshAll() { renderCalls(); renderCallerBar(); renderTranscript(); renderTicket(activeCall()); renderLocExtract(); renderLocConfirmed(); renderRadio(); renderInfo(); highlightIncident(); renderFleet(); }
+function refreshAll() { renderCalls(); renderCallerBar(); renderTranscript(); renderTicket(activeCall()); renderLocExtract(); renderLocConfirmed(); renderGeo(); renderRadio(); renderInfo(); highlightIncident(); renderFleet(); }
 
 bus.on('call:new', () => { renderCalls(); if (!activeCall()) { select(G.calls[G.calls.length - 1].id); } });
 bus.on('call:update', (c) => { renderCalls(); if (c.id === G.activeId) renderCallerBar(); M.setIncident(c, c.id === G.activeId); });
@@ -314,6 +320,35 @@ function renderLocConfirmed() {
   $('#locDot').classList.add('hidden');
   box.innerHTML = `✔ <b>Localisation validée :</b> ${esc(c.location.label)}<br><small class="muted">GPS ${(+c.location.lat).toFixed(5)}, ${(+c.location.lon).toFixed(5)} — ${fmtTime(c.location.confirmedAt)}</small>`;
 }
+
+// Géolocalisation du téléphone (quand l'appelant ne sait pas donner l'adresse exacte)
+function renderGeo() {
+  const c = activeCall();
+  const box = $('#geoBox');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!c || c.closedAt) { M.clearGeoloc(); return; }
+  const g = c.geoloc;
+  if (!g) {
+    box.append(el('button', { class: 'btn', title: 'Demande la position du téléphone (GPS / Wi-Fi / antenne relais), comme la localisation automatique AML des vrais centres', onclick: () => locateCaller(c) }, '📡 Localiser le téléphone de l\'appelant'),
+      el('span', { class: 'muted small' }, ' utile si l\'appelant ne connaît pas l\'adresse exacte'));
+    M.clearGeoloc();
+    return;
+  }
+  if (g.pending) { box.append(el('div', { class: 'geo-wait' }, '📡 Localisation du téléphone en cours… (quelques secondes)')); return; }
+  const accTxt = g.acc >= 1000 ? `${(g.acc / 1000).toFixed(1)} km` : `${g.acc} m`;
+  const q = `${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}`;
+  box.append(el('div', { class: `geo-res ${g.acc > 300 ? 'lo' : ''}` },
+    el('div', {}, el('b', {}, `📡 Téléphone localisé (${g.source})`), ` — précision ±${accTxt}`),
+    el('div', { class: 'small muted' }, g.acc > 300
+      ? 'Position très approximative (antenne relais) : servez-vous du cercle pour orienter vos questions (commune, repères, panneaux).'
+      : 'L\'appelant se trouve dans le cercle bleu. Confirmez avec lui un repère ou l\'adresse la plus proche avant de valider.'),
+    el('div', { class: 'vb-row' },
+      el('button', { class: 'btn sm', onclick: () => M.showGeoloc(g) }, '👁 Voir sur la carte'),
+      el('button', { class: 'btn sm primary', onclick: () => { $('#locQuery').value = q; $('#locQuery').dataset.auto = '0'; runSearch(q); } }, '🔎 Adresse la plus proche'))));
+  M.showGeoloc(g, false);
+}
+bus.on('call:geoloc', (c) => { if (c.id === G.activeId) { renderGeo(); if (c.geoloc && !c.geoloc.pending) M.showGeoloc(c.geoloc); } });
 
 // Clic sur la carte : proposer de localiser au point cliqué (via reverse geocoding)
 bus.on('map:click', async (ll) => {
@@ -569,6 +604,63 @@ bus.on('call:fact', ({ call }) => { if (call.id === G.activeId && $('[data-pane=
 function showModal(content) { const card = $('#modalCard'); card.innerHTML = ''; card.append(content); $('#modal').classList.remove('hidden'); }
 function hideModal() { $('#modal').classList.add('hidden'); }
 
+// Encadré « Voix ultra-réalistes » : téléchargement unique, test, réglage
+const SAMPLES = [
+  '[inspire] Allô ? Allô, les pompiers ? Il faut venir vite, mon mari ne répond plus !',
+  'Oui… euh… attendez, je regarde. C\'est au 12 rue de la République, au deuxième étage.',
+  '[soupir] Mais je vous l\'ai déjà dit ! C\'est à Arles, pas à Tarascon.',
+  'Ah… merci. Merci beaucoup, j\'entends les sirènes.',
+];
+function voicesBox() {
+  const box = el('div', { class: 'voices-box' });
+  let lastPct = -1;
+  const go = async (id) => {
+    const p = download(id);
+    draw();
+    try { await p; toast('Voix installées ! Les prochains appelants parleront avec ces voix.', 'ok', 7000); warmUp(); }
+    catch (e) { toast(`Téléchargement interrompu (${e.message}). Réessayez, de préférence en Wi-Fi.`, 'err', 9000); }
+    renderIndicators(); draw();
+  };
+  const test = () => {
+    unlockAudio();
+    const g = Math.random() < 0.5 ? 'f' : 'm';
+    const who = { gender: g, profile: g === 'f' ? 'femme' : 'homme', rate: 1 };
+    testVoice(who, SAMPLES[Math.floor(Math.random() * SAMPLES.length)]).catch((e) => toast(`Erreur : ${e.message}`, 'err'));
+    toast(`${who.neuralName || 'Voix neuronale'} (${g === 'f' ? 'femme' : 'homme'})`, 'ok');
+  };
+  function draw() {
+    box.innerHTML = '';
+    if (!neural.supported) { box.append(el('div', { class: 'muted small' }, 'Voix ultra-réalistes non disponibles sur ce navigateur (voix de l\'appareil utilisées).')); return; }
+    if (neural.downloading) {
+      const pct = neural.downloading.pct;
+      box.append(el('div', {}, `⏬ Téléchargement des voix… ${pct} %`), el('div', { class: 'dl-bar' }, el('i', { style: `width:${pct}%` })),
+        el('div', { class: 'muted small' }, 'Vous pouvez jouer pendant ce temps : les voix seront utilisées dès la fin du téléchargement.'));
+      return;
+    }
+    const inst = Object.keys(neural.installed).filter((k) => neural.installed[k]);
+    const full = PACKS.complet.models.every((k) => neural.installed[k]);
+    if (neural.engine && inst.length) {
+      const cb = el('input', { type: 'checkbox', checked: neural.enabled || null });
+      cb.addEventListener('change', () => { neural.enabled = cb.checked; P.profile.settings.neural = cb.checked; P.saveProfile(); renderIndicators(); });
+      box.append(el('div', {}, el('b', {}, `✅ Voix ultra-réalistes installées (${full ? 'pack complet, 4 voix' : 'pack essentiel, 2 voix'})`)),
+        el('div', { class: 'vb-row' }, el('label', { class: 'chk' }, cb, ' Utiliser ces voix'),
+          el('button', { class: 'btn sm', onclick: test }, '▶ Écouter un exemple'),
+          !full ? el('button', { class: 'btn sm', onclick: () => go('complet') }, `+ Voix supplémentaires (${PACKS.complet.mb - PACKS.essentiel.mb} Mo)`) : null,
+          el('button', { class: 'btn ghost sm', onclick: async () => { if (confirm('Supprimer les voix téléchargées de cet appareil ? (vous pourrez les retélécharger)')) { await removeVoices(); renderIndicators(); draw(); } } }, '🗑 Supprimer')));
+      if (neural.failed) box.append(el('div', { class: 'small', style: 'color:var(--orange)' }, '⚠ Le moteur de voix a rencontré un problème sur cet appareil : voix de l\'appareil utilisées en secours.'));
+      return;
+    }
+    box.append(el('div', {}, el('b', {}, '🗣 Voix ultra-réalistes (recommandé)')),
+      el('div', { class: 'muted small' }, 'De vraies voix humaines, différentes à chaque appel, avec le son du téléphone, des émotions (panique, agacement, soulagement), une voix qui tremble et de vrais chuchotements. Gratuites, téléchargées une seule fois, elles marchent ensuite sans Internet. Wi-Fi conseillé.'),
+      el('div', { class: 'vb-row' },
+        el('button', { class: 'btn primary', onclick: () => go('essentiel') }, `⬇ Télécharger 2 voix (${PACKS.essentiel.mb} Mo)`),
+        el('button', { class: 'btn', onclick: () => go('complet') }, `Pack complet, 4 voix (${PACKS.complet.mb} Mo)`)));
+  }
+  const off = bus.on('neural:progress', (d) => { if (!box.isConnected) { off(); return; } if (!d || d.pct !== lastPct) { lastPct = d?.pct; draw(); } });
+  draw();
+  return box;
+}
+
 function showStart() {
   const nameInput = el('input', { type: 'text', value: P.profile.name || 'Opérateur', maxlength: 30 });
   const status = el('ul', { class: 'small' },
@@ -601,6 +693,7 @@ function showStart() {
     el('h2', {}, '🚨 URGENCE 18 — Simulateur de régulation des secours'),
     el('p', { class: 'muted' }, 'Simulation pédagogique et fictive d\'un centre de traitement de l\'alerte des sapeurs-pompiers. Ne jamais utiliser pour de vraies urgences : en cas d\'urgence réelle, composez le 18 ou le 112.'),
     el('div', { class: 'form-row' }, el('label', {}, 'Nom de l\'opérateur'), nameInput),
+    (neural.supported && !(neural.engine && Object.values(neural.installed).some(Boolean))) || neural.downloading ? voicesBox() : null,
     el('h3', {}, '1. Votre poste'), posteGrid,
     el('h3', {}, '2. Mode de jeu'),
     el('div', { class: 'mode-grid' },
@@ -680,9 +773,10 @@ function showSettings() {
   const ai = el('input', { type: 'checkbox', checked: s.ai !== false || null });
   const hands = el('input', { type: 'checkbox', checked: s.micAuto !== false || null });
   const chips = el('input', { type: 'checkbox', checked: s.chips !== false || null });
+  const autoFill = el('input', { type: 'checkbox', checked: s.autoFill !== false || null });
   const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume ?? 0.5 });
   const save = () => {
-    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked });
+    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, autoFill: autoFill.checked });
     applySettings(); P.saveProfile(); renderChips(); renderIndicators();
     if (!hands.checked && voiceState.wanted) stopListening();
     updateMicUI();
@@ -692,10 +786,12 @@ function showSettings() {
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '⚙ Paramètres'),
     el('div', { class: 'form-row' }, el('label', {}, 'Vitesse de la simulation (trajets, interventions)'), speed),
-    el('div', { class: 'form-row' }, el('label', {}, 'Voix des appelants'), tts, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); voiceState.ttsEnabled = true; const g = Math.random() < 0.5 ? 'f' : 'm'; const t = { gender: g, prenom: 'Test', nom: 'Voix', rate: 1 + (Math.random() - 0.5) * 0.12, pitch: (g === 'f' ? 1.1 : 0.9) + (Math.random() - 0.5) * 0.2 }; speak('[inspire] Allô, les pompiers ? Euh… oui, je vous entends. [soupir] Mais je vous l\'ai déjà dit, c\'est au douze !', t, 60, { annoyed: true }); toast(`Voix : ${t.voiceName || 'par défaut'}`, 'ok'); } }, '▶ Tester (voix au hasard)')),
+    el('div', { class: 'form-row' }, el('label', {}, 'Voix des appelants'), tts, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); voiceState.ttsEnabled = true; const g = Math.random() < 0.5 ? 'f' : 'm'; const t = { gender: g, prenom: 'Test', nom: 'Voix', rate: 1 + (Math.random() - 0.5) * 0.12, pitch: (g === 'f' ? 1.1 : 0.9) + (Math.random() - 0.5) * 0.2 }; speak('[inspire] Allô, les pompiers ? Euh… oui, je vous entends. [soupir] Mais je vous l\'ai déjà dit, c\'est au douze !', t, 60, { annoyed: true }); toast(`Voix : ${t.neuralName || t.voiceName || 'par défaut'}`, 'ok'); } }, '▶ Tester (voix au hasard)')),
+    el('h3', {}, '🗣 Voix des appelants'), voicesBox(),
     el('div', { class: 'form-row' }, el('label', {}, 'Utiliser l\'IA locale Ollama si présente'), ai, el('span', { class: 'muted small' }, aiState.ollama ? `détectée : ${aiState.models.join(', ')}` : 'non détectée')),
     el('div', { class: 'form-row' }, el('label', {}, 'Micro toujours ouvert (se rallume à chaque appel décroché)'), hands),
     el('div', { class: 'form-row' }, el('label', {}, 'Afficher les questions rapides'), chips),
+    el('div', { class: 'form-row' }, el('label', {}, 'Remplir automatiquement la fiche'), autoFill, el('span', { class: 'muted small' }, 'Quand l\'appelant répond à vos questions (nom, étage, digicode, victimes…), ses réponses sont notées dans la fiche. Décochez pour tout saisir vous-même, comme en vrai.')),
     el('div', { class: 'form-row' }, el('label', {}, 'Volume des sons'), vol, el('button', { class: 'btn sm', onclick: () => { audioState.volume = +vol.value; beep.radio(); } }, '▶')),
     el('div', { class: 'form-row' }, el('label', {}, 'Détection des composants'), el('button', { class: 'btn sm', onclick: async () => { await refreshStatus(true); renderIndicators(); toast(`IA : ${aiState.ollama ? 'Ollama OK' : 'moteur intégré'} · Internet : ${aiState.online ? 'OK' : 'absent'}`, 'ok'); } }, '🔄 Relancer la détection')),
     el('div', { class: 'form-row' }, el('label', {}, `Version : ${versionLabel()}`),
@@ -756,7 +852,7 @@ function bindUI() {
       if (b.dataset.tab === 'inter') renderInterventions();
       if (b.dataset.tab === 'info') renderInfo();
       if (b.dataset.tab === 'hist') renderHistory();
-      if (b.dataset.tab === 'loc') renderLocExtract();
+      if (b.dataset.tab === 'loc') { renderLocExtract(); renderGeo(); }
       M.refreshSize();
     });
   }
@@ -800,6 +896,6 @@ function bindUI() {
 }
 
 // Exposé pour les tests automatisés dans le navigateur
-window.U18 = { G, fleet, newCall, pickup, operatorSays, confirmLocation, engage, hangup, close, evaluate, sim, startMode, openWizard, informService };
+window.U18 = { G, fleet, newCall, pickup, operatorSays, confirmLocation, locateCaller, engage, hangup, close, evaluate, sim, startMode, openWizard, informService };
 
 boot();

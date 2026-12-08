@@ -9,6 +9,7 @@ import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
 import { speak, stopSpeaking, voiceState } from './voice.js';
 import { startRing, stopRing, beep } from './audio.js';
 import { decorate } from './emotion.js';
+import { neuralReady } from './neural.js';
 import * as fleet from './fleet.js';
 
 export const G = {
@@ -233,7 +234,9 @@ export async function operatorSays(text) {
     const llm = await rephrase(call, text, res.text);
     if (llm) reply = llm;
   }
-  const delay = Math.max(0, (call.caller.profile === 'agee' ? 1300 : call.stress > 75 ? 500 : 850) - (Date.now() - started));
+  // avec les voix neuronales, le temps de calcul de la voix sert déjà de temps de réaction
+  const base = (call.caller.profile === 'agee' ? 1300 : call.stress > 75 ? 500 : 850) * (neuralReady() && voiceState.ttsEnabled ? 0.25 : 1);
+  const delay = Math.max(0, base - (Date.now() - started));
   setTimeout(() => {
     bus.emit('call:typing', { call, on: false });
     if (call.status !== 'active') return;
@@ -322,6 +325,37 @@ export function confirmLocation(call, r) {
   for (const svc of call.informed) partnerEngage(call, svc); // un service prévenu attendait l'adresse
   bus.emit('call:location', call);
   bus.emit('call:update', call);
+}
+
+// Géolocalisation du téléphone de l'appelant (comme la localisation AML des vrais centres :
+// le smartphone envoie sa position GPS / Wi-Fi au centre, sinon on n'a que l'antenne relais).
+// La position est approximative : un cercle de précision, à confirmer avec l'appelant.
+export function locateCaller(call) {
+  if (!call || call.geoloc?.pending) return call?.geoloc;
+  if (call.geoloc && !call.geoloc.pending) { bus.emit('call:geoloc', call); return call.geoloc; }
+  call.geoloc = { pending: true, askedAt: Date.now() };
+  addLine(call, 'sys', '📡 Demande de géolocalisation du téléphone envoyée…');
+  bus.emit('call:geoloc', call);
+  const outside = ['road', 'isolated'].includes(call.locMode) || ['rue', 'route', 'eau'].includes(call.tpl.lieu);
+  const old = call.caller.profile === 'agee' ? chance(0.4) : chance(0.12); // vieux téléphone : pas de GPS
+  let source, acc;
+  if (old) { source = 'antenne relais'; acc = randInt(6, 20) * 100; }
+  else if (outside) { source = 'GPS'; acc = randInt(5, 30); }
+  else if (chance(0.6)) { source = 'Wi-Fi + GPS'; acc = randInt(15, 60); }
+  else { source = 'GPS (à l\'intérieur)'; acc = randInt(40, 150); }
+  // le point donné tombe quelque part dans le cercle, pas forcément au centre
+  const r = acc * Math.sqrt(Math.random()) * 0.8, a = Math.random() * 2 * Math.PI;
+  const lat = call.loc.lat + (r * Math.cos(a)) / 111320;
+  const lon = call.loc.lon + (r * Math.sin(a)) / (111320 * Math.cos((call.loc.lat * Math.PI) / 180));
+  setTimeout(() => {
+    call.geoloc = { lat, lon, acc, source, at: Date.now() };
+    addLine(call, 'sys', `📡 Position du téléphone reçue (${source}) : ${lat.toFixed(5)}, ${lon.toFixed(5)} — précision ±${acc >= 1000 ? `${(acc / 1000).toFixed(1)} km` : `${acc} m`}.`);
+    call.ticket.infos = (call.ticket.infos ? call.ticket.infos + '\n' : '') + `Géolocalisation du téléphone (${source}) : ±${acc} m`;
+    beep.radio?.();
+    bus.emit('call:geoloc', call);
+    bus.emit('call:update', call);
+  }, (old ? randInt(3, 6) : randInt(5, 12)) * 1000);
+  return call.geoloc;
 }
 
 export function engage(call, ids) {

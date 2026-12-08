@@ -347,3 +347,18 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12px; } .tbl th, 
 .wz-vrow input { width: 20px; height: 20px; }
 .wz-vrow.miss { color: var(--orange, #ff9f1a); }
 .wz-partners .btn { margin: 3px 6px 3px 0; }
+/* ---------- 0.6 : voix ultra-réalistes ---------- */
+.voices-box { border: 2px solid var(--orange, #ff9f1a); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: #221a10; display: flex; flex-direction: column; gap: 6px; }
+.vb-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dl-bar { height: 10px; border-radius: 6px; background: #2a3b5f; overflow: hidden; }
+.dl-bar i { display: block; height: 100%; background: var(--green, #2fbf71); transition: width .3s; }
+/* case remplie automatiquement d'après la réponse de l'appelant */
+@keyframes autofill { from { background: rgba(80, 200, 120, .45); } to { background: transparent; } }
+.autofilled { animation: autofill 2.2s ease-out; }
+
+/* géolocalisation du téléphone */
+.geo-box { margin: 6px 0; }
+.geo-res { border: 1px solid #20c6d6; border-radius: 8px; padding: 6px 8px; background: rgba(32, 198, 214, .08); }
+.geo-res.lo { border-color: var(--orange); background: rgba(255, 159, 26, .08); }
+.geo-wait { color: #20c6d6; animation: blink 1.2s infinite; }
+.geomark { font-size: 18px; line-height: 24px; text-align: center; filter: drop-shadow(0 0 3px #000); }

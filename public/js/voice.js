@@ -5,6 +5,7 @@ import { aiState } from './ai.js';
 import { bus } from './util.js';
 import { vocalSound } from './audio.js';
 import { bestAlternative, correctTranscript } from './sttfix.js';
+import { neuralReady, synthSegment, playSegment, stopNeural, neural } from './neural.js';
 
 export const voiceState = { sttSupported: false, listening: false, handsFree: false, ttsEnabled: true, speaking: false, voices: [] };
 
@@ -106,6 +107,7 @@ export function stopSpeaking() {
   speakToken++;
   try { speechSynthesis.cancel(); } catch {}
   if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  stopNeural();
   voiceState.speaking = false;
   bus.emit('tts:end');
 }
@@ -123,6 +125,33 @@ function sayChunk(text, voice, { rate, pitch, volume = 1 }) {
     setTimeout(fin, 1500 + text.length * 95 / rate);
     speechSynthesis.speak(u);
   });
+}
+
+// Voix neuronale : toutes les phrases sont préparées d'un coup (la suivante se calcule pendant qu'on écoute la précédente)
+async function speakNeural(parts, caller, stress, mood, alive) {
+  // la 1re phrase longue est coupée à la 1re virgule : le début se calcule plus vite, l'appelant répond sans blanc
+  const first = parts.findIndex((p) => p.kind === 'say');
+  if (first >= 0) {
+    const p = parts[first];
+    const m = p.text.match(/^(.{12,60}?,)\s+(.{8,})$/);
+    if (m) parts = [...parts.slice(0, first), { kind: 'say', text: m[1], end: ',' }, { kind: 'say', text: m[2], end: p.end }, ...parts.slice(first + 1)];
+  }
+  const jobs = parts.map((p) => (p.kind === 'say' ? synthSegment(p, caller, stress, { ...mood, sob: parts.some((x) => x.name === 'sanglot') }) : null));
+  jobs.forEach((j) => j?.catch(() => {}));
+  let played = 0;
+  for (let i = 0; i < parts.length; i++) {
+    if (!alive()) return;
+    const p = parts[i];
+    if (p.kind === 'sound') { if (!mood.whisper) await wait(vocalSound(p.name, caller.gender, stress > 75 ? 1.2 : 1) + 40); continue; }
+    let r;
+    try { r = await jobs[i]; } catch (e) { if (!played) throw e; continue; }
+    if (!alive()) return;
+    await playSegment(r, p, mood);
+    played++;
+    if (!alive()) return;
+    const pause = p.end === ',' ? 60 : pauseAfter(p, stress);
+    if (pause) await wait(pause * 0.8);
+  }
 }
 
 // mood : { annoyed, relieved } — stress : 0..100
@@ -153,7 +182,13 @@ export async function speak(text, caller, stress = 50, mood = {}) {
       }
     } catch {}
   }
-  // 2) Voix de l'appareil (Windows, Android, iPhone…) via le navigateur, phrase par phrase
+  // 2) Voix neuronales téléchargées (les plus humaines)
+  if (neuralReady()) {
+    try { await speakNeural(parts, caller, stress, mood, alive); finish(); return; }
+    catch (e) { console.warn('Voix neuronale indisponible, voix de l\'appareil utilisée :', e); if (/wasm|worker|memory|Aborted/i.test(String(e))) neural.failed = true; }
+    if (!alive()) return;
+  }
+  // 3) Voix de l'appareil (Windows, Android, iPhone…) via le navigateur, phrase par phrase
   if (!('speechSynthesis' in window)) { finish(); return; }
   const voice = voiceFor(caller);
   for (const p of parts) {

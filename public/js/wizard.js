@@ -3,7 +3,7 @@
 //   2. Quoi ? — motifs suggérés d'après les mots de l'appelant, ou recherche dans la liste.
 //   3. Qui ?  — véhicules les plus proches pré-cochés, services partenaires à prévenir, « Engager maintenant ».
 import { $, el, esc, bus, norm, haversine, fmtDist, toast } from './util.js';
-import { G, activeCall, confirmLocation, engage, informService } from './game.js';
+import { G, activeCall, confirmLocation, engage, informService, locateCaller } from './game.js';
 import * as fleet from './fleet.js';
 import { extractAddress, searchAddress } from './location.js';
 import { proposedMeans, partnerServices, renderTicket } from './ticket.js';
@@ -92,8 +92,24 @@ function stepWhere() {
     el('div', { id: 'wzExtract', class: 'muted small' }, 'Analyse de la conversation…'),
     el('form', { class: 'wz-search', onsubmit: (e) => { e.preventDefault(); search(input.value); } }, input, el('button', { class: 'btn primary' }, '🔎 Chercher')),
     el('div', { id: 'wzResults' }),
+    geoRow(c),
     el('p', { class: 'muted small' }, 'Astuce : demandez « Quelle est l\'adresse exacte, avec la commune ? » puis « Je relis : … c\'est bien ça ? »'));
 }
+// L'appelant ne connaît pas l'adresse ? On localise son téléphone.
+function geoRow(c) {
+  const g = c.geoloc;
+  let inner;
+  if (!g) inner = [el('button', { class: 'btn', onclick: () => locateCaller(c) }, '📡 Il ne sait pas où il est ? Localiser son téléphone')];
+  else if (g.pending) inner = [el('span', { class: 'geo-wait' }, '📡 Localisation du téléphone en cours…')];
+  else {
+    const q = `${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}`;
+    inner = [el('div', {}, el('b', {}, `📡 Téléphone localisé (${g.source})`), ` — précision ±${g.acc >= 1000 ? `${(g.acc / 1000).toFixed(1)} km` : `${g.acc} m`}`),
+      el('button', { class: 'btn sm primary', onclick: () => { const i = $('#wzQuery'); if (i) i.value = q; search(q); } }, '🔎 Adresse la plus proche de cette position')];
+  }
+  return el('div', { id: 'wzGeo', class: `geo-box ${g && !g.pending ? 'geo-res' : ''} ${g?.acc > 300 ? 'lo' : ''}` }, ...inner);
+}
+bus.on('call:geoloc', (c) => { const box = $('#wzGeo'); if (box && c === callRef) box.replaceWith(geoRow(c)); });
+
 function refreshExtract(first = false) {
   const c = callRef; const box = $('#wzExtract'); if (!c || !box) return;
   const ex = extractAddress(c.transcript.filter((m) => m.who === 'caller').map((m) => m.text));

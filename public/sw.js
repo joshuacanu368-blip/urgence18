@@ -11,7 +11,7 @@ const SHELL = [
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/ai.js', 'js/audio.js', 'js/backend.js', 'js/dialogue.js', 'js/emotion.js','js/fleet.js', 'js/game.js',
   'js/location.js', 'js/map.js', 'js/progress.js', 'js/pwa.js','js/scoring.js', 'js/ticket.js', 'js/util.js', 'js/voice.js',
-  'js/data/people.js', 'js/data/qualif.js', 'js/data/scenarios.js', 'js/data/scenarios-crise.js', 'js/data/stations.js', 'js/wizard.js', 'js/sttfix.js',
+  'js/data/people.js', 'js/data/qualif.js', 'js/data/scenarios.js', 'js/data/scenarios-crise.js', 'js/data/stations.js', 'js/wizard.js', 'js/sttfix.js', 'js/neural.js', 'js/neural-worker.js', 'js/autofill.js',
   'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
@@ -42,6 +42,18 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Tout ce qui est externe (cartes, API Adresse, itinéraires, Ollama) ou dynamique (serveur local /api) : réseau direct.
   if (url.origin !== location.origin || url.pathname.includes('/api/')) return;
+  // Moteur des voix neuronales (gros fichiers) : cache séparé « voix-u18 », conservé d'une version à l'autre
+  if (/\/vendor\/(ort|piper)\//.test(url.pathname)) {
+    e.respondWith((async () => {
+      const c = await caches.open('voix-u18');
+      const hit = await c.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      const r = await fetch(req);
+      if (r.ok) c.put(req, r.clone());
+      return r;
+    })());
+    return;
+  }
   const isPage = req.mode === 'navigate';
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

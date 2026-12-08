@@ -81,6 +81,7 @@
         <div class="loc-box">
           <h4>Éléments détectés dans la conversation</h4>
           <div id="locExtract" class="extract muted">Aucun élément pour l'instant. Demandez l'adresse à l'appelant.</div>
+          <div id="geoBox" class="geo-box"></div>
           <form id="locForm" class="loc-search">
             <input id="locQuery" placeholder="Adresse, commune, route… ou coordonnées GPS « 43.67, 4.63 »">
             <button class="btn primary">🔎 Rechercher</button>
@@ -88,7 +89,7 @@
           <div class="muted small" id="locSource"></div>
           <div id="locResults" class="loc-results"></div>
           <div id="locConfirmed" class="loc-confirmed hidden"></div>
-          <p class="small muted">Ne validez une position que si l'appelant l'a confirmée. Le système ne fabrique jamais de localisation : toutes les positions viennent de l'API Adresse (data.gouv.fr) ou de vos coordonnées GPS.</p>
+          <p class="small muted">Ne validez une position que si l'appelant l'a confirmée. Le système ne fabrique jamais de localisation : toutes les positions viennent de l'API Adresse (data.gouv.fr), de vos coordonnées GPS ou de la géolocalisation (simulée) du téléphone de l'appelant.</p>
         </div>
       </div>
       <div class="tabpane" data-pane="hist"><div id="history" class="history"></div></div>

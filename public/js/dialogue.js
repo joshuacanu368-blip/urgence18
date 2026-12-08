@@ -461,7 +461,7 @@ export function answer(c, text) {
   if (c.caller.profile === 'calme' && chance(0.25) && parts.length < 3) {
     const k = (c.tpl.key || []).find((x) => !c.revealed.has(x) && !LOC_KEYS.has(x) && x !== 'callback');
     const v = k && factValue(k, c);
-    if (v) { parts.push(fill(v, c.v)); c.revealed.add(k); revealedNow.push(k); }
+    if (v) { const said = fill(v, c.v); parts.push(said); c.lastAnswer[k] = said; c.revealed.add(k); revealedNow.push(k); }
   }
 
   // Le stress monte avec le temps si rien n'avance

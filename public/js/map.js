@@ -120,6 +120,19 @@ export function showCandidates(results, onPick) {
 }
 export function clearCandidates() { candLayer.clearLayers(); }
 
+// ---------- Géolocalisation du téléphone (cercle de précision) ----------
+let geoLayer = null;
+export function showGeoloc(g, fly = true) {
+  if (!geoLayer) geoLayer = L.layerGroup().addTo(map);
+  geoLayer.clearLayers();
+  if (!g || g.pending) return;
+  const circle = L.circle([g.lat, g.lon], { radius: g.acc, color: '#20c6d6', weight: 2, fillOpacity: 0.12, dashArray: '6 4' }).addTo(geoLayer);
+  L.marker([g.lat, g.lon], { icon: L.divIcon({ className: '', html: '<div class="geomark">📡</div>', iconSize: [24, 24], iconAnchor: [12, 12] }), zIndexOffset: 950 })
+    .addTo(geoLayer).bindTooltip(`Téléphone de l'appelant (${g.source}) — précision ±${g.acc} m`);
+  if (fly) view({ bounds: circle.getBounds().pad(0.6) });
+}
+export function clearGeoloc() { geoLayer?.clearLayers(); }
+
 // ---------- Secteurs (zone de premier appel de chaque caserne) ----------
 function hull(points) {
   const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);

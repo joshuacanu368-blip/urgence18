@@ -34,6 +34,7 @@ export function evaluate(call) {
     s3 = d <= 60 ? 2 : d <= 250 ? 1.6 : d <= 800 ? 1.1 : d <= 3000 ? 0.6 : 0.2;
     d3 = `Écart de ${fmtDist(d)} avec le lieu réel`;
     if (d <= 60) good.push('Localisation précise.');
+    if (call.geoloc?.at && ['road', 'isolated', 'unknown'].includes(call.locMode)) good.push('Bon réflexe : géolocalisation du téléphone pour un appelant qui ne connaissait pas l\'adresse.');
     if (d > 800) errors.push(`Localisation erronée : écart de ${fmtDist(d)} (lieu réel : ${call.loc.label}).`);
     if (call.locDetails.kind === 'logement' && !call.ticket.etage) { s3 -= 0.3; forgotten.push('Étage / appartement non renseigné dans la fiche'); }
     if (call.locMode === 'wrongcommune' && !call.flags.communeCorrected && norm(call.location.commune) !== norm(call.loc.commune)) errors.push('L\'appelant s\'était trompé de commune : il fallait vérifier (code postal, relecture).');
