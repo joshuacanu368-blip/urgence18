@@ -49,11 +49,15 @@ jobs:
           ' "$BUILD" "$DATE" "$NOTES"
           cat public/version.json
 
+      # Version 1 à l'adresse principale, version 2 dans le dossier v2/
+      - name: Assembler le site
+        run: node scripts/build-site.mjs
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: public
+          path: _site
 
       - id: deployment
         uses: actions/deploy-pages@v4

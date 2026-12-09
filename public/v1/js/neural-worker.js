@@ -2,11 +2,11 @@
 // Tourne à part pour ne jamais bloquer l'interface. Reçoit du texte, renvoie un son (Float32Array).
 //   - phonémisation : espeak-ng compilé en WebAssembly (piper_phonemize)
 //   - voix : modèles Piper (ONNX) exécutés par onnxruntime-web
-import * as ort from '../../vendor/ort/ort.wasm.min.mjs';
-import { createPiperPhonemize } from '../../vendor/piper/piper_phonemize.mjs';
+import * as ort from '../vendor/ort/ort.wasm.min.mjs';
+import { createPiperPhonemize } from '../vendor/piper/piper_phonemize.mjs';
 
 const VOICES_CACHE = 'voix-u18';
-const vendor = (p) => new URL(`../../vendor/${p}`, self.location.href).href;
+const vendor = (p) => new URL(`../vendor/${p}`, self.location.href).href;
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = vendor('ort/');

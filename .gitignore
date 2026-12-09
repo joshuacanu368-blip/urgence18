@@ -5,3 +5,4 @@ data/*.db-*
 config.local.json
 .env
 *.log
+_site/

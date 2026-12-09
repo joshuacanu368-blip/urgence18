@@ -2,7 +2,7 @@
 // et permet les mises à jour sans réinstallation.
 // VERSION est remplacée automatiquement par GitHub à chaque publication : un nouveau numéro
 // = une nouvelle version détectée par l'application, qui propose « Mettre à jour ».
-const VERSION = 'v1-0.9.0'; // ancienne version, figée : elle ne change plus
+const VERSION = 'v1-0.9.0'; // version 1, figée : elle ne change plus
 const DEV = VERSION.startsWith('__');
 const CACHE = 'u18v1-' + VERSION; // cache séparé de la version 2
 
@@ -20,7 +20,7 @@ const SHELL = [
 self.addEventListener('install', (e) => {
   // Télécharge toute la nouvelle version en arrière-plan, sans interrompre la partie en cours.
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
-  if (DEV) self.skipWaiting();
+  self.skipWaiting(); // remplace tout de suite l'ancien service worker installé à cette adresse
 });
 
 self.addEventListener('activate', (e) => {
@@ -42,6 +42,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Tout ce qui est externe (cartes, API Adresse, itinéraires, Ollama) ou dynamique (serveur local /api) : réseau direct.
   if (url.origin !== location.origin || url.pathname.includes('/api/')) return;
+  // La version 2 (dossier v2/) a son propre service worker : on ne s'en mêle pas
+  if (/\/v2(\/|$)/.test(url.pathname)) return;
   // Moteur des voix neuronales (gros fichiers) : cache séparé « voix-u18 », conservé d'une version à l'autre
   if (/\/vendor\/(ort|piper)\//.test(url.pathname)) {
     e.respondWith((async () => {

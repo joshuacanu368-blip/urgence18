@@ -20,7 +20,7 @@ export const MODELS = {
   siwis: { url: HF + 'siwis/medium/fr_FR-siwis-medium.onnx', mb: 60, label: 'Voix féminine très naturelle' },
   tom: { url: HF + 'tom/medium/fr_FR-tom-medium.onnx', mb: 61, label: 'Voix masculine très naturelle' },
 };
-const ENGINE = ['../vendor/ort/ort.wasm.min.mjs', '../vendor/ort/ort-wasm-simd.wasm', '../vendor/piper/piper_phonemize.mjs', '../vendor/piper/piper_phonemize.wasm', '../vendor/piper/piper_phonemize.data']; // moteur partagé avec la version 2
+const ENGINE = ['vendor/ort/ort.wasm.min.mjs', 'vendor/ort/ort-wasm-simd.wasm', 'vendor/piper/piper_phonemize.mjs', 'vendor/piper/piper_phonemize.wasm', 'vendor/piper/piper_phonemize.data'];
 const ENGINE_MB = 29;
 export const PACKS = {
   essentiel: { models: ['upmc'], label: 'Pack essentiel (2 voix)', mb: ENGINE_MB + 73 },
