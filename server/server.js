@@ -227,7 +227,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
+    // un dossier (ex. /v1/ = ancienne version) sert son index.html, comme sur GitHub Pages
+    const rel = url.pathname.endsWith('/') ? decodeURIComponent(url.pathname.slice(1)) + 'index.html' : decodeURIComponent(url.pathname.slice(1));
     return serveFile(res, PUBLIC, rel);
   } catch (e) {
     console.error(e);

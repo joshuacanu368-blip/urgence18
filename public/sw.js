@@ -42,6 +42,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Tout ce qui est externe (cartes, API Adresse, itinéraires, Ollama) ou dynamique (serveur local /api) : réseau direct.
   if (url.origin !== location.origin || url.pathname.includes('/api/')) return;
+  // L'ancienne version (dossier v1/) a son propre service worker : on ne s'en mêle pas
+  if (/\/v1(\/|$)/.test(url.pathname) && !/\/vendor\//.test(url.pathname)) return;
   // Moteur des voix neuronales (gros fichiers) : cache séparé « voix-u18 », conservé d'une version à l'autre
   if (/\/vendor\/(ort|piper)\//.test(url.pathname)) {
     e.respondWith((async () => {

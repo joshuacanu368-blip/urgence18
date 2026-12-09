@@ -946,6 +946,7 @@ function showSettings() {
     el('div', { class: 'form-row' }, el('label', {}, `Version : ${versionLabel()}`),
       el('button', { class: 'btn sm', onclick: checkForUpdate }, '🔄 Rechercher une mise à jour'),
       pwa.installed ? el('span', { class: 'muted small' }, 'application installée') : el('button', { class: 'btn sm', onclick: installApp }, '📲 Installer l\'application')),
+    el('div', { class: 'form-row' }, el('label', {}, 'Ancienne version du jeu'), el('a', { class: 'btn sm', href: 'v1/', target: '_blank', rel: 'noopener' }, 'Ouvrir la version 1')),
     el('div', { class: 'form-row' }, el('label', {}, 'Progression'), el('button', { class: 'btn danger sm', onclick: async () => { if (confirm('Effacer toute la progression (XP, succès, historique) ?')) { await P.resetProgress(); toast('Progression réinitialisée.', 'ok'); } } }, 'Réinitialiser')),
     el('div', { style: 'text-align:right;margin-top:12px' }, el('button', { class: 'btn primary', onclick: save }, 'Enregistrer'))));
 }

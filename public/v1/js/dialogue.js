@@ -1,0 +1,532 @@
+// Moteur de dialogue hors ligne : compréhension des phrases de l'opérateur (intentions),
+// mémoire de l'appel, stress, révélation progressive des informations et réactions naturelles.
+// Fonctionne sans Internet ; si Ollama est présent, ai.js reformule la réponse avec un vrai modèle de langue.
+import { norm, pick, chance, fill, clamp } from './util.js';
+import { stylize } from './data/people.js';
+
+// ------------------------------------------------------------------
+// 1. Intentions
+// ------------------------------------------------------------------
+// Conseils (impératifs). Les formes négatives sont testées en premier et "consomment" le texte.
+const ADVICE = [
+  ['silence', /(silencieux|mode silence|vibreur|baissez (le|la) (son|volume|sonnerie|luminosite)|coupez (le son|la sonnerie|le vibreur|la luminosite)|ne parlez pas|chuchotez|parlez (tout |tres )?bas|parlez doucement|ne faites (pas|aucun|plus) (de )?bruit|sans bruit|en silence|tapez (sur )?une touche|repondez (juste )?par oui ou (par )?non)/],
+  ['no_confront', /(ne vous interposez pas|n'intervenez pas|ne (le|la|les) (suivez|poursuivez|provoquez|affrontez|retenez) (pas|surtout pas)|ne jouez pas (les|au) heros?|ne cherchez pas a (l'|les )?(arreter|attraper|retenir|raisonner|desarmer)|laissez (le|la|les) partir|ne vous montrez pas|n'ouvrez (pas|surtout pas) (la porte|a personne)|ne (lui|leur) repondez pas|ne sortez pas de (votre )?cachette)/],
+  ['hide', /(cachez vous|restez cache|restez cachee|planquez vous|enfermez vous|restez enferme|barricadez|verrouillez|fermez (la porte )?a cle|bloquez la porte|mettez quelque chose (devant|contre) la porte|eloignez vous des (portes|fenetres)|ne bougez pas de (votre|la) cachette|restez ou vous etes|couchez vous (par terre|au sol))/],
+  ['no_stairs', /(ne (prenez|descendez|utilisez|empruntez) (pas|surtout pas|jamais) (l'|par l')?escalier|pas par l'escalier|n'empruntez pas l'escalier|n'utilisez pas l'ascenseur)/],
+  ['stay_inside', /(restez (chez vous|a l'interieur|dans (votre|l') ?appartement|enferme|dedans|confine|dans la maison|a l'abri chez vous)|ne sortez (pas|surtout pas)|ne quittez pas (votre|l') ?(appartement|logement|maison)|confinez|calfeutrez vous)/],
+  ['no_go_water', /(n'allez pas dans l'eau|ne (sautez|plongez|descendez|allez|rentrez|entrez|mettez) (pas|surtout pas|jamais)|ne vous mettez pas (a l'eau|en danger)|restez sur (la berge|le bord|le chemin)|n'y allez pas|ne prenez (pas|aucun) (de )?risques?|ne touchez pas l'eau|qu'il ne saute pas|empechez (le|la|les) de (sauter|descendre|y aller))/],
+  ['no_water', /(pas d'eau|ne (jetez|mettez|versez) (pas|surtout pas|jamais) (d'|de l')eau|jamais d'eau|surtout pas d'eau|sans eau)/],
+  ['no_approach', /(n'approchez pas|ne vous approchez (pas|surtout pas)|ne touchez (pas|surtout pas|a rien|jamais)|n'y touchez pas|empechez (les gens|quiconque|personne)|que personne ne (s'approche|touche)|interdisez)/],
+  ['no_move', /(ne (le|la|les|lui) (bougez|deplacez|mobilisez|relevez|touchez|levez|sortez) (pas|surtout pas)|ne bougez pas (la victime|le blesse)|ne pas (le|la) (bouger|deplacer|relever)|laissez (le|la)( bien)? (allonge|allongee|comme|par terre|au sol|ou)|qu'(il|elle) ne bouge pas|ne pas bouger|surtout pas bouger|evitez de (le|la) (bouger|deplacer)|ne (le|la) faites pas (bouger|lever|relever)|qu'(il|elle) reste allonge|qu'(il|elle) ne se releve pas|ne l'aidez pas a se relever)/],
+  ['no_food', /(ne (lui )?donnez (rien|pas) a (boire|manger)|rien a (boire|manger)|ne pas (boire|manger)|pas a boire)/],
+  ['no_smoke', /(ne fumez pas|pas de cigarette|n'allumez (rien|pas)|pas d'etincelle|pas de flamme)/],
+  ['no_force', /(ne forcez pas|n'essayez pas d'ouvrir|ne (tentez|essayez) pas de (sortir|forcer|ouvrir)|n'ouvrez pas les portes|restez dans (la cabine|l'ascenseur)|ne sortez pas de l'ascenseur)/],
+  ['pls', /(\bpls\b|position laterale|sur le cote|tournez (le|la) sur le cote|basculez (le|la))/],
+  ['cpr', /(massage cardiaque|massez|masser|compressions? thoraciques?|appuyez (fort )?(au milieu de|sur) (la )?(poitrine|thorax|sternum)|reanimation|defibrillateur|\bdae\b|30 compressions|comptez avec moi|mains l'une sur l'autre)/],
+  ['towel', /(serviettes? (propres?|seches?)|linges? propres?|draps? propres?|preparez (des )?(serviettes|linges)|sechez le bebe|bebe contre (sa|la) mere|peau contre peau|ne tirez pas sur le bebe)/],
+  ['compress', /(appuyez (fort |tres fort )?sur (la|sa) (plaie|blessure|coupure)|comprimez|point de compression|appuyez fort|ne relachez pas|linge propre sur la plaie|tissu propre)/],
+  ['breath_check', /(regardez s'(il|elle) respire|verifiez (qu'(il|elle)|s'il|si elle) respire|regardez (son ventre|sa poitrine)|verifiez sa respiration|ecoutez sa respiration|approchez votre joue)/],
+  ['secure', /(eloignez|reculez|mettez vous (en securite|a l'abri|a l'ecart)|restez (a l'ecart|a distance|loin|en retrait)|ne restez pas (a cote|pres|la)|faites reculer|ecartez (vous|les gens)|mettez les gens a l'abri|mettez vous en securite)/],
+  ['door', /(fermez (bien )?(la|les|toutes les) portes?|refermez|fermer la porte|porte fermee)/],
+  ['evacuate', /(fuyez|enfuyez vous|courez|echappez vous|sauvez vous|partez (vite|loin|de la)|sortez|evacuez|evacuer|quittez (le|la|les|votre)|faites sortir|sortir (de|tout le monde|dehors)|allez dehors|tout le monde dehors|allez a l'exterieur)/],
+  ['wet_towel', /(serviettes? mouillees?|linges? mouilles?|chiffons? mouilles?|bas de la porte|calfeutrez)/],
+  ['signal_window', /(montrez vous|signalez vous|faites vous voir|manifestez vous|faites des signes|au balcon|a la fenetre)/],
+  ['aerate', /(ouvrez (les|la|toutes les|grand les) fenetres?|aerez|aerer|ventilez|courant d'air|ouvrez tout)/],
+  ['cut_power', /(coupez (le |l'|la |les )?(courant|electricite|gaz|compteur|disjoncteur|chaudiere|chauffage|appareil|alimentation|tout)|disjoncteur|fermez (le gaz|la vanne|le robinet)|eteignez (la|le) (chaudiere|chauffage|plaque|gaz|feu|appareil|chauffe))/],
+  ['lid', /(couvercle|couvrez (la casserole|la poele)|etouffe[zr]|torchon (mouille|humide)|couverture anti)/],
+  ['position', /(installez|asseyez|assis|demi assis|semi assis|allongez|allonger|position (confortable|assise|demi|semi)|jambes surelevees|surelevez|mettez (le|la) en position|sur le dos)/],
+  ['no_effort', /(aucun effort|pas d'effort|au repos|qu'(il|elle) (se repose|reste assis|reste tranquille|ne bouge plus|arrete tout)|ne (le|la) faites pas marcher|qu'(il|elle) ne fasse (pas|aucun))/],
+  ['warm', /(couvrez|couverture|au chaud|rechauffez|plaid|manteau)/],
+  ['signal', /(triangle|warning|feux de detresse|gilet|balis|protegez la zone|faites ralentir|signalez l'accident)/],
+  ['stay_line', /(restez en ligne|ne raccrochez pas|gardez le telephone|je reste avec vous|restez avec moi|je reste en ligne|restez au telephone|ne coupez pas)/],
+  ['help_coming', /((je|nous|on) (vous )?(envoie|envoyons|envoyer|ai envoye|avons envoye|fais partir|ai engage|declenche)|j'ai (envoye|engage|declenche|fait partir)|les (pompiers|secours|policiers|gendarmes|ambulanciers|medecins|equipes|collegues|renforts) (arrivent|viennent|sont en route|vont arriver|sont partis|sont prevenus|sont en chemin|sont la dans)|secours (arrivent|sont en route|sont partis|vont arriver|sont prevenus|sont engages|sont en chemin)|on (vous )?envoie|j'envoie|nous envoyons|on arrive|pompiers arrivent|une equipe|ambulance|en route|ils arrivent|j'engage|on engage|ils sont partis|ils sont en chemin|on vient|on va venir|quelqu'un arrive)/],
+  ['open_access', /(ouvrez (la porte|le portail|l'acces|aux secours)|deverrouillez|allumez (la lumiere|les lumieres|l'eclairage)|quelqu'un (en bas|dehors|devant|pour (guider|accueillir|ouvrir))|accueillir les secours|guidez les secours|attendez les secours (devant|en bas|dehors)|faites signe aux secours|descendez ouvrir|enfermez (le chien|les animaux)|attachez le chien|preparez (les|ses) (medicaments|ordonnances|papiers))/],
+  ['calm_talk', /(parlez (lui|avec lui|avec elle)|restez (pres|a cote|avec|aupres) (de )?(lui|elle)|ne (le|la) laissez pas( tout)? seule?|ne partez pas|gardez le contact|rassurez (le|la)|soyez a ses cotes|tenez lui la main|parlez lui|qu'(il|elle) ne reste pas seule?|restez calme avec (lui|elle))/],
+  ['throw_float', /(jetez (lui )?(quelque chose|une bouee|un objet|une corde)|bouee|qui flotte|une corde|tendez (une|un) (branche|baton|corde)|objet flottant)/],
+  ['keep_eye', /(ne (le|la) quittez pas des yeux|gardez (le|la) en vue|gardez un oeil|surveillez|reperez (ou|l'endroit)|ne (le|la) perdez pas de vue|observez|notez ou)/],
+];
+
+const SOCIAL = [
+  ['hold', /(ne quittez pas|patientez|un instant|une seconde|je vous mets en attente|deux secondes|ne bougez pas je reviens)/],
+  ['reassure', /(calmez|du calme|respirez (calmement|doucement|profondement|lentement)|doucement|je suis la|ca va aller|ne vous inquietez pas|on s'occupe|je vous aide|on va vous aider|je comprends|restez calme|gardez votre calme|vous faites (tres )?bien|c'est tres bien|tres bien|bravo|vous avez bien fait|vous vous en sortez bien)/],
+  ['repeat', /(repetez|pas compris|vous pouvez repeter|je n'ai pas entendu|parlez plus fort|articulez|redites|redire)/],
+  ['end', /(au revoir|je vais raccrocher|je raccroche|on va raccrocher|vous pouvez raccrocher|bonne (journee|soiree))/],
+  ['thanks', /\bmerci\b/],
+  ['greet', /\b(bonjour|bonsoir|allo|j'ecoute)\b/],
+];
+
+// Questions -> clés de faits. L'ordre compte (le plus spécifique d'abord).
+const QUESTIONS = [
+  ['callback', /(numero de (telephone|portable|tel)|votre numero|vous rappeler|rappeler|vous joindre|numero (ou|pour) vous)/],
+  ['cp', /(code postal)/],
+  ['gps', /(gps|coordonnees|latitude|longitude|position (sur|de) (votre|ton) telephone|localisation (sur|de) (votre|ton) telephone|application (de )?(plan|carte))/],
+  // Police / gendarmerie / crises
+  ['can_talk', /(vous pouvez parler|pouvez vous parler|on peut vous entendre|(il|ils|elle) peu(t|vent) vous entendre|vous etes cache|vous etes a l'abri|ou etes vous cache|vous etes en securite la ou vous etes)/],
+  ['hostages', /(otage|retenu|sequestr|combien de personnes (avec vous|retenues|enfermees|a l'interieur)|combien de gens (avec vous|a l'interieur))/],
+  ['shots', /(coups? de feu|\btirs?\b|ca tire|ils? tirent|il tire|detonation|des balles|rafale)/],
+  ['weapon', /(\barmes?\b|couteau|pistolet|fusil|revolver|kalach|cutter|batte|avec quoi (il|ils|elle))/],
+  ['suspect', /(signalement|description|decrivez|(me |nous )?(le|la|les) decrire|decri\w* (l'|le |la |les |cet |cette |ces |ce )?(auteur|agresseur|individu|homme|femme|type|gars|personne|voleur|cambrioleur|braqueur|tireur|suspect|mec)|(a )?quoi (il|elle|ils|elles) ressembl|ressembl\w* a quoi|habill|vetement|corpulence|il est comment|ils sont comment|cagoul|capuche|(l'auteur|l'agresseur|l'individu|le suspect) (est|il est|ressemble))/],
+  ['fled', /(((il|ils|elle|elles) (est|sont|s'est|se sont) )?(parti|partie|partis|parties|enfui|enfuie|enfuis|alle|allee|alles|fila|file|sauve|sauves|courus?|roule)s? (dans quelle direction|de quel cote|par ou|vers ou|ou)|quelle direction (il|ils|elle|elles) (a|ont) pris|parti par ou|partis? (par|dans|vers|en)|direction de fuite|direction (il|ils|elle) (a|ont|est|sont) (pris|parti)|enfui|en fuite|\bfui\b|par ou (il|ils|elle|elles)|vehicule de fuite|comment (il|ils) (est|sont) parti|ils sont partis|il est parti)/],
+  ['still_there', /((l'auteur|l'agresseur|l'individu|le type|les types|les voleurs|les cambrioleurs|les braqueurs|le tireur|les tireurs|le voleur|la voleuse|ils|il|elles|elle) (est|sont) (toujours|encore) (la|sur place|present|presente|presents|a l'interieur|dans|chez|avec vous)|(toujours|encore) (sur place|present|presents|dans la maison|dans le batiment)|vous (le|la|les) (retenez|tenez|avez) (toujours|encore))/],
+  ['demands', /(qu'est ce qu'(il|ils) (veut|veulent|demande|demandent)|(il|ils) (demande|demandent|reclame|reclament|exige|exigent|veut|veulent) (quelque chose|quoi|de l'argent|a parler)|(il|ils) (dit|disent|crie|crient) quoi|revendication|exigence|qu'est ce qu'(il|ils) (dit|disent|crie|crient))/],
+  ['since', /(depuis (quand|combien)|combien de temps|ca fait combien|ca a commence quand|quand est ce que ca|c'est arrive quand|a quelle heure)/],
+  ['vehicles', /(combien de (voitures|vehicules)|quels? (vehicules?|voitures?)|vehicule|voiture|camion|moto|poids lourd|scooter|vl ou pl|type de vehicule)/],
+  ['terme', /(terme|combien de mois|mois de grossesse|date prevue|enceinte de)/],
+  ['contractions', /(contraction)/],
+  ['waters', /(poche des eaux|perdu les eaux|les eaux)/],
+  ['premier', /(premier (enfant|bebe|accouchement)|deja (eu )?(des enfants|accouche)|combien d'enfants)/],
+  ['surface', /(surface|superficie|hectare|metres carres|la taille|quelle taille|c'est grand)/],
+  ['wind', /(\bvent\b|mistral)/],
+  ['count', /(vous etes combien|combien vous etes|combien etes vous|quelqu'un d'autre|d'autres gens|vous etes seule?|(il|elle) est seule? (dans|a)|combien (de (victimes|blesses|personnes|gens)|y a|il y a|etes|sont|de personnes)|nombre de|plusieurs (victimes|personnes|blesses)|d'autres (blesses|victimes|personnes)|une seule personne|qu'une personne|y a t il des blesses|il y a des blesses|des blesses)/],
+  ['vname', /(son nom|comment (il|elle) s'appelle|nom de la victime|il s'appelle comment|elle s'appelle comment)/],
+  ['name', /(votre nom|comment vous vous appelez|vous vous appelez comment|qui est a l'appareil|c'est de la part|nom de famille|vous etes qui|qui etes vous|votre prenom|qui je vous prie)/],
+  ['who', /(qui est la victime|de (votre|ta) famille|un proche|un voisin|une voisine|votre (mari|femme|epouse|compagne|compagnon|pere|mere|fils|fille|enfant|frere|soeur|grand pere|grand mere|ami|amie|collegue)|c'est qui|qui est ce|c'est votre|vous (le|la) connaissez|lien avec|qui est concerne|de qui s'agit)/],
+  ['age', /(quel age|son age|age a t (il|elle)|age de la victime|(il|elle) a quel age|combien d'annees|\bans\b)/],
+  ['conscious', /(conscien|repond|reagit|(il|elle) (vous )?parle|vous parle|ouvre les yeux|reveille|connaissance|evanoui|vous entend|les yeux ouverts)/],
+  ['breathing', /(respir|souffl|poitrine se souleve|ventre se souleve|ventre bouge)/],
+  ['bleeding', /(saign|\bsang\b|hemorrag|plaie|coupure)/],
+  ['pain', /(vous avez mal|avez vous mal|vous etes blesse|etes vous blesse|vous n'etes pas blesse|vous vous etes fait mal|(il|elle) est blesse|blessee? (ou|a|au)|blessures?\b|douleur|(il|elle) a mal|mal (ou|a quel|au|a la|aux)|ou a t (il|elle) mal|souffre|se plaint|ou est ce qu'(il|elle) a mal)/],
+  ['history', /(antecedent|problemes? de sante|soucis? de sante|des maladies|(il|elle) est (cardiaque|diabetique|asthmatique|epileptique|malade)|traitement|medicament|maladie|malade du|diabet|cardiaque|probleme de sante|suivi pour|allergi|asthm|epilep|pathologie)/],
+  ['fall', /(est tombe|chute|glisse|comment (il|elle) est tombe)/],
+  ['trapped', /(coince|incarcer|bloque dans|peut sortir|peuvent sortir|sortir (du|de la) (vehicule|voiture)|portiere|prisonnier)/],
+  ['stairs', /(escalier|cage d'escalier)/],
+  ['inside', /(quelqu'un (a l'interieur|dedans|dans le|dans la|de bloque)|personne (a l'interieur|dedans)|des gens (dedans|a l'interieur)|occupants?|tout le monde est sorti|tout le monde (a|est) evacue|reste (du monde|quelqu'un)|il y a du monde|encore dedans|des personnes (dedans|a l'interieur|dans))/],
+  ['spread', /(propag|s'etend|etendu|taille du feu|ampleur|progresse|menac|maisons? (a cote|proche)|habitations?|ca se rapproche|a cote d'autres)/],
+  ['smoke', /(fumee|enfume|odeur)/],
+  ['fire', /(qu'est ce qui brule|qui brule|ce qui brule|des flammes|\bfeu\b|flamme|brule|incendie)/],
+  ['cables', /(cable|fil electrique|ligne electrique|poteau)/],
+  ['hazards', /(danger|\bgaz\b|bouteille|produits?|fuite|carburant|essence|risque|electri|huile|toxique|explos)/],
+  ['water', /(hauteur d'eau|combien d'eau|niveau de l'eau|l'eau monte|profond|de l'eau|combien de centimetres)/],
+  ['visible', /(vous (le|la) voyez|toujours visible|vous l'apercevez|voyez la victime|vous (le|la) voyez toujours|ou est (il|elle) dans l'eau)/],
+  ['current', /(courant|derive|emporte)/],
+  ['symptoms', /(symptome|fievre|temperature|(il|elle) est (tout )?(chaud|chaude|brulant|brulante|froid|froide|glace)|frissons?|tremble|mal a la tete|maux de tete|nausee|vomi|vertige|etourdi|comment vous sentez|comment vous vous sentez)/],
+  ['heating', /(chauffage|chaudiere|chauffe eau|poele|brasero|groupe electrogene|appareil de chauffage|appareil)/],
+  ['animal', /(animaux|animal|quel animal|chien|chat|cheval|vache)/],
+  ['with', /(vous etes avec|etes vous avec|a cote de (lui|elle)|(il|elle) est seule?|vous etes (pres|aupres) de)/],
+  ['danger', /(s'est fait du mal|a fait quelque chose|en danger|a pris quelque chose|des medicaments|blesse(e)? lui meme)/],
+  ['alcohol', /(alcool|\bbu\b|drogue|consomme)/],
+  ['health', /(malaise|malade|tout le monde va bien|(il|elle) va bien|ca va (tout le monde|les personnes)|etat de sante|personnes? fragiles?|enceinte)/],
+  ['alarm', /(alarme|bouton d'appel|ascensoriste|societe de maintenance)/],
+  ['color', /(couleur|levres|teint|pale|bleu|(il|elle) est (tout )?(blanc|blanche|gris|grise)|transpir|sueur|moite)/],
+  ['treatment', /(pompe|ventoline|inhalateur|il a pris|elle a pris)/],
+  ['safe', /(en securite|a l'abri|vous etes loin|a quelle distance|bas cote|vous etes ou par rapport)/],
+  ['signs', /(panneau|repere|qu'est ce que vous voyez|vous voyez quoi|que voyez vous|autour de vous|a cote de quoi|pres de quoi|devant quoi|magasin|enseigne|reconnaissable|batiment proche|plaque)/],
+  ['street', /(nom de la rue|quelle rue|quelle avenue|nom de la voie|quel chemin|quel boulevard|nom de la place|dans quelle rue|quelle route|nom de la route|numero de la route|quelle departementale)/],
+  ['road', /(direction|dans quel sens|vous alliez|vous venez d'ou|vous veniez|allez vers|en venant de|sortie de|rond point|\bborne\b|kilometre|nationale|departementale|autoroute)/],
+  ['floor', /(etage|appartement|\bappart|numero de porte|quelle porte|quel batiment|batiment [a-z]\b|niveau)/],
+  ['access', /(digicode|code d'acces|code de la porte|code porte|\bcode\b|interphone|acces|portail|comment (on )?(entre|rentre|accede)|nom sur l'interphone|sonnette)/],
+  ['building', /(maison|immeuble|pavillon|type de batiment|quel genre de batiment|combien d'etages)/],
+  ['commune', /(commune|quelle ville|la ville|village|localite|dans quelle ville|quel endroit de|ville)/],
+  ['number', /(numero|quel numero|a quel numero|le numero)/],
+  ['where', /(adresse|vous habitez|habitez ou|vous residez|chez vous c'est ou|vous etes ou exactement|ou etes vous|ou vous etes|vous etes ou|ou ca se passe|ou se passe|ou est ce que (vous|ca|c'est)|ou exactement|quel endroit|localisation|ou vous trouvez|vous trouvez ou|ou vous situez|ou est la victime|ou est (il|elle)|lieu|vous etes a quel endroit|c'est ou|ou ca|ou c'est|vous etes chez)/],
+  ['evolution', /(et maintenant|comment (il|elle|ca) va|ca evolue|toujours pareil|ca s'arrange|ca empire|quelle est la situation|il se passe quoi|du nouveau|ou en est|vous en etes ou|la situation|ca donne quoi)/],
+  ['what', /(que se passe|qui vous arrive|ce qui vous arrive|qu'est ce qui (lui|vous) arrive|pour quelle raison|pourquoi vous (nous )?appelez|comment (c'est|ca s'est|c'est) (arrive|passe)|comment ca (est )?arrive|ce qui est arrive|qu'est ce qui s'est passe|qu'est ce qui se passe|qu'est ce qu'il se passe|qu'est ce qu'il y a|quel est le probleme|que s'est il passe|qu'y a t il|racontez|expliquez|dites moi ce qui|je vous ecoute|pourquoi vous appelez|c'est pour quoi|quel est le souci|qu'est ce qui arrive|ce qui s'est passe|motif|c'est quoi le probleme|qu'est ce qui ne va pas|il se passe quoi|que puis je|en quoi puis je|qu'est ce que je peux faire pour vous|que vous arrive|quoi exactement|a quel sujet)/],
+];
+
+const ALIASES = { treatment: ['history'], heating: ['appliance'], appliance: ['heating'], animal: ['animals'], animals: ['animal'], stairs: ['smoke'], cables: ['hazards'],  health: ['conscious'], current: ['what'], visible: ['evolution'], with: ['what'] };
+
+// Questions clés qui servent à décrire l'appel (affichées dans l'évaluation)
+// « à le supermarché » -> « au supermarché »
+const aLe = (x) => (/^le /i.test(x) ? 'au ' + x.slice(3) : /^les /i.test(x) ? 'aux ' + x.slice(4) : 'à ' + x);
+export const FACT_LABELS = {
+  what: 'Nature de l\'événement', where: 'Adresse', commune: 'Commune', cp: 'Code postal', number: 'Numéro', street: 'Nom de la voie',
+  signs: 'Repères', road: 'Sens de circulation', floor: 'Étage / appartement', access: 'Accès / digicode', building: 'Type de bâtiment',
+  callback: 'Numéro de rappel', name: 'Identité de l\'appelant', count: 'Nombre de victimes', age: 'Âge', conscious: 'Conscience',
+  breathing: 'Respiration', bleeding: 'Saignement', pain: 'Douleur', history: 'Antécédents', since: 'Début des symptômes',
+  trapped: 'Incarcération', vehicles: 'Véhicules impliqués', fire: 'Ce qui brûle', smoke: 'Fumées', inside: 'Personnes à l\'intérieur',
+  spread: 'Propagation', hazards: 'Risques particuliers', terme: 'Terme de la grossesse', contractions: 'Contractions', waters: 'Poche des eaux',
+  premier: 'Premier enfant', symptoms: 'Symptômes', heating: 'Appareil de chauffage', surface: 'Surface', wind: 'Vent',
+  visible: 'Victime visible', current: 'Courant', water: 'Hauteur d\'eau', animal: 'Animal', with: 'Présence auprès de la victime',
+  danger: 'Mise en danger', health: 'État des personnes', gps: 'Coordonnées GPS', color: 'Teint / sueurs', fall: 'Circonstances de la chute',
+  alcohol: 'Alcool / produits', alarm: 'Alarme / maintenance', treatment: 'Traitement pris', vname: 'Nom de la victime', who: 'Lien avec la victime',
+  safe: 'Sécurité de l\'appelant', evolution: 'Évolution', stairs: 'Escalier', cables: 'Câbles / réseau électrique',
+  weapon: 'Arme', suspect: 'Signalement de l\'auteur', fled: 'Direction de fuite', still_there: 'Auteur toujours sur place', hostages: 'Nombre de personnes retenues',
+  shots: 'Tirs / détonations', demands: 'Paroles / revendications de l\'auteur', can_talk: 'Sécurité de l\'appelant (peut-il parler ?)',
+};
+
+export const ADVICE_LABELS = {
+  secure: 'Mise en sécurité / éloignement', no_approach: 'Ne pas approcher / ne pas toucher', door: 'Fermer les portes', evacuate: 'Évacuer',
+  stay_inside: 'Rester confiné, porte fermée', no_stairs: 'Ne pas emprunter l\'escalier enfumé', wet_towel: 'Calfeutrer avec des linges mouillés',
+  signal_window: 'Se signaler à la fenêtre', no_move: 'Ne pas mobiliser la victime', no_effort: 'Mise au repos, aucun effort', position: 'Installer la victime',
+  pls: 'Position latérale de sécurité', breath_check: 'Vérifier la respiration', cpr: 'Massage cardiaque guidé', compress: 'Compression de la plaie',
+  towel: 'Préparer des linges propres', warm: 'Couvrir la victime', no_food: 'Ne rien donner à boire ni manger', cut_power: 'Couper énergie / appareil',
+  no_water: 'Ne jamais jeter d\'eau sur de l\'huile', lid: 'Étouffer avec un couvercle', aerate: 'Aérer', signal: 'Baliser / se signaler',
+  stay_line: 'Rester en ligne', help_coming: 'Annoncer l\'arrivée des secours', open_access: 'Faciliter l\'accès des secours', calm_talk: 'Rester auprès de la personne',
+  no_go_water: 'Ne pas se mettre à l\'eau', throw_float: 'Lancer un objet flottant', keep_eye: 'Garder la victime en vue', no_smoke: 'Pas de flamme / cigarette',
+  no_force: 'Ne pas forcer les portes',
+  hide: 'Rester caché / se barricader', silence: 'Téléphone en silencieux, parler à voix basse', no_confront: 'Ne pas intervenir / ne pas poursuivre l\'auteur',
+};
+// Conseils équivalents (dire l'un compte pour l'autre)
+const ADVICE_EQUIV = { hide: ['stay_inside'], stay_inside: ['hide'] };
+
+const ADVICE_ACK = {
+  secure: ['D\'accord, je recule.', 'OK, je m\'éloigne.', 'D\'accord, je fais reculer les gens.'],
+  no_approach: ['D\'accord, je n\'y touche pas.', 'OK, personne ne s\'approche.'],
+  door: ['D\'accord, je ferme la porte.', 'Voilà, j\'ai fermé la porte.'],
+  evacuate: ['D\'accord, on sort !', 'OK, on sort tout de suite.'],
+  stay_inside: ['D\'accord… je reste chez moi, porte fermée.', 'D\'accord, je ne sors pas.'],
+  no_stairs: ['D\'accord, je ne descends pas.'], wet_towel: ['D\'accord, je mets des serviettes mouillées sous la porte.'],
+  signal_window: ['D\'accord, je me mets à la fenêtre pour qu\'on me voie.'],
+  no_move: ['D\'accord, on ne {le} bouge pas.', 'OK, je {le} laisse comme ça.'],
+  no_effort: ['D\'accord, {il} reste tranquille, sans bouger.'], position: ['D\'accord, je l\'installe.', 'Voilà, {il} est installé{e}.'],
+  pls: ['D\'accord… je {le} tourne sur le côté… voilà, c\'est fait.', 'Comme ça ? Sur le côté… OK, c\'est fait.'],
+  breath_check: ['Attendez je regarde…'],
+  cpr: ['D\'accord… j\'appuie au milieu de la poitrine… je compte… un, deux, trois…', 'OK, je masse, j\'appuie fort… je continue.'],
+  compress: ['D\'accord, j\'appuie fort avec une serviette.', 'J\'appuie, j\'appuie fort.'],
+  towel: ['D\'accord, je prends des serviettes propres.'], warm: ['D\'accord, je {le} couvre.'], no_food: ['D\'accord, je ne lui donne rien.'],
+  cut_power: ['D\'accord, je coupe.', 'OK, c\'est coupé.'], no_water: ['Ah… d\'accord, pas d\'eau.'], lid: ['D\'accord, je mets un couvercle… voilà.'],
+  aerate: ['D\'accord, j\'ouvre les fenêtres.'], signal: ['D\'accord, j\'ai mis les feux de détresse.', 'Oui, je mets le triangle.'],
+  stay_line: ['D\'accord, je reste en ligne.', 'Oui, je ne raccroche pas.'], help_coming: ['D\'accord… merci, faites vite.', 'Merci… ils arrivent quand ?', 'Merci beaucoup.'],
+  open_access: ['D\'accord, je vais ouvrir.', 'OK, quelqu\'un va descendre les accueillir.'],
+  calm_talk: ['D\'accord, je reste avec {le}.', 'Oui, je ne {le} laisse pas.'], no_go_water: ['D\'accord, je reste sur le bord.', 'OK, personne n\'y va.'],
+  throw_float: ['D\'accord, je cherche quelque chose qui flotte.'], keep_eye: ['D\'accord, je ne le quitte pas des yeux.'],
+  no_smoke: ['D\'accord.'], no_force: ['D\'accord, on attend.'],
+  hide: ['D\'accord… je bouge pas d\'ici.', 'Oui… j\'ai bloqué la porte.', 'D\'accord… je reste là, je bouge pas.'],
+  silence: ['D\'accord… j\'ai coupé le son.', 'Oui… je parle tout bas.', 'D\'accord… je fais pas de bruit.'],
+  no_confront: ['D\'accord, je fais rien.', 'Oui, oui, je bouge pas.', 'D\'accord, je les laisse.'],
+};
+
+// La question parle d'une chose que l'appelant connaît déjà (« il transpire ? » alors qu'il a dit « il est pâle et il transpire ») :
+// on cherche les mots importants de la question dans ce qu'il sait, et il répond avec cette information.
+const STOP = new Set(['est', 'elle', 'vous', 'votre', 'quelque', 'chose', 'maintenant', 'encore', 'toujours', 'personne', 'monsieur', 'madame', 'combien', 'comment', 'quand', 'pourquoi', 'quoi', 'avez', 'etes', 'sont', 'fait', 'faire', 'dire', 'pouvez', 'savez', 'cette', 'dans', 'avec', 'pour', 'plus', 'tout', 'tres', 'bien', 'alors', 'est-ce', 'quel', 'quelle']);
+function factByWords(text, c) {
+  const words = norm(text).split(/[^a-z0-9]+/).filter((w) => w.length >= 5 && !STOP.has(w)).map((w) => w.slice(0, 6));
+  if (!words.length) return null;
+  let best = null;
+  for (const [key, raw] of Object.entries(c.tpl.facts || {})) {
+    let v = raw;
+    try { if (typeof v === 'function') v = v(c); } catch { continue; }
+    if (Array.isArray(v)) v = v[0];
+    if (typeof v !== 'string') continue;
+    const f = norm(fill(v, c.v));
+    const score = words.filter((w) => f.includes(w)).length;
+    if (score && (!best || score > best.score)) best = { key, score, val: fill(v, c.v) };
+  }
+  return best;
+}
+const CONTEXT_ALT = { suspect: ['conscious', 'evolution'], symptoms: ['pain'], history: ['treatment'], who: ['vname'], safe: ['evolution'], with: ['who'], health: ['conscious', 'evolution'] };
+const DONT_KNOW = ['Je ne sais pas.', 'Je ne sais pas, je suis désolé.', 'Aucune idée.', 'Ça, je ne sais pas.'];
+
+// Découpe en propositions et détecte les intentions
+export function detectIntents(text) {
+  // Découpage en propositions sur le texte d'origine (pour garder les "?")
+  const pieces = String(text).split(/(?<=[.?!;])\s*|\s+(?=(?:et|mais|puis|ensuite)\s)/i).filter((p) => p && p.trim());
+  const found = { advice: [], social: [], questions: [] };
+  const add = (arr, id) => { if (!arr.includes(id)) arr.push(id); };
+  for (const piece of pieces) {
+    let cl = ' ' + norm(piece) + ' ';
+    const isQuestion = /\?\s*$/.test(piece) || /(est ce que|est ce qu'|pouvez vous|vous pouvez|savez vous|vous savez|^\s*(qui|que|quoi|ou|quand|comment|combien|quel|quelle|quels|quelles)\b)/.test(cl);
+    // conseils (formes négatives en tête de liste, elles "consomment" le texte)
+    let advFound = false;
+    if (!isQuestion || /(il faut|vous allez|je vais vous demander|essayez|pouvez vous (le|la|me) |vous pouvez (le|la) )/.test(cl)) {
+      for (const [id, re] of ADVICE) if (re.test(cl)) { add(found.advice, id); advFound = true; cl = cl.replace(re, ' '); }
+    }
+    for (const [id, re] of SOCIAL) if (re.test(cl)) add(found.social, id);
+    if (advFound && !isQuestion) continue;
+    for (const [id, re] of QUESTIONS) if (re.test(cl)) { add(found.questions, id); cl = cl.replace(re, ' '); }
+  }
+  // "breath_check" est aussi une question sur la respiration
+  if (found.advice.includes('breath_check') && !found.questions.includes('breathing')) found.questions.push('breathing');
+  return found;
+}
+
+// ------------------------------------------------------------------
+// 2. Localisation : réponses selon le mode de l'appelant
+// ------------------------------------------------------------------
+// Nom de voie tel qu'on le prononce : « RD 5 dite "Route de Maillane" » -> « la RD 5, la Route de Maillane »
+const voieArt = (voie) => {
+  const m = String(voie).match(/^(.*?)\s+dite?\s+["«“]?([^"»”]+)["»”]?$/i);
+  return m ? `${m[1]}, ${m[2]}` : voie;
+};
+
+function locAnswer(key, c) {
+  const L = c.loc, m = c.locMode, d = c.locDetails;
+  const comSaid = m === 'wrongcommune' && !c.flags.communeCorrected ? c.wrongCommune : L.commune;
+  const hasNum = !!L.numero;
+  const st = (c.locStage[key] = (c.locStage[key] || 0) + 1);
+  const addrFull = hasNum ? `au ${L.numero} ${voieArt(L.voie)}` : `${voieArt(L.voie)}`;
+  switch (key) {
+    case 'where':
+      if (m === 'full' || m === 'wrongcommune') return d.etab ? `Je suis ${aLe(d.etab)}, ${addrFull}, à ${comSaid}.` : pick([`Je suis ${addrFull}, à ${comSaid}.`, `C'est ${addrFull}, à ${comSaid}.`]);
+      if (m === 'partial') {
+        if (st === 1) return hasNum ? `C'est ${voieArt(L.voie)}… euh, à côté de ${d.landmark}.` : `${voieArt(L.voie)}, près de ${d.landmark}.`;
+        c.flags.saidCommune = true;
+        return `${addrFull}, à ${L.commune}.`;
+      }
+      if (m === 'unknown') {
+        if (st === 1) return `Je ne sais pas, je ne suis pas d'ici… je suis chez ${d.friend}, je ne connais pas l'adresse.`;
+        if (st === 2) return `Je vois ${d.landmark}… et on est à ${L.commune}, je crois.`;
+        return `Attendez… il y a une plaque : ${voieArt(L.voie)}.`;
+      }
+      if (m === 'road') {
+        if (st === 1) return 'Je suis sur la route, juste après un rond-point, je ne sais pas trop où exactement.';
+        if (st === 2) return `On venait de ${d.provenance}, on allait vers ${d.direction}.`;
+        return `Je crois que c'est ${voieArt(L.voie)}, sur la commune de ${L.commune}.`;
+      }
+      if (m === 'isolated') {
+        if (st === 1) return 'On est dans un coin perdu, au bout d\'un chemin de terre, il n\'y a pas de numéro.';
+        return `C'est vers ${voieArt(L.voie)}, sur ${L.commune}. Je peux vous lire la position sur mon téléphone si vous voulez.`;
+      }
+      return `${addrFull}, à ${L.commune}.`;
+    case 'commune':
+      if (m === 'wrongcommune' && !c.flags.communeCorrected) {
+        if (c.locStage.commune >= 2) { c.flags.communeCorrected = true; return `Euh… ah non, pardon ! On est à ${L.commune}, pas à ${c.wrongCommune}, je confonds toujours.`; }
+        return `À ${c.wrongCommune}.`;
+      }
+      if (m === 'road') return `On est sur ${L.commune}, je pense, on a passé le panneau il y a peu.`;
+      if (m === 'unknown') return `On est à ${L.commune}, je crois.`;
+      return `À ${L.commune}.`;
+    case 'cp':
+      if (m === 'wrongcommune' && !c.flags.communeCorrected) { c.flags.communeCorrected = true; return `Le code postal… ${L.cp}. Ah mais attendez, je me suis trompé, c'est à ${L.commune}, pas à ${c.wrongCommune} !`; }
+      if (m === 'road' || m === 'unknown' || m === 'isolated') return pick(['Le code postal ? Je ne sais pas du tout.', 'Aucune idée, je ne suis pas d\'ici.']);
+      return `C'est le ${L.cp}.`;
+    case 'number':
+      if (!hasNum) return m === 'road' ? 'Il n\'y a pas de numéro, on est en pleine route.' : 'Il n\'y a pas de numéro ici.';
+      if (m === 'unknown') return `Attendez, je regarde sur la boîte aux lettres… c'est le ${L.numero}.`;
+      return `Le ${L.numero}.`;
+    case 'street':
+      if (m === 'road') return st === 1 && c.locStage.signs < 2 ? `Je ne sais pas comment elle s'appelle… attendez… il y a un panneau : ${voieArt(L.voie)}.` : `C'est ${voieArt(L.voie)}.`;
+      if (m === 'unknown') return `Je vois une plaque de rue… ${voieArt(L.voie)}.`;
+      return `${voieArt(L.voie)}.`;
+    case 'signs':
+      if (m === 'road') {
+        const n = c.locStage.signs;
+        if (n === 1) return `Il y a un panneau qui indique la direction de ${d.direction}.`;
+        if (n === 2) return `Il y a un petit panneau bleu… c'est marqué « ${voieArt(L.voie)} ».`;
+        return `Il y a des champs, des platanes, et le rond-point derrière moi.`;
+      }
+      if (m === 'unknown') return c.locStage.signs === 1 ? `Il y a ${d.landmark} juste en face.` : `Il y a une plaque au coin : ${voieArt(L.voie)}.`;
+      if (m === 'isolated') return 'Il y a des vignes et un grand mas blanc, c\'est tout.';
+      return `On est près de ${d.landmark}.`;
+    case 'road':
+      if (m === 'road' || m === 'isolated') return `On venait de ${d.provenance} et on allait en direction de ${d.direction}.`;
+      return 'Je ne suis pas sur une route, je suis en ville.';
+    case 'floor':
+      if (d.kind === 'logement') return `${d.floor === 0 ? 'Au rez-de-chaussée' : `Au ${d.floor}${d.floor === 1 ? 'er' : 'e'} étage`}, appartement ${d.apt}${d.bat ? `, bâtiment ${d.bat}` : ''}.`;
+      if (d.kind === 'maison') return 'C\'est une maison, au rez-de-chaussée.';
+      if (d.kind === 'erp') return 'Au rez-de-chaussée, à l\'arrière du bâtiment.';
+      return 'On est dehors.';
+    case 'access':
+      if (d.kind === 'logement') return `Il y a un digicode, c'est le ${d.code}. Et l'interphone est au nom de ${d.interphone}.`;
+      if (d.kind === 'maison') return d.gate ? `Il y a un portail, ${d.gate}.` : 'Le portail est ouvert, vous pouvez entrer.';
+      if (d.kind === 'erp') return 'L\'entrée principale est ouverte, je vous attendrai devant.';
+      return 'On peut accéder sans problème par la route.';
+    case 'building':
+      if (d.kind === 'logement') return `C'est un immeuble de ${d.floors} étages.`;
+      if (d.kind === 'maison') return 'Une maison individuelle.';
+      if (d.kind === 'erp') return `C'est ${d.etab}.`;
+      return 'Il n\'y a pas de bâtiment, on est dehors.';
+    case 'gps':
+      if (m === 'isolated' || m === 'road' || m === 'unknown') {
+        c.flags.gpsGiven = true;
+        return `Attendez… sur mon téléphone, ça me marque ${L.lat.toFixed(5)}, ${L.lon.toFixed(5)}.`;
+      }
+      return 'Je ne sais pas faire ça, mais je vous ai donné l\'adresse.';
+    default: return null;
+  }
+}
+
+const LOC_KEYS = new Set(['where', 'commune', 'cp', 'number', 'street', 'signs', 'road', 'floor', 'access', 'building', 'gps']);
+
+// Vérification d'une adresse relue par l'opérateur ("c'est bien le 12 rue… ?")
+function checkReadback(text, c) {
+  const t = norm(text), L = c.loc;
+  const voieWords = norm(L.voie).split(' ').filter((w) => w.length > 3 && !['rue', 'avenue', 'route', 'chemin', 'boulevard', 'place', 'impasse', 'allee', 'dite'].includes(w));
+  const mentionsVoie = voieWords.some((w) => t.includes(w));
+  const communes = c.knownCommunes || [];
+  const comMentioned = communes.find((n) => t.includes(norm(n)));
+  const nums = (t.match(/\b\d{1,4}\b/g) || []).filter((n) => n.length < 5);
+  if (!mentionsVoie && !comMentioned) return null;
+  if (!/(c'est bien|vous confirmez|je confirme|je repete|donc|c'est ca|c'est exact|exact|correct|si je resume|\?)/.test(t) && !/\?\s*$/.test(text)) return null;
+  const errs = [];
+  if (L.numero && nums.length && !nums.includes(String(L.numero).replace(/\D/g, ''))) errs.push(`Non, c'est le ${L.numero}, pas le ${nums[0]}.`);
+  if (comMentioned && norm(comMentioned) !== norm(L.commune)) {
+    if (c.locMode === 'wrongcommune' && !c.flags.communeCorrected && norm(comMentioned) === norm(c.wrongCommune)) {
+      if (chance(0.5)) { c.flags.communeCorrected = true; errs.push(`Euh… attendez… non, ce n'est pas ${c.wrongCommune}, c'est ${L.commune} ! Pardon.`); }
+    } else errs.push(`Non, c'est à ${L.commune}.`);
+  }
+  c.flags.addressConfirmed = errs.length === 0;
+  return errs.length ? errs.join(' ') : pick(['Oui, c\'est ça.', 'Oui, exactement.', 'C\'est bien ça, oui.']);
+}
+
+// ------------------------------------------------------------------
+// 3. Génération de la réponse
+// ------------------------------------------------------------------
+const PANIC = ['Venez vite, je vous en supplie !', 'Je… je sais pas, envoyez quelqu\'un !', 'Faites quelque chose, vite !', 'Je panique, je sais plus…'];
+
+function factValue(key, c) {
+  const facts = c.tpl.facts || {};
+  let val = facts[key];
+  if (val == null) for (const a of ALIASES[key] || []) if (facts[a] != null) { val = facts[a]; break; }
+  if (val == null) {
+    // faits génériques
+    if (key === 'callback') { c.flags.callbackGiven = true; return `C'est le ${c.caller.phone}.`; }
+    if (key === 'name') return `${c.caller.prenom} ${c.caller.nom}.`;
+    if (key === 'vname') return c.v.victimeNom ? `${c.v.il === 'elle' ? 'Elle' : 'Il'} s'appelle ${c.v.victimeNom}.` : 'Je ne connais pas son nom.';
+    if (key === 'who') return c.v.victime ? `C'est ${c.v.victime}.` : 'Je ne sais pas, je ne connais pas la personne.';
+    if (key === 'safe') return 'Oui, je suis en sécurité.';
+    if (key === 'color') return pick(['{Il} est un peu pâle, je crois.', 'Je ne sais pas… {il} a l\'air un peu pâle.']);
+    if (key === 'evolution') return 'C\'est pareil, ça ne change pas.';
+    return null;
+  }
+  if (typeof val === 'function') val = val(c);
+  if (Array.isArray(val)) {
+    const last = c.lastVariant[key];
+    const options = val.length > 1 ? val.filter((x) => x !== last) : val;
+    val = pick(options);
+    c.lastVariant[key] = val;
+  }
+  return val;
+}
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function answer(c, text) {
+  const intents = detectIntents(text);
+  const parts = [];
+  const revealedNow = [];
+  c.turns++;
+  c.lastOperatorAt = Date.now();
+  const firstTurn = c.turns === 1;
+  // Agacement : monte quand on lui fait répéter / qu'on ne se comprend pas, redescend doucement sinon
+  const annoyBefore = c.annoyance || 0;
+  c.annoyance = Math.max(0, annoyBefore - 6);
+  const stressBefore = c.stress;
+  const emotion = {};
+
+  // Interruption pendant que l'appelant parle
+  if (c.speaking && chance(0.5)) { c.counters.interruptions = (c.counters.interruptions || 0) + 1; parts.push(pick(['Oui ? Pardon…', 'Oui, oui, je vous écoute.', 'Pardon, allez-y.'])); }
+
+  // Malentendant (personne âgée)
+  if (c.caller.profile === 'agee' && (c.counters.hearing || 0) < 2 && chance(0.07) && c.lastWasHearing !== true && intents.questions.length) {
+    c.counters.hearing = (c.counters.hearing || 0) + 1;
+    c.lastWasHearing = true;
+    return { text: stylize('Comment ? Je n\'entends pas bien, parlez plus fort s\'il vous plaît.', c.caller, c.stress), intents, revealedNow };
+  }
+  c.lastWasHearing = false;
+
+  // Social
+  if (intents.social.includes('reassure')) {
+    c.stress = clamp(c.stress - (c.caller.profile === 'panique' ? 14 : 20), 5, 100);
+    c.flags.reassured = true; c.counters.reassure++;
+    if (!intents.questions.length && !intents.advice.length) parts.push(pick(c.stress > 60 ? ['D\'accord… d\'accord… j\'essaie.', 'Oui… pardon… j\'essaie de me calmer.'] : ['D\'accord.', 'Oui, ça va, je suis calme.', 'Merci.']));
+  }
+  if (intents.social.includes('greet')) c.counters.greet++;
+  if (intents.social.includes('hold') && !intents.questions.length) parts.push(pick(['D\'accord, j\'attends.', 'Oui… faites vite.']));
+  if (intents.social.includes('repeat') && c.lastCallerText) {
+    c.annoyance = Math.min(100, c.annoyance + 15);
+    if (c.annoyance > 40) emotion.annoyed = true;
+    return { text: c.lastCallerText, intents, revealedNow, repeat: true, emotion };
+  }
+  if (intents.social.includes('end')) { c.flags.byeSaid = true; parts.push(pick(['D\'accord, merci beaucoup.', 'Merci, au revoir.', 'Merci… faites vite s\'il vous plaît.'])); }
+
+  // Conseils de l'opérateur
+  const acks = [];
+  for (const a of intents.advice) {
+    const already = c.advice.has(a);
+    c.advice.add(a);
+    for (const eq of ADVICE_EQUIV[a] || []) c.advice.add(eq);
+    c.adviceTimes[a] ||= Date.now();
+    // événement en attente résolu ?
+    for (const ev of c.activeEvents) if (!ev.handled && ev.need?.includes(a)) { ev.handled = true; ev.handledAt = Date.now(); c.stress = clamp(c.stress - 10, 5, 100); }
+    if (a === 'cpr' && c.flags.arret) c.flags.cprStarted = true;
+    if (!already || chance(0.3)) acks.push(fill(pick(ADVICE_ACK[a] || ['D\'accord.']), c.v));
+    if (['help_coming', 'stay_line', 'calm_talk'].includes(a)) c.stress = clamp(c.stress - 8, 5, 100);
+  }
+  // plusieurs consignes d'un coup : réponse naturelle et courte
+  if (acks.length > 2) parts.push(pick(['D\'accord, je fais tout ça.', 'OK… d\'accord, je m\'en occupe.', 'Oui, oui, d\'accord, je fais ce que vous dites.']));
+  else parts.push(...acks);
+
+  // Relecture d'adresse
+  const rb = checkReadback(text, c);
+  if (rb) parts.push(rb);
+
+  // Questions
+  const qs = intents.questions.slice(0, 3);
+  for (let key of qs) {
+    c.asked[key] = (c.asked[key] || 0) + 1;
+    // panique : l'information ne sort pas tant que l'appelant n'est pas rassuré
+    if (c.stress > 82 && !c.flags.reassured && !c.revealed.has(key) && chance(0.35) && !(c.panicKeys ||= new Set()).has(key)) { c.panicKeys.add(key); parts.push(pick(PANIC)); c.counters.panicBlocks++; continue; }
+    // confusion : premier essai raté
+    if (c.caller.profile === 'confus' && c.asked[key] === 1 && !LOC_KEYS.has(key) && chance(0.12)) { parts.push(pick(['Je… je ne sais plus… attendez…', 'Euh… pardon, vous pouvez répéter la question ?'])); continue; }
+    let val = LOC_KEYS.has(key) ? locAnswer(key, c) : factValue(key, c);
+    // même question, autre sens selon la situation (« il est comment ? » = son état, pas son signalement)
+    if (val == null) { const hit = factByWords(text, c); if (hit) { val = hit.val; key = hit.key; } }
+    if (val == null) for (const alt of CONTEXT_ALT[key] || []) { val = factValue(alt, c); if (val != null) { key = alt; break; } }
+    if (val == null) { parts.push(pick(DONT_KNOW)); continue; }
+    val = fill(val, c.v);
+    c.askedAt ||= {};
+    const recentAsk = !LOC_KEYS.has(key) && Date.now() - (c.askedAt[key] || 0) < 90000;
+    c.askedAt[key] = Date.now();
+    const again = c.revealed.has(key) && (c.lastAnswer[key] === val || recentAsk);
+    const base = val;
+    if (again) {
+      c.counters.repeats++; c.stress = clamp(c.stress + 4, 0, 100);
+      c.annoyance = Math.min(100, c.annoyance + 30); emotion.annoyed = true;
+      const lower = val.charAt(0).toLowerCase() + val.slice(1);
+      val = c.annoyance > 60 || c.stress > 55 ? pick(['Je vous l\'ai déjà dit ! ', 'Mais je vous l\'ai déjà dit ! ', 'Je viens de vous le dire ! ', 'Encore ? ']) + val
+        : pick(['Comme je vous disais, ', 'Je vous ai dit, ', 'Oui, alors, ']) + lower;
+    }
+    c.lastAnswer[key] = base; // on compare toujours à l'information brute (sinon la 3e répétition passait inaperçue)
+    if (!c.revealed.has(key)) { c.revealed.add(key); revealedNow.push(key); }
+    parts.push(val);
+  }
+
+  // Rien de compris
+  if (!parts.length) {
+    const t = norm(text);
+    const question = /\?\s*$/.test(text) || /^(est ce|qui|que|quoi|ou|quand|comment|combien|quel|quelle|pourquoi|vous (pouvez|savez|avez|etes)|il (y a|est|a)|elle (est|a))\b/.test(t);
+    if (/^(oui|ok|d'accord|daccord|hum|euh|tres bien|bien|entendu|parfait|bon|je note|c'est note|note)\b/.test(t)) parts.push(pick(c.stress > 60 ? ['Alors ? Vous envoyez quelqu\'un ?', 'Qu\'est-ce que je fais ?'] : ['Oui ?', 'Oui.', 'D\'accord.']));
+    else if (!question) {
+      // une phrase de l'opérateur qui n'est pas une question (« je vais vous poser des questions », « je regarde ») : on acquiesce
+      parts.push(pick(c.stress > 70 ? ['Oui… oui… faites vite.', 'D\'accord… vite, s\'il vous plaît.'] : ['Oui.', 'D\'accord.', 'Oui, allez-y.', 'Hm hm.']));
+    } else {
+      // vraie question hors de ce que l'appelant sait : il répond qu'il ne sait pas (au lieu de « je ne comprends pas »)
+      c.counters.misunderstood++;
+      c.annoyance = Math.min(100, c.annoyance + 6);
+      parts.push(pick(c.stress > 70 ? ['Je sais pas… je sais pas ! Envoyez quelqu\'un !', 'J\'en sais rien, venez vite !'] : ['Euh… je ne sais pas trop.', 'Je ne sais pas, je ne pourrais pas vous dire.', 'Ça, je ne sais pas.', 'Euh… je ne vois pas. C\'est-à-dire ?']));
+    }
+  }
+
+  // Appelant calme : donne parfois spontanément une information utile non encore dite
+  if (c.caller.profile === 'calme' && chance(0.25) && parts.length < 3) {
+    const k = (c.tpl.key || []).find((x) => !c.revealed.has(x) && !LOC_KEYS.has(x) && x !== 'callback');
+    const v = k && factValue(k, c);
+    if (v) { const said = fill(v, c.v); parts.push(said); c.lastAnswer[k] = said; c.revealed.add(k); revealedNow.push(k); }
+  }
+
+  // Le stress monte avec le temps si rien n'avance
+  if (!intents.advice.length && !intents.social.includes('reassure')) c.stress = clamp(c.stress + 2, 0, 100);
+
+  const out = stylize(parts.map((p) => cap(p.trim())).join(' '), c.caller, c.stress, { annoyed: !!emotion.annoyed });
+  c.lastCallerText = out;
+  // soulagement : on vient de le rassurer / de lui annoncer les secours alors qu'il était tendu
+  if (!emotion.annoyed && stressBefore > 50 && c.stress <= stressBefore - 8) emotion.relieved = true;
+  if (intents.social.includes('reassure')) c.annoyance = Math.max(0, c.annoyance - 10);
+  return { text: out, intents, revealedNow, firstTurn, emotion };
+}
+
+// Réplique spontanée (événement dynamique, silence…)
+export function spontaneous(c, raw) {
+  const t = stylize(cap(fill(raw, c.v)), c.caller, c.stress);
+  c.lastCallerText = t;
+  return t;
+}
+
+export function introLine(c) {
+  let intro = c.tpl.intro;
+  if (typeof intro === 'function') intro = intro(c);
+  return stylize(cap(fill(pick(intro), c.v)), c.caller, c.stress);
+}
+
+// Résumé textuel de la situation pour l'IA locale (Ollama)
+export function knowledgeFor(c) {
+  const lines = [];
+  for (const k of Object.keys(c.tpl.facts || {})) {
+    let v = c.tpl.facts[k];
+    if (typeof v === 'function') v = v(c);
+    if (Array.isArray(v)) v = v[0];
+    lines.push(`- ${FACT_LABELS[k] || k} : ${fill(v, c.v)}`);
+  }
+  return lines.join('\n');
+}
