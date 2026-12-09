@@ -307,15 +307,16 @@ function tickCall(call, now) {
     bus.emit('notify', { kind: 'warn', text: `Évolution sur l'appel ${call.num}` });
   }
   for (const ev of call.activeEvents) {
-    if (!ev.handled && !ev.failed && ev.window && now - ev.firedAt > ev.window * 1000) {
+    if (!ev.handled && !ev.failed && ev.window && now - ev.firedAt > ev.window * 1000 * (G.patience || 1)) {
       ev.failed = true;
       call.stress = clamp(call.stress + 10, 0, 100);
       callerSays(call, spontaneous(call, pick(['Qu\'est-ce que je dois faire ?! Dites-moi !', 'Allô ? Je fais quoi, là ?'])), { evt: true });
     }
   }
   // silence de l'opérateur
-  const lastAct = Math.max(call.lastOperatorAt, call.lastCallerAt);
-  if (!isSpeaking(call) && call.turns > 0 && now - lastAct > 22000) {
+  // l'opérateur qui écrit dans la fiche n'est pas « silencieux » : l'appelant l'entend taper et patiente
+  const lastAct = Math.max(call.lastOperatorAt, call.lastCallerAt, call.typingAt || 0);
+  if (!isSpeaking(call) && call.turns > 0 && now - lastAct > 22000 * (G.patience || 1)) {
     call.counters.silences++;
     call.stress = clamp(call.stress + 6, 0, 100);
     call.annoyance = Math.min(100, (call.annoyance || 0) + 15);
@@ -391,7 +392,7 @@ export function engage(call, ids) {
     call.phase = 'engagé';
     addLine(call, 'sys', `Engagement : ${ok.join(', ')}`);
     beep.engage();
-    for (const r of call.renforts) if (!r.doneAt && fleet.renfortSatisfied(call, r)) { r.doneAt = Date.now(); }
+    for (const r of call.renforts) if (!r.doneAt && r.decision !== 'refuse' && fleet.renfortSatisfied(call, r)) { r.doneAt = Date.now(); r.decision ||= 'accepte'; }
     bus.emit('call:update', call);
   }
   return ok.length > 0;

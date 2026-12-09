@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>URGENCE 18 — Simulateur de régulation</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23d81e3b'/><text x='16' y='23' font-size='17' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>18</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='3' fill='%23c62a2f'/><text x='16' y='23' font-size='17' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>18</text></svg>">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#0a1020">
+  <meta name="theme-color" content="#0c0d0f">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,66 +16,66 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <!-- ======================= EN-TÊTE ======================= -->
+  <!-- ======================= BARRE D'ÉTAT ======================= -->
   <header id="topbar">
-    <div class="brand"><span class="logo">18</span><div><b>URGENCE 18</b><small>Centre de traitement de l'alerte — simulation</small></div></div>
+    <div class="brand"><span class="logo">18</span><div><b>URGENCE 18</b><small>CTA · poste opérateur</small></div></div>
     <div class="top-mid">
-      <span id="modeBadge" class="badge">—</span>
       <span id="posteBadge" class="badge poste">POSTE 112</span>
+      <span id="modeBadge" class="badge">—</span>
       <span id="clock" class="clock">--:--:--</span>
-      <button id="moneyBadge" class="badge money" title="Budget du centre — cliquez pour acheter des unités">💶 —</button>
-      <span class="ind" id="indAI" title="Intelligence artificielle">IA</span>
-      <span class="ind" id="indNet" title="Connexion Internet">NET</span>
-      <span class="ind" id="indMic" title="Microphone">MIC</span>
-      <span class="ind" id="indTTS" title="Synthèse vocale">VOIX</span>
+      <button id="moneyBadge" class="badge money" title="Budget du centre — cliquez pour acheter des unités">—</button>
+      <span class="inds">
+        <span class="ind" id="indAI" title="Intelligence artificielle">IA</span>
+        <span class="ind" id="indNet" title="Connexion Internet">NET</span>
+        <span class="ind" id="indMic" title="Microphone">MIC</span>
+        <span class="ind" id="indTTS" title="Synthèse vocale">VOIX</span>
+      </span>
     </div>
     <div class="top-right">
       <div class="op-card" id="opCard"><b id="opName">—</b><small id="opGrade">—</small><div class="xpbar"><i id="xpFill"></i></div></div>
-      <button class="btn primary pwa-install hidden" id="btnInstall" title="Installer le jeu comme une application (facultatif)">📲<span class="lbl"> Installer</span></button>
-      <button class="btn ghost" id="btnPause" title="Mettre la simulation en pause">⏸<span class="lbl"> Pause</span></button>
-      <button class="btn ghost" id="btnDash" title="Tableau de bord personnel">📊<span class="lbl"> Tableau de bord</span></button>
-      <button class="btn ghost" id="btnScen" title="Choisir un mode / un scénario">🎬<span class="lbl"> Missions</span></button>
-      <button class="btn ghost" id="btnSettings" title="Paramètres">⚙</button>
+      <button class="btn ghost pwa-install hidden" id="btnInstall" title="Installer le jeu comme une application (facultatif)">Installer</button>
+      <button class="btn ghost" id="btnPause" title="Mettre la simulation en pause"><span class="ico">❚❚</span><span class="lbl"> Pause</span></button>
+      <button class="btn ghost" id="btnDash" title="Tableau de bord personnel"><span class="ico">▤</span><span class="lbl"> Suivi</span></button>
+      <button class="btn ghost" id="btnScen" title="Choisir un mode / un scénario"><span class="ico">▶</span><span class="lbl"> Missions</span></button>
+      <button class="btn ghost" id="btnSettings" title="Paramètres"><span class="ico">⚙</span><span class="lbl"> Réglages</span></button>
       <button class="btn ghost" id="btnHelp" title="Aide">?</button>
     </div>
   </header>
 
   <main id="desk">
-    <!-- ======================= GAUCHE : TÉLÉPHONIE + FICHE ======================= -->
-    <section id="left" class="panel">
-      <div class="panel-h"><span>☎ Téléphonie</span><span><button class="btn sm ghost" id="btnCallNow" title="Recevoir un appel tout de suite, sans attendre">➕ Appel</button> <span class="count" id="callCount">0</span></span></div>
-      <div id="callList" class="call-list"><div class="empty">Aucun appel. Lancez une mission (🎬).</div></div>
-      <div class="panel-h sub"><span>📝 Fiche de traitement de l'alerte</span><span id="ticketNum" class="muted"></span></div>
-      <div id="ticket" class="ticket"><div class="empty">Sélectionnez un appel.</div></div>
+    <!-- ======================= FILE D'APPELS ======================= -->
+    <section id="queue" class="panel z-queue">
+      <div class="panel-h"><span>Appels</span><span class="ph-tools"><span class="count" id="callCount">0</span><button class="btn sm" id="btnCallNow" title="Recevoir un appel tout de suite, sans attendre">+ Appel</button></span></div>
+      <div id="callList" class="call-list"><div class="empty">Aucun appel. Lancez une mission.</div></div>
     </section>
 
-    <!-- ======================= CENTRE : CONVERSATION ======================= -->
-    <section id="center" class="panel">
+    <!-- ======================= CONVERSATION ======================= -->
+    <section id="center" class="panel z-conv">
       <div id="ringBar" class="ring-bar hidden"></div>
       <div class="tabs" data-tabs="center">
-        <button class="tab active" data-tab="conv">💬 Conversation</button>
-        <button class="tab" data-tab="loc">📍 Localisation <span id="locDot" class="dot hidden"></span></button>
-        <button class="tab" data-tab="hist">🗂 Historique</button>
-        <button class="tab" data-tab="info">ℹ Informations</button>
+        <button class="tab active" data-tab="conv">Communication</button>
+        <button class="tab" data-tab="loc">Localisation <span id="locDot" class="dot hidden"></span></button>
+        <button class="tab" data-tab="hist">Historique</button>
+        <button class="tab" data-tab="info">Consignes</button>
       </div>
       <div class="tabpane active" data-pane="conv">
         <div id="callerBar" class="caller-bar hidden">
-          <div><b id="cbName">—</b> <span id="cbPhone" class="muted"></span><br><small id="cbProfile" class="muted"></small></div>
+          <div class="cb-id"><b id="cbName">—</b> <span id="cbPhone" class="muted"></span><br><small id="cbProfile" class="muted"></small></div>
           <div class="stress"><small>Stress</small><div class="meter"><i id="stressFill"></i></div></div>
           <div class="cb-timer"><small>Durée</small><b id="cbTimer">00:00</b></div>
           <div class="cb-actions">
-            <button class="btn primary send-help" id="btnSendHelp" title="Assistant : adresse → motif → moyens, en 3 clics">🚨 Envoyer des secours</button>
-            <button class="btn warn" id="btnHold">⏸ Attente</button>
-            <button class="btn danger" id="btnHangup">✆ Raccrocher</button>
+            <button class="btn primary send-help" id="btnSendHelp" title="Assistant : adresse → motif → moyens, en 3 clics">Envoyer des secours</button>
+            <button class="btn" id="btnHold">Attente</button>
+            <button class="btn danger" id="btnHangup">Raccrocher</button>
           </div>
         </div>
         <div id="transcript" class="transcript"><div class="empty big">Décrochez un appel entrant pour commencer.<br><small>Parlez dans le micro ou tapez vos questions.</small></div></div>
         <div id="typing" class="typing hidden"><i></i><i></i><i></i> l'appelant parle…</div>
-        <details id="infoStrip" class="info-strip hidden" open><summary>📋 Infos recueillies <span id="infoCount"></span></summary><div id="infoList"></div></details>
+        <details id="infoStrip" class="info-strip hidden" open><summary>Infos recueillies <span id="infoCount"></span></summary><div id="infoList"></div></details>
         <div class="chips" id="chips"></div>
         <form id="inputRow" class="input-row" autocomplete="off">
           <button type="button" class="mic" id="btnMic" title="Micro : cliquez pour couper / réactiver (touche F2)">🎙</button>
-          <input id="opInput" placeholder="Parlez dans le micro ou tapez votre question… (Entrée pour envoyer)" maxlength="400">
+          <input id="opInput" placeholder="Parlez ou tapez votre question… (Entrée pour envoyer)" maxlength="400">
           <button class="btn primary" id="btnSend">Envoyer</button>
         </form>
         <div class="voice-hint" id="voiceHint"></div>
@@ -87,7 +87,7 @@
           <div id="geoBox" class="geo-box"></div>
           <form id="locForm" class="loc-search">
             <input id="locQuery" placeholder="Adresse, commune, route… ou coordonnées GPS « 43.67, 4.63 »">
-            <button class="btn primary">🔎 Rechercher</button>
+            <button class="btn primary">Rechercher</button>
           </form>
           <div class="muted small" id="locSource"></div>
           <div id="locResults" class="loc-results"></div>
@@ -99,66 +99,76 @@
       <div class="tabpane" data-pane="info"><div id="infoPane" class="info-pane"></div></div>
     </section>
 
-    <!-- ======================= DROITE : CARTE + MOYENS ======================= -->
-    <section id="right" class="panel">
+    <!-- ======================= FICHE ======================= -->
+    <section id="fiche" class="panel z-fiche">
+      <div class="panel-h"><span>Fiche d'alerte</span><span id="ticketNum" class="muted mono"></span></div>
+      <div id="ticket" class="ticket"><div class="empty">Sélectionnez un appel.</div></div>
+    </section>
+
+    <!-- ======================= CARTE + MOYENS ======================= -->
+    <section id="right" class="panel z-ops">
       <div id="mapWrap">
         <div id="map"></div>
         <div class="map-tools">
           <button class="btn ghost sm" id="btnMeasure" title="Mesurer une distance">📏</button>
-          <button class="btn ghost sm" id="btnSectors" title="Afficher les secteurs">🗺</button>
-          <button class="btn ghost sm" id="btnFocus" title="Centrer sur l'intervention">🎯</button>
+          <button class="btn ghost sm" id="btnSectors" title="Afficher les secteurs">▦</button>
+          <button class="btn ghost sm" id="btnFocus" title="Centrer sur l'intervention">◎</button>
         </div>
       </div>
       <div class="tabs" data-tabs="right">
-        <button class="tab active" data-tab="moyens">🚒 Moyens</button>
-        <button class="tab" data-tab="cs">🏢 Casernes</button>
-        <button class="tab" data-tab="inter">📋 Interventions <span id="interCount" class="count">0</span></button>
+        <button class="tab active" data-tab="moyens">Moyens</button>
+        <button class="tab" data-tab="cs">Centres</button>
+        <button class="tab" data-tab="inter">Interventions <span id="interCount" class="count">0</span></button>
       </div>
       <div class="tabpane active" data-pane="moyens">
         <div class="fleet-tools">
           <select id="typeFilter"><option value="">Tous les types</option></select>
           <label class="chk"><input type="checkbox" id="onlyDispo"> Disponibles</label>
-          <button class="btn primary sm" id="btnWizard" title="Assistant pas à pas">🚨 Assistant</button>
-          <button class="btn sm" id="btnPropose" title="Proposer les moyens les plus proches selon la fiche">⚡ Proposition</button> <button class="btn sm" id="btnShop" title="Acheter de nouvelles unités avec le budget du centre">🛒 Acheter</button>
+          <button class="btn primary sm" id="btnWizard" title="Assistant pas à pas">Assistant</button>
+          <button class="btn sm" id="btnPropose" title="Proposer les moyens les plus proches selon la fiche">Proposition</button>
+          <button class="btn sm" id="btnShop" title="Acheter de nouvelles unités avec le budget du centre">Acheter</button>
         </div>
         <div id="fleetList" class="fleet-list"></div>
         <div class="engage-bar">
           <div id="selInfo" class="muted small">Aucun véhicule sélectionné.</div>
           <button class="btn ghost sm" id="btnClearSel">Effacer</button>
-          <button class="btn danger" id="btnEngage" disabled>🚨 Engager</button>
+          <button class="btn danger" id="btnEngage" disabled>Engager</button>
         </div>
       </div>
       <div class="tabpane" data-pane="cs"><div id="stationList" class="station-list"></div></div>
       <div class="tabpane" data-pane="inter"><div id="interList" class="inter-list"></div></div>
     </section>
 
-    <!-- ======================= BAS : RADIO + NOTIFICATIONS ======================= -->
-    <section id="bottom" class="panel">
+    <!-- ======================= RADIO ======================= -->
+    <section id="bottom" class="panel z-radio">
       <div class="radio">
-        <div class="panel-h"><span>📻 Console radio — canal opérationnel</span>
-          <span><label class="chk"><input type="checkbox" id="radioOnlyCall"> Appel sélectionné</label> <button class="btn ghost sm" id="btnRadioVoice" title="Entendre (ou non) les messages radio à voix haute">🔊 Voix radio</button> <button class="btn ghost sm" id="btnAckAll">Tout acquitter</button></span></div>
+        <div class="panel-h wrap"><span>Radio</span>
+          <span class="ph-tools"><label class="chk"><input type="checkbox" id="radioOnlyCall"> Appel sélectionné</label> <button class="btn ghost sm" id="btnRadioVoice" title="Entendre (ou non) les messages radio à voix haute">Voix radio</button> <button class="btn ghost sm" id="btnAckAll">Tout acquitter</button></span></div>
         <div id="radioLog" class="radio-log"></div>
       </div>
       <div class="notifs">
-        <div class="panel-h"><span>🔔 Notifications</span></div>
+        <div class="panel-h"><span>Journal</span></div>
         <div id="notifLog" class="notif-log"></div>
       </div>
     </section>
   </main>
 
+  <!-- Demandes de renfort en attente de décision -->
+  <div id="renfortBar" class="renfort-bar hidden"></div>
+
   <!-- Navigation téléphone (cachée sur ordinateur) -->
   <nav id="mnav">
-    <button data-view="appels" class="active">☎<span>Appels</span><i class="mbadge hidden" id="mbAppels"></i></button>
-    <button data-view="conv">💬<span>Appel</span></button>
-    <button data-view="fiche">📝<span>Fiche</span></button>
-    <button data-view="carte">🗺<span>Carte / moyens</span></button>
-    <button data-view="radio">📻<span>Radio</span><i class="mbadge hidden" id="mbRadio"></i></button>
+    <button data-view="appels" class="active"><span>Appels</span><i class="mbadge hidden" id="mbAppels"></i></button>
+    <button data-view="conv"><span>Appel</span></button>
+    <button data-view="fiche"><span>Fiche</span></button>
+    <button data-view="carte"><span>Carte</span></button>
+    <button data-view="radio"><span>Radio</span><i class="mbadge hidden" id="mbRadio"></i></button>
   </nav>
 
   <div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
   <div id="toasts"></div>
   <div id="updateBar" class="update-bar hidden">
-    <span>🔄 <b>Mise à jour disponible</b> <small id="updateNotes"></small></span>
+    <span><b>Mise à jour disponible</b> <small id="updateNotes"></small></span>
     <button class="btn primary sm" id="btnUpdate">Mettre à jour</button>
     <button class="btn ghost sm" id="btnUpdateLater" title="Plus tard">✕</button>
   </div>

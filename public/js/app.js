@@ -2,7 +2,7 @@
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
 import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE } from './game.js';
 import { openWizard } from './wizard.js';
-import { autoFillState } from './autofill.js';
+import { autoFillState, FILL_MODES } from './autofill.js';
 import { radioVoice, stopRadioVoice, testRadioVoice } from './radiovoice.js';
 import { applyPurchases, earn, money, fmtMoney, shopView } from './shop.js';
 import { infoItems, makeBilan, transmitBilan, bilanTargets } from './bilan.js';
@@ -44,6 +44,7 @@ async function boot() {
   initPWA({ isBusy: () => G.calls.some((c) => !c.closedAt) || G.vehicles.some((v) => !['dispo', 'indispo', 'selection'].includes(v.status)) });
   renderChips();
   renderInfo();
+  if (isMobile()) $('#infoStrip').open = false; // téléphone : la conversation garde la place, les infos s'ouvrent d'un appui
   setInterval(tick, 250);
   setInterval(uiSecond, 1000);
   await refreshStatus(true);
@@ -61,7 +62,11 @@ function applySettings() {
   aiState.enabled = s.ai !== false;
   audioState.volume = s.volume ?? 0.5;
   neural.enabled = s.neural !== false;
-  autoFillState.enabled = s.autoFill !== false;
+  // remplissage de la fiche : sur ordinateur, par défaut seule l'adresse est notée automatiquement
+  // (on a un clavier pour noter le reste) et l'appelant patiente donc plus longtemps
+  autoFillState.mode = FILL_MODES[s.fillMode] ? s.fillMode : (s.autoFill === false ? 'rien' : isMobile() ? 'tout' : 'adresse');
+  autoFillState.enabled = autoFillState.mode !== 'rien';
+  G.patience = autoFillState.mode === 'tout' ? 1 : 1.8;
   radioVoice.enabled = s.radioVoice !== false;
   setPace(s.pace || 'normal');
   G.mixCalls = s.mixCalls !== false;
@@ -97,7 +102,7 @@ function renderProfile() {
 bus.on('profile', renderProfile);
 
 // Budget et achats d'unités
-function renderMoney() { const b = $('#moneyBadge'); if (b) b.textContent = `💶 ${fmtMoney(money())}`; const s = $('#btnShop'); if (s) s.textContent = `🛒 Acheter (${fmtMoney(money())})`; }
+function renderMoney() { const b = $('#moneyBadge'); if (b) b.textContent = fmtMoney(money()); const s = $('#btnShop'); if (s) s.textContent = `Acheter (${fmtMoney(money())})`; }
 function openShop() {
   showModal(el('div', {}, el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'), shopView(() => { renderFleet(); renderStations(); M.drawStations(); renderMoney(); })));
 }
@@ -107,7 +112,7 @@ bus.on('profile', renderMoney);
 // Bouton « 🔊 Voix radio » de la console radio
 function updateRadioVoiceBtn() {
   const b = $('#btnRadioVoice');
-  if (b) { b.textContent = radioVoice.enabled ? '🔊 Voix radio' : '🔇 Voix radio'; b.classList.toggle('on', radioVoice.enabled); }
+  if (b) { b.textContent = radioVoice.enabled ? 'Voix radio : oui' : 'Voix radio : non'; b.classList.toggle('on', radioVoice.enabled); }
 }
 function toggleRadioVoice() {
   unlockAudio();
@@ -130,9 +135,9 @@ function renderRingBar() {
   const n = s.ringing.length;
   bar.className = `ring-bar ${s.inCall ? 'incall' : ''}`;
   bar.replaceChildren(
-    el('b', {}, s.inCall ? '📞 Double appel' : `📞 ${n > 1 ? `${n} appels entrants` : 'Appel entrant'}`, s.inCall ? el('span', { class: 'rb-long' }, n > 1 ? ` : ${n} appelants attendent` : ' : un autre appelant attend') : null),
+    el('b', {}, s.inCall ? 'Double appel' : `${n > 1 ? `${n} appels entrants` : 'Appel entrant'}`, s.inCall ? el('span', { class: 'rb-long' }, n > 1 ? ` : ${n} appelants attendent` : ' : un autre appelant attend') : null),
     el('button', { class: 'btn sm ok', title: s.inCall ? 'L\'appel en cours est mis en attente' : '', onclick: () => doPickup(s.ringing[0].id) }, s.inCall ? 'Prendre l\'appel' : 'Décrocher'),
-    s.muted ? el('span', { class: 'muted small' }, '🔕 sonnerie coupée') : el('button', { class: 'btn sm', onclick: () => { muteRing(); renderRingBar(); } }, '🔕 Couper la sonnerie'));
+    s.muted ? el('span', { class: 'muted small' }, 'sonnerie coupée') : el('button', { class: 'btn sm', onclick: () => { muteRing(); renderRingBar(); } }, 'Couper la sonnerie'));
 }
 bus.on('ring:update', renderRingBar);
 bus.on('call:update', renderRingBar);
@@ -172,19 +177,19 @@ function renderCalls() {
   const list = G.calls.filter((c) => !c.closedAt || c.id === G.activeId).slice().reverse();
   $('#callCount').textContent = G.calls.filter((c) => !c.closedAt).length;
   box.innerHTML = '';
-  if (!list.length) { box.append(el('div', { class: 'empty' }, G.mode ? 'En attente d\'appels…' : 'Aucun appel. Lancez une mission (🎬).')); return; }
+  if (!list.length) { box.append(el('div', { class: 'empty' }, G.mode ? 'En attente d\'appels…' : 'Aucun appel. Lancez une mission (bouton Missions).')); return; }
   for (const c of list) {
     const state = c.closedAt ? 'closed' : c.status;
     const btns = el('div', { class: 'btns' });
-    if (c.status === 'ringing') btns.append(el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); doPickup(c.id); } }, '📞 Décrocher'));
-    if (c.status === 'active') btns.append(el('button', { class: 'btn warn sm', onclick: (e) => { e.stopPropagation(); hold(c.id); } }, '⏸ Attente'), el('button', { class: 'btn danger sm', onclick: (e) => { e.stopPropagation(); hangup(c.id); } }, '✆ Raccrocher'));
-    if (c.status === 'hold') btns.append(el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); resume(c.id); autoMic(); } }, '▶ Reprendre'), el('button', { class: 'btn danger sm', onclick: (e) => { e.stopPropagation(); hangup(c.id); } }, '✆ Raccrocher'));
+    if (c.status === 'ringing') btns.append(el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); doPickup(c.id); } }, 'Décrocher'));
+    if (c.status === 'active') btns.append(el('button', { class: 'btn warn sm', onclick: (e) => { e.stopPropagation(); hold(c.id); } }, 'Attente'), el('button', { class: 'btn danger sm', onclick: (e) => { e.stopPropagation(); hangup(c.id); } }, 'Raccrocher'));
+    if (c.status === 'hold') btns.append(el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); resume(c.id); autoMic(); } }, 'Reprendre'), el('button', { class: 'btn danger sm', onclick: (e) => { e.stopPropagation(); hangup(c.id); } }, 'Raccrocher'));
     if (c.status === 'ended' && !c.closedAt && !c.engaged.length) btns.append(el('button', { class: 'btn sm', title: 'Clôturer sans engagement', onclick: (e) => { e.stopPropagation(); close(c, 'sans suite'); } }, 'Clôturer'));
     const who = c.pickupAt ? `${c.caller.prenom} ${c.caller.nom}` : 'Appelant inconnu';
     box.append(el('div', { class: `call ${state} ${c.id === G.activeId ? 'sel' : ''}`, dataset: { id: c.id }, onclick: () => { select(c.id); } },
       el('span', { class: 'num' }, c.caller.phone), el('span', { class: 'st' }, c.closedAt ? 'CLÔTURÉ' : ST_LABEL[c.status]),
       el('div', { class: 'meta' }, el('span', {}, `${who} · ${c.num}`), el('span', { class: 'timer' }, callTimerText(c))),
-      el('div', { class: 'meta' }, el('span', {}, c.ticket.motif || (c.pickupAt ? c.phase : '—')), el('span', {}, c.engaged.length ? `🚒 ${c.engaged.length}` : '')),
+      el('div', { class: 'meta' }, el('span', {}, c.ticket.motif || (c.pickupAt ? c.phase : '—')), el('span', {}, c.engaged.length ? `${c.engaged.length} engin${c.engaged.length > 1 ? 's' : ''}` : '')),
       btns.childNodes.length ? btns : null));
   }
 }
@@ -197,7 +202,7 @@ function renderCallerBar() {
   $('#cbName').textContent = c.ticket.nom || 'Appelant';
   $('#cbPhone').textContent = c.caller.phone;
   $('#cbProfile').textContent = `${c.caller.profileLabel} · ${ST_LABEL[c.status] || ''}${c.closedAt ? ' · clôturé' : ''}`;
-  $('#btnHold').textContent = c.status === 'hold' ? '▶ Reprendre' : '⏸ Attente';
+  $('#btnHold').textContent = c.status === 'hold' ? 'Reprendre' : 'Attente';
   $('#btnHold').disabled = !['active', 'hold'].includes(c.status);
   $('#btnHangup').disabled = !['active', 'hold'].includes(c.status);
   $('#stressFill').style.width = `${Math.round(c.stress)}%`;
@@ -264,6 +269,7 @@ bus.on('call:line', ({ call, m }) => {
 bus.on('call:typing', ({ call, on }) => { if (call.id === G.activeId) $('#typing').classList.toggle('hidden', !on); });
 bus.on('call:location', (c) => { M.setIncident(c, true); M.clearCandidates(); renderTicket(c); renderLocConfirmed(); renderFleet(); });
 bus.on('call:closed', onClosed);
+bus.on('call:closed', () => renderRenfortBar());
 bus.on('ticket:change', (c) => { if (c.id === G.activeId) { renderCallerBar(); renderCalls(); } });
 
 // =====================================================================
@@ -496,7 +502,7 @@ function updateEngageBar() {
   const n = selected.size;
   $('#selInfo').textContent = n ? `${n} sélectionné(s) : ${[...selected].join(', ')}` : (c?.location ? 'Sélectionnez les véhicules à engager, ou utilisez 🚨 Assistant.' : 'Pas encore d\'adresse validée : cliquez sur 🚨 Assistant, il vous guide.');
   $('#btnEngage').disabled = !n || !c || !c.location || !!c.closedAt;
-  $('#btnEngage').textContent = `🚨 Engager${n ? ` (${n})` : ''}`;
+  $('#btnEngage').textContent = `Engager${n ? ` (${n})` : ''}`;
 }
 
 bus.on('propose', ({ call, means }) => proposeMeans(call, means));
@@ -563,7 +569,7 @@ function renderInterventions() {
       el('div', { style: 'display:flex;justify-content:space-between' }, el('b', {}, `${c.num} — ${c.ticket.motif || 'Non qualifié'}`), el('span', { class: 'muted' }, c.phase)),
       el('small', { class: 'muted' }, c.location?.label || ''),
       el('div', { class: 'vs' }, ...c.engaged.map((id) => { const v = fleet.vehicle(id); return el('span', { class: 'vchip', style: `background:${STATUS[v.status].color}`, title: STATUS[v.status].label }, `${v.id}${v.move && v.eta ? ' ' + fmtDuration((v.eta - Date.now()) / 1000) : ''}`); })),
-      c.renforts.filter((r) => !r.doneAt).length ? el('div', { style: 'color:var(--orange);font-size:12px;margin-top:3px' }, `⚠ Renfort demandé : ${c.renforts.filter((r) => !r.doneAt).map((r) => Object.entries(r.types).map(([t, n]) => `${n} ${t}`).join(', ')).join(' ; ')}`) : null));
+      ...c.renforts.filter((r) => !r.decision).map((r) => el('div', { class: 'rf-inline' }, el('span', {}, `Renfort demandé : ${Object.entries(r.types).map(([t, n]) => `${n} ${t}`).join(', ')}`), renfortButtons(c, r)))));
   }
 }
 
@@ -572,11 +578,47 @@ function highlightIncident() { for (const c of G.calls) if (c.location) M.setInc
 // =====================================================================
 // Radio et notifications
 // =====================================================================
+// Demande de renfort : l'opérateur accorde (les engins les plus proches partent) ou refuse
+function renfortOf(m) {
+  const c = G.calls.find((x) => x.id === m.callId);
+  return c && m.renfortId ? { c, r: c.renforts.find((x) => x.id === m.renfortId) } : null;
+}
+function renfortButtons(c, r) {
+  if (r.decision) return el('span', { class: `rf-dec ${r.decision}` }, r.decision === 'accepte' ? 'accordé' : 'refusé');
+  return el('span', { class: 'rf-btns' },
+    el('button', { class: 'btn sm ok', onclick: (e) => { e.stopPropagation(); answerRenfort(c, r, true); } }, 'Accorder'),
+    el('button', { class: 'btn sm danger', onclick: (e) => { e.stopPropagation(); answerRenfort(c, r, false); } }, 'Refuser'));
+}
+function answerRenfort(c, r, accept) {
+  unlockAudio();
+  const sent = fleet.answerRenfort(c, r.id, accept);
+  const msg = G.radio.find((m) => m.renfortId === r.id);
+  if (msg) fleet.ackRadio(msg.id);
+  if (accept) { toast(sent?.length ? `Renfort accordé : ${sent.join(', ')}` : 'Renfort accordé, mais aucun engin de ce type n\'est disponible.', sent?.length ? 'ok' : 'warn'); addLine(c, 'sys', `Renfort accordé${sent?.length ? ` : ${sent.join(', ')}` : ''}.`); }
+  else { toast('Renfort refusé.', 'warn'); addLine(c, 'sys', 'Demande de renfort refusée.'); }
+  renderRadio(); renderFleet(); renderRenfortBar();
+}
+function renderRenfortBar() {
+  const bar = $('#renfortBar');
+  const pending = G.calls.filter((c) => !c.closedAt).flatMap((c) => c.renforts.filter((r) => !r.decision).map((r) => ({ c, r })));
+  if (!pending.length) { bar.classList.add('hidden'); bar.replaceChildren(); return; }
+  bar.classList.remove('hidden');
+  bar.replaceChildren(el('div', { class: 'rf-title' }, `Demande${pending.length > 1 ? 's' : ''} de renfort`),
+    ...pending.slice(-3).map(({ c, r }) => el('div', { class: 'rf-item' },
+      el('div', { class: 'rf-head' }, el('b', { class: 'mono' }, r.from), el('span', { class: 'muted mono' }, ` ${c.num} · ${fmtTime(r.at)}`)),
+      el('div', { class: 'rf-text' }, r.text),
+      el('div', { class: 'rf-need' }, 'Demandé : ', el('b', {}, Object.entries(r.types).map(([t, n]) => `${n} ${t.replace('|', ' ou ')}`).join(', '))),
+      renfortButtons(c, r))));
+}
+bus.on('renfort:update', () => { renderRenfortBar(); renderRadio(); });
+
 function radioRow(m) {
+  const rf = m.kind === 'renfort' ? renfortOf(m) : null;
   return el('div', { class: `rmsg ${m.kind} ${m.ack ? '' : 'unack'}`, dataset: { id: m.id } },
     el('span', { class: 'dim' }, fmtTime(m.t)), el('span', { class: 'who', title: m.from }, m.from),
     el('span', { class: 'txt' }, `${m.callNum ? `[${m.callNum}] ` : ''}${m.text}`),
-    m.ack ? el('span', { class: 'acked' }, '✔ reçu') : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'));
+    rf?.r ? renfortButtons(rf.c, rf.r)
+      : m.ack ? el('span', { class: 'acked' }, m.kind === 'alerte' || m.kind === 'cta' ? '' : 'reçu') : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'));
 }
 function renderRadio() {
   const box = $('#radioLog');
@@ -874,13 +916,13 @@ function showSettings() {
   const ai = el('input', { type: 'checkbox', checked: s.ai !== false || null });
   const hands = el('input', { type: 'checkbox', checked: s.micAuto !== false || null });
   const chips = el('input', { type: 'checkbox', checked: s.chips !== false || null });
-  const autoFill = el('input', { type: 'checkbox', checked: s.autoFill !== false || null });
+  const autoFill = el('select', {}, ...Object.entries(FILL_MODES).map(([k, l]) => el('option', { value: k, selected: autoFillState.mode === k || null }, l)));
   const radioV = el('input', { type: 'checkbox', checked: s.radioVoice !== false || null });
   const pace = el('select', {}, ...Object.entries(CALL_PACE).map(([k, v]) => el('option', { value: k, selected: (s.pace || 'normal') === k || null }, v.label)));
   const mix = el('input', { type: 'checkbox', checked: s.mixCalls !== false || null });
   const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume ?? 0.5 });
   const save = () => {
-    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, autoFill: autoFill.checked, radioVoice: radioV.checked, pace: pace.value, mixCalls: mix.checked });
+    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, fillMode: autoFill.value, autoFill: autoFill.value !== 'rien', radioVoice: radioV.checked, pace: pace.value, mixCalls: mix.checked });
     applySettings(); P.saveProfile(); renderChips(); renderIndicators();
     if (!hands.checked && voiceState.wanted) stopListening();
     updateMicUI();
@@ -898,7 +940,7 @@ function showSettings() {
     el('div', { class: 'form-row' }, el('label', {}, 'Micro toujours ouvert (se rallume à chaque appel décroché)'), hands),
     el('div', { class: 'form-row' }, el('label', {}, 'Afficher les questions rapides'), chips),
     el('div', { class: 'form-row' }, el('label', {}, 'Entendre la radio (voix des engins avec le son du talkie-walkie)'), radioV, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); radioVoice.enabled = true; testRadioVoice(); } }, '▶ Écouter')),
-    el('div', { class: 'form-row' }, el('label', {}, 'Remplir automatiquement la fiche'), autoFill, el('span', { class: 'muted small' }, 'Quand l\'appelant répond à vos questions (nom, étage, digicode, victimes…), ses réponses sont notées dans la fiche. Décochez pour tout saisir vous-même, comme en vrai.')),
+    el('div', { class: 'form-row' }, el('label', {}, 'Remplissage de la fiche'), autoFill, el('span', { class: 'muted small' }, 'Par défaut : sur ordinateur, seule l\'adresse est notée automatiquement (vous tapez le reste, et l\'appelant vous laisse presque deux fois plus de temps avant de s\'impatienter) ; sur téléphone, tout est noté.')),
     el('div', { class: 'form-row' }, el('label', {}, 'Volume des sons'), vol, el('button', { class: 'btn sm', onclick: () => { audioState.volume = +vol.value; beep.radio(); } }, '▶')),
     el('div', { class: 'form-row' }, el('label', {}, 'Détection des composants'), el('button', { class: 'btn sm', onclick: async () => { await refreshStatus(true); renderIndicators(); toast(`IA : ${aiState.ollama ? 'Ollama OK' : 'moteur intégré'} · Internet : ${aiState.online ? 'OK' : 'absent'}`, 'ok'); } }, '🔄 Relancer la détection')),
     el('div', { class: 'form-row' }, el('label', {}, `Version : ${versionLabel()}`),
@@ -931,11 +973,11 @@ function showHelp() {
 // Pause
 // =====================================================================
 let pausedAt = 0;
-const pauseLabel = (icon, txt) => { $('#btnPause').innerHTML = `${icon}<span class="lbl"> ${txt}</span>`; };
+const pauseLabel = (icon, txt) => { $('#btnPause').innerHTML = `<span class="ico">${icon}</span><span class="lbl"> ${txt}</span>`; };
 function togglePause() {
   if (!G.mode) return;
   if (G.callsPaused && !G.paused) { // reprise des appels
-    G.callsPaused = false; G.nextCallAt = Date.now() + 8000; pauseLabel('⏸', 'Pause');
+    G.callsPaused = false; G.nextCallAt = Date.now() + 8000; pauseLabel('❚❚', 'Pause');
     toast('Les appels reprennent.', 'ok'); renderIndicators(); return;
   }
   if (!G.paused) {
@@ -944,7 +986,7 @@ function togglePause() {
       el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
       el('h2', {}, '⏸ Pause'),
       el('div', { class: 'pause-choices' },
-        el('button', { class: 'btn primary big', onclick: () => { hideModal(); G.callsPaused = true; pauseLabel('📵', 'Appels en pause'); toast('Plus de nouveaux appels. Les engins, la radio et les interventions continuent : vous pouvez gérer la radio tranquillement.', 'warn', 6000); renderIndicators(); } },
+        el('button', { class: 'btn primary big', onclick: () => { hideModal(); G.callsPaused = true; pauseLabel('■', 'Appels en pause'); toast('Plus de nouveaux appels. Les engins, la radio et les interventions continuent : vous pouvez gérer la radio tranquillement.', 'warn', 6000); renderIndicators(); } },
           '📵 Ne plus recevoir d\'appels', el('small', {}, 'Les engins roulent, la radio parle, vous gérez les interventions en cours.')),
         el('button', { class: 'btn big', onclick: () => { hideModal(); G.paused = true; pausedAt = Date.now(); stopSpeaking(); stopRadioVoice(); pauseLabel('▶', 'Reprendre'); toast('Simulation en pause.', 'warn'); } },
           '⏸ Tout mettre en pause', el('small', {}, 'Tout s\'arrête : appels, engins, radio.')))));
@@ -959,7 +1001,7 @@ function togglePause() {
     for (const r of c.renforts) r.at += d;
   }
   if (G.nextCallAt) G.nextCallAt += d;
-  G.paused = false; pauseLabel(G.callsPaused ? '📵' : '⏸', G.callsPaused ? 'Appels en pause' : 'Pause');
+  G.paused = false; pauseLabel(G.callsPaused ? '■' : '❚❚', G.callsPaused ? 'Appels en pause' : 'Pause');
 }
 
 // =====================================================================
@@ -1012,7 +1054,7 @@ function bindUI() {
   $('#btnRadioVoice').addEventListener('click', toggleRadioVoice);
   $('#btnShop').addEventListener('click', openShop);
   $('#moneyBadge').addEventListener('click', openShop);
-  $('#btnCallNow').addEventListener('click', () => { unlockAudio(); if (!G.mode) { toast('Lancez d\'abord une mission (🎬).', 'warn'); return; } if (G.mode !== 'libre') { G.mode = 'libre'; } if (G.callsPaused) pauseLabel('⏸', 'Pause'); callNow(); });
+  $('#btnCallNow').addEventListener('click', () => { unlockAudio(); if (!G.mode) { toast('Lancez d\'abord une mission (🎬).', 'warn'); return; } if (G.mode !== 'libre') { G.mode = 'libre'; } if (G.callsPaused) pauseLabel('❚❚', 'Pause'); callNow(); });
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && G.mode) { hideModal(); showNextEval(); } });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F2') { e.preventDefault(); toggleMic(); }

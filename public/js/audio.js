@@ -45,7 +45,17 @@ export const beep = {
   ok: () => { tone(660, 0.08, { gain: 0.06 }); tone(990, 0.12, { gain: 0.06, at: 0.09 }); },
   engage: () => { for (let i = 0; i < 3; i++) tone(1200, 0.07, { type: 'square', gain: 0.04, at: i * 0.12 }); },
 };
-export const unlockAudio = () => { try { ac().resume(); } catch {} };
+// Alerte en caserne (façon « station tones » des casernes américaines) : carillon montant puis deux longues tonalités.
+// Renvoie la durée en ms pour enchaîner l'annonce vocale.
+export function dispatchTones() {
+  if (audioState.muted) return 0;
+  try { ac().resume(); } catch {}
+  [523, 659, 784].forEach((f, i) => tone([f, f * 2], 0.32, { type: 'triangle', gain: 0.07, at: i * 0.26 }));
+  tone(853, 0.9, { gain: 0.05, at: 1.0 });
+  tone(960, 1.1, { gain: 0.05, at: 1.92 });
+  return 3150;
+}
+export const unlockAudio =() => { try { ac().resume(); } catch {} };
 
 // ---------------------------------------------------------------------------
 // Bruits humains synthétisés (souffle filtré + légère voix) : soupir, inspiration, sanglot…

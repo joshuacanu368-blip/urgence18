@@ -5,7 +5,7 @@ import { bus } from './util.js';
 import { G } from './game.js';
 import { neural, neuralReady, synthSegment, playRadio, squelch, stopRadio } from './neural.js';
 import { parseVocal, voiceState } from './voice.js';
-import { audioState } from './audio.js';
+import { audioState, dispatchTones } from './audio.js';
 
 export const radioVoice = { enabled: true };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,7 +46,8 @@ function persona(from) {
 const queue = [];
 let busy = false, token = 0;
 bus.on('radio', (msg) => {
-  if (!radioVoice.enabled || audioState.muted || G.paused) return;
+  if (msg.kind === 'alerte' && !radioVoice.enabled && !audioState.muted) { dispatchTones(); return; } // voix coupée : les tonalités seules
+  if (!radioVoice.enabled || audioState.muted || G.paused || msg.kind === 'cta') return;
   queue.push(msg);
   if (queue.length > 4) queue.splice(0, queue.length - 4); // on ne garde que les plus récents
   pump();
@@ -68,14 +69,23 @@ async function pump() {
 }
 
 async function say(m, my) {
-  const isCentre = /^Centre /.test(m.from);
-  const who = isCentre ? m.from.replace(/^Centre /, 'Centre ') : callsign(m.from);
-  // l'engin ne répète pas son propre nom, et les autres indicatifs sont dits en entier (« V.S.A.V. 2 de Tarascon »)
-  const body = String(m.text).split(m.from).join('').replace(/^[\s,.:;-]+/, '')
-    .replace(/\b([A-Z]{2,5}) (\d+) ([A-Z]{3})\b/g, (id) => callsign(id));
-  const text = speakable(`${who} pour le C.T.A. ${body}`).replace(/\bC\.T\.A\. pour le C\.T\.A\./, 'C.T.A.');
-  const p = persona(m.from);
-  await wait(squelch(true));
+  const alerte = m.kind === 'alerte';
+  let text, p;
+  if (alerte) {
+    // haut-parleur de la caserne : tonalités puis annonce des départs
+    text = speakable(m.speech || m.text);
+    p = persona(`Alerte ${m.station || ''}`);
+    await wait(dispatchTones());
+  } else {
+    const isCentre = /^Centre /.test(m.from);
+    const who = isCentre ? m.from.replace(/^Centre /, 'Centre ') : callsign(m.from);
+    // l'engin ne répète pas son propre nom, et les autres indicatifs sont dits en entier (« V.S.A.V. 2 de Tarascon »)
+    const body = String(m.text).split(m.from).join('').replace(/^[\s,.:;-]+/, '')
+      .replace(/\b([A-Z]{2,5}) (\d+) ([A-Z]{3})\b/g, (id) => callsign(id));
+    text = speakable(`${who} pour le C.T.A. ${body}`).replace(/\bC\.T\.A\. pour le C\.T\.A\./, 'C.T.A.');
+    p = persona(m.from);
+    await wait(squelch(true));
+  }
   if (my !== token) return;
   if (neuralReady()) {
     try {

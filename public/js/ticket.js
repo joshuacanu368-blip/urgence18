@@ -32,7 +32,7 @@ const field = (key, label, attrs = {}) => {
   const t = current.ticket;
   const input = el(attrs.textarea ? 'textarea' : 'input', { id: `t_${key}`, value: t[key] ?? '', placeholder: attrs.ph || '', readonly: attrs.ro || null, maxlength: 200 });
   if (attrs.textarea) input.value = t[key] || '';
-  input.addEventListener('input', () => { t[key] = input.value; bus.emit('ticket:change', current); });
+  input.addEventListener('input', () => { t[key] = input.value; current.typingAt = Date.now(); bus.emit('ticket:change', current); });
   return el('div', { class: `f ${attrs.full ? 'full' : ''}` }, el('label', { for: `t_${key}` }, label), input);
 };
 

@@ -1,6 +1,6 @@
 // Gestion des moyens : cycle de vie des véhicules, déplacements réels sur la carte, messages radio.
 import { bus, haversine, fill, sim, pick, fmtDist, api } from './util.js';
-import { VEHICLE_TYPES, HOSPITALS, STATUS, baseType, requiredFor, coverage, needLabel } from './data/stations.js';
+import { VEHICLE_TYPES, HOSPITALS, STATUS, baseType, requiredFor, coverage, needLabel, serviceOf, posteServices } from './data/stations.js';
 import { G, addLine, maybeFinish } from './game.js';
 import { beep } from './audio.js';
 
@@ -23,13 +23,40 @@ function setStatus(v, status, note = '') {
   bus.emit('vehicle:update', v);
 }
 
-export function radio(from, text, call, kind = 'info') {
-  const msg = { id: `R${G.radio.length + 1}`, t: Date.now(), from, text, callId: call?.id || null, callNum: call?.num || '', kind, ack: false };
+export function radio(from, text, call, kind = 'info', extra = {}) {
+  // les alertes de caserne et les réponses du centre ne sont pas des messages à acquitter
+  const info = kind === 'alerte' || kind === 'cta';
+  const msg = { id: `R${G.radio.length + 1}`, t: Date.now(), from, text, callId: call?.id || null, callNum: call?.num || '', kind, ack: info, ...extra };
   G.radio.push(msg);
-  if (call) { call.radioIds.push(msg.id); }
-  beep.radio();
+  if (call && !info) { call.radioIds.push(msg.id); }
+  if (kind !== 'alerte') beep.radio();
   bus.emit('radio', msg);
   return msg;
+}
+
+// --------- Alerte en caserne : « Départ VSAV 1, départ FPT 2… » ---------
+const de = (commune) => (/^[AEIOUÉÈYH]/i.test(commune) ? `d'${commune}` : `de ${commune}`);
+export function stationLabel(st) {
+  if (!st) return 'Centre';
+  if ((st.service || 'pompiers') === 'pompiers') return `Centre de secours ${de(st.commune)}`;
+  return st.nom.replace(/ \(fictif\)/, '');
+}
+// abréviations des noms de voies, lues en entier par le haut-parleur de la caserne
+const ABBR = { Gde: 'Grande', Gd: 'Grand', Av: 'Avenue', Bd: 'Boulevard', Ch: 'Chemin', Rte: 'Route', Pl: 'Place', Imp: 'Impasse', All: 'Allée', St: 'Saint', Ste: 'Sainte', Pt: 'Petit', Pte: 'Petite', Fbg: 'Faubourg', Lot: 'Lotissement', Res: 'Résidence', Qu: 'Quai' };
+const expandStreet = (s) => String(s).replace(/\b([A-Z][a-z]{1,3})\.?(?=\s)/g, (m, w) => ABBR[w] || m);
+const unitName = (id) => id.split(' ').slice(0, 2).join(' '); // « VSAV 1 ARL » -> « VSAV 1 »
+function stationAlert(call, ids, renfort = false) {
+  const byStation = {};
+  for (const id of ids) { const v = vehicle(id); if (v) (byStation[v.station] ||= []).push(v); }
+  const motif = call.ticket.motif || call.tpl.motif || 'intervention';
+  const lieu = call.location ? `${call.location.numero ? `${call.location.numero} ` : ''}${call.location.voie || call.location.label || ''}${call.location.commune ? `, ${call.location.commune}` : ''}` : '';
+  for (const [sid, vs] of Object.entries(byStation)) {
+    const st = station(sid);
+    const departs = vs.map((v) => `départ ${unitName(v.id)}`).join(', ');
+    const text = `${renfort ? 'Renfort — ' : ''}${departs.charAt(0).toUpperCase() + departs.slice(1)}. ${motif}${lieu ? ` — ${lieu}` : ''}.`;
+    radio(`Alerte ${sid}`, text, call, 'alerte', { station: sid, speech: `${stationLabel(st)}. ${departs.charAt(0).toUpperCase() + departs.slice(1)}. ${renfort ? 'En renfort, pour ' : 'Pour '}${motif.toLowerCase()}. ${expandStreet(lieu)}.` });
+    st?.history.push({ t: Date.now(), text: `🔔 ${text}` });
+  }
 }
 
 export function ackRadio(id) {
@@ -95,7 +122,7 @@ export function nearestAvailable(type, point) {
     .map((v) => ({ v, d: haversine(v.pos, point) })).sort((a, b) => a.d - b.d);
 }
 
-export function engage(call, ids) {
+export function engage(call, ids, opts = {}) {
   const target = [call.location.lat, call.location.lon];
   const done = [];
   for (const id of ids) {
@@ -114,6 +141,9 @@ export function engage(call, ids) {
     v.timer = { at: Date.now() + realMs(prepSim), fn: () => depart(v, call) };
     done.push(id);
   }
+  if (done.length) stationAlert(call, done, opts.renfort);
+  // un engagement manuel peut répondre à une demande de renfort en attente
+  for (const r of call.renforts) if (!r.decision && renfortSatisfied(call, r)) { r.decision = 'accepte'; r.doneAt = Date.now(); bus.emit('renfort:update', call); }
   bus.emit('fleet:update');
   return done;
 }
@@ -171,14 +201,49 @@ export function missingMeans(call) {
 }
 const fmtNeed = (types) => Object.entries(types).map(([t, n]) => `${n} ${needLabel(t)}`).join(', ');
 
-function requestRenfort(call, from, types, text, reason = 'evolution') {
+function requestRenfort(call, from, types, text, reason = 'evolution', justified = true) {
   if (!Object.keys(types).length) return;
-  const r = { at: Date.now(), types, from, doneAt: null, reason };
+  const r = { id: `RF${Date.now().toString(36)}${call.renforts.length}`, at: Date.now(), types, from, doneAt: null, reason, justified, decision: null, text };
   call.renforts.push(r);
-  radio(from, text, call, 'renfort');
-  bus.emit('notify', { kind: 'warn', text: `Demande de renfort sur ${call.num} : ${fmtNeed(types)}` });
-  if (renfortSatisfied(call, r)) r.doneAt = Date.now();
+  radio(from, text, call, 'renfort', { renfortId: r.id });
+  bus.emit('notify', { kind: 'warn', text: `Demande de renfort sur ${call.num} : ${fmtNeed(types)} — à accorder ou refuser` });
+  bus.emit('renfort:update', call);
 }
+
+// L'opérateur accorde ou refuse une demande de renfort.
+// Accorder : les engins disponibles les plus proches partent (alerte en caserne comprise).
+export function answerRenfort(call, rid, accept) {
+  const r = call.renforts.find((x) => x.id === rid);
+  if (!r || r.decision) return null;
+  r.decision = accept ? 'accepte' : 'refuse';
+  r.decidedAt = Date.now();
+  if (!accept) {
+    r.refusedAt = Date.now();
+    radio(`Centre ${G.poste}`, `${r.from}, demande de renfort refusée : poursuivez avec les moyens sur place.`, call, 'cta');
+    bus.emit('renfort:update', call);
+    return [];
+  }
+  const target = call.location ? [call.location.lat, call.location.lon] : [call.loc.lat, call.loc.lon];
+  const ids = [], manque = [];
+  for (const [k, n] of Object.entries(r.types)) {
+    const pool = k.split('|').flatMap((t) => nearestAvailable(t, target)).filter((x) => !ids.includes(x.v.id)).sort((a, b) => a.d - b.d);
+    for (let i = 0; i < n; i++) { if (pool[i]) ids.push(pool[i].v.id); else manque.push(needLabel(k)); }
+  }
+  const sent = ids.length ? engage(call, ids, { renfort: true }) : [];
+  radio(`Centre ${G.poste}`, `${r.from}, renfort accordé${sent.length ? ` : ${sent.join(', ')} engagé${sent.length > 1 ? 's' : ''}` : ''}.${manque.length ? ` Aucun ${manque.join(', ')} disponible pour le moment.` : ''}`, call, 'cta');
+  if (sent.length || renfortSatisfied(call, r)) r.doneAt = Date.now();
+  bus.emit('renfort:update', call);
+  return sent;
+}
+
+// Demandes non justifiées : à refuser (l'équipe sur place a déjà dit que tout était maîtrisé)
+const SUPERFLU = [
+  { type: 'FPT', text: 'Situation maîtrisée, plus aucun risque. Demandons tout de même un FPT supplémentaire pour nous aider à ranger le matériel.' },
+  { type: 'VSAV', text: 'Victime prise en charge, aucune autre victime. Demandons quand même un deuxième VSAV, au cas où.' },
+  { type: 'EPA', text: 'Feu éteint, rien à signaler en hauteur. Demandons une échelle pour vérifier la gouttière, ce n\'est pas urgent.' },
+  { type: 'PS', text: 'Individu maîtrisé et calme, situation stable. Demandons une deuxième patrouille pour nous aider à rédiger la procédure.' },
+  { type: 'BAC', text: 'Tout est calme, auteur interpellé. Demandons quand même une BAC pour faire une ronde de confort.' },
+];
 
 export function renfortSatisfied(call, r) {
   const after = call.engageLog.filter((e) => e.t >= r.at).map((e) => e.type);
@@ -202,6 +267,12 @@ function bilan(v, call) {
     requestRenfort(call, chef.id, miss, `Demandons en renfort : ${fmtNeed(miss)}.`, 'manque');
   } else if (tpl.renfortSurPlace) {
     requestRenfort(call, chef.id, tpl.renfortSurPlace, `Demandons en renfort : ${fmtNeed(tpl.renfortSurPlace)}.`);
+  } else if (Math.random() < 0.3) {
+    // de temps en temps, une demande inutile : à l'opérateur de la refuser
+    const engagedSvc = new Set(call.engaged.map((id) => serviceOf(vehicle(id)?.type)));
+    const opts = SUPERFLU.filter((s) => engagedSvc.has(serviceOf(s.type)) && posteServices(G.poste).includes(serviceOf(s.type)) && nearestAvailable(s.type, [call.loc.lat, call.loc.lon]).length);
+    const s = opts[Math.floor(Math.random() * opts.length)];
+    if (s) setTimeout(() => requestRenfort(call, chef.id, { [s.type]: 1 }, s.text, 'superflu', false), realMs(60));
   }
 }
 

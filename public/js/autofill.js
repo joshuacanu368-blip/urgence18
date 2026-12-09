@@ -2,11 +2,31 @@
 // Quand l'appelant donne une information que vous lui avez demandée (nom, étage, digicode, nombre de victimes…),
 // elle est recopiée dans la bonne case de la fiche. Rien n'est inventé : seulement ce qu'il a réellement dit.
 // Une case que vous avez déjà remplie vous-même n'est jamais écrasée.
-// L'adresse, elle, reste à rechercher et valider sur la carte (c'est le cœur du métier).
+// L'adresse est recopiée telle que l'appelant l'a dite, mais reste à rechercher et valider sur la carte (c'est le cœur du métier).
+// Trois réglages : 'tout' (tout est noté), 'adresse' (seulement l'adresse : vous notez le reste vous-même,
+// et l'appelant patiente plus longtemps), 'rien'.
 import { bus } from './util.js';
 import { FACT_LABELS } from './dialogue.js';
+import { extractAddress } from './location.js';
 
-export const autoFillState = { enabled: true };
+export const autoFillState = { enabled: true, mode: 'tout' };
+export const FILL_MODES = {
+  tout: 'Tout noter automatiquement',
+  adresse: 'Adresse seulement (vous notez le reste, l\'appelant patiente plus longtemps)',
+  rien: 'Rien (tout à la main)',
+};
+const ADDRESS_KEYS = new Set(['where', 'commune', 'cp', 'number', 'street', 'road', 'signs']);
+
+// Adresse dite par l'appelant -> cases Adresse / Commune / Code postal (sans valider la position)
+export function addressFields(call) {
+  const said = call.transcript.filter((l) => l.who === 'caller').map((l) => l.text);
+  const a = extractAddress(said);
+  const out = {};
+  if (a.voie) out.adresse = `${a.numero ? `${a.numero} ` : ''}${a.voie}`;
+  if (a.commune) out.commune = a.commune;
+  if (a.cp) out.cp = a.cp;
+  return out;
+}
 
 const NUM = { un: 1, une: 1, seul: 1, seule: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
 
@@ -50,10 +70,14 @@ export function fieldsFor(call, key, answer) {
 }
 
 export function applyFacts(call, key) {
-  if (!autoFillState.enabled || !call?.ticket) return [];
+  const mode = autoFillState.enabled ? autoFillState.mode || 'tout' : 'rien';
+  if (mode === 'rien' || !call?.ticket) return [];
+  if (mode === 'adresse' && !ADDRESS_KEYS.has(key)) return [];
   const t = call.ticket;
   t._auto ||= {};
-  const f = fieldsFor(call, key, call.lastAnswer?.[key]);
+  if (call.location) { if (mode === 'adresse') return []; } // position déjà validée : l'adresse est déjà dans la fiche
+  const f = ADDRESS_KEYS.has(key) ? (call.location ? {} : addressFields(call)) : {};
+  if (mode === 'tout') Object.assign(f, fieldsFor(call, key, call.lastAnswer?.[key]));
   const changed = [];
   for (const [k, v] of Object.entries(f)) {
     if (!v) continue;

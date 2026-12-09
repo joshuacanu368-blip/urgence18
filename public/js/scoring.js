@@ -101,9 +101,20 @@ export function evaluate(call) {
   const acked = (call.radioAcked || 0);
   let s8 = myRadio ? Math.min(1, acked / Math.max(1, Math.min(myRadio, 4))) : 0.6;
   if (call.renforts.length) {
-    const okR = call.renforts.filter((r) => r.doneAt && r.doneAt - r.at < 120000).length;
-    s8 += call.renforts.length ? okR / call.renforts.length : 1;
-    for (const r of call.renforts) if (!r.doneAt) errors.push(`Demande de renfort non honorée (${Object.entries(r.types).map(([a, b]) => `${b} ${a}`).join(', ')}).`);
+    const what = (r) => Object.entries(r.types).map(([a, b]) => `${b} ${a}`).join(', ');
+    let okR = 0;
+    for (const r of call.renforts) {
+      if (r.justified === false) {
+        // demande inutile : la bonne décision est de la refuser
+        if (r.decision === 'refuse') { okR += 1; good.push(`Demande de renfort inutile refusée à juste titre (${what(r)}).`); }
+        else if (r.decision === 'accepte') errors.push(`Renfort inutile accordé (${what(r)}) : la situation était maîtrisée, ces moyens ont été immobilisés pour rien.`);
+        else { okR += 0.4; forgotten.push(`Demande de renfort laissée sans réponse (${what(r)})`); }
+      } else if (r.decision === 'refuse') errors.push(`Renfort nécessaire refusé (${what(r)}) : l'équipe sur place en avait besoin.`);
+      else if (r.doneAt && r.doneAt - r.at < 120000) okR += 1;
+      else if (r.doneAt) okR += 0.5;
+      else errors.push(`Demande de renfort non honorée (${what(r)}).`);
+    }
+    s8 += okR / call.renforts.length;
   } else s8 += t.victimes !== '' ? 1 : 0.6;
   if (t.victimes === '') forgotten.push('Nombre de victimes non renseigné');
   add('suivi', 'Suivi de l\'intervention', s8, `${acked} message(s) radio acquitté(s), ${call.renforts.length} demande(s) de renfort`);
