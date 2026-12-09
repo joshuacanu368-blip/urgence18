@@ -239,6 +239,47 @@ export function playRadio(r, seg) {
   });
 }
 
+// ---------------- Haut-parleur de caserne ----------------
+// Voix claire (pas de son radio), sonorisation un peu métallique et écho de la remise des engins.
+let hallIn = null;
+function hallChain() {
+  const c = ac();
+  if (!hallIn) {
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 260;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+    const pk = c.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 2400; pk.gain.value = 4; pk.Q.value = 0.9;
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -22; comp.ratio.value = 4;
+    // écho de la remise : réponse impulsionnelle fabriquée (bruit qui décroît en 1,3 s)
+    const len = Math.round(c.sampleRate * 1.3), ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < c.sampleRate * 0.02 ? 0.2 : 1); }
+    const verb = c.createConvolver(); verb.buffer = ir;
+    const dry = c.createGain(); dry.gain.value = 0.8; const wet = c.createGain(); wet.gain.value = 0.32;
+    hp.connect(lp); lp.connect(pk); pk.connect(comp);
+    comp.connect(dry); comp.connect(verb); verb.connect(wet);
+    dry.connect(c.destination); wet.connect(c.destination);
+    hallIn = hp;
+  }
+  return hallIn;
+}
+export function playHall(r) {
+  return new Promise((resolve) => {
+    const c = ac();
+    let data = r.audio, a = 0, z = data.length - 1;
+    while (a < z && Math.abs(data[a]) < 0.01) a++;
+    while (z > a && Math.abs(data[z]) < 0.01) z--;
+    data = data.subarray(Math.max(0, a - 200), Math.min(data.length, z + 1500));
+    if (!data.length) { resolve(); return; }
+    let peak = 0; for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+    const buf = c.createBuffer(1, data.length, r.sampleRate); buf.copyToChannel(data, 0);
+    const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = r.p.pitch;
+    const g = c.createGain(); g.gain.value = (0.7 / Math.max(0.05, peak)) * vol();
+    src.connect(g); g.connect(hallChain());
+    radioNodes.push(src);
+    src.onended = () => { radioNodes = radioNodes.filter((n) => n !== src); resolve(); };
+    src.start();
+  });
+}
+
 // souffle de ligne téléphonique, très discret, pendant que l'appelant parle
 function lineHiss(dur) {
   const c = ac();

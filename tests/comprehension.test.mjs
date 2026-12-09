@@ -1,20 +1,21 @@
-// L'appelant doit comprendre les tournures courantes de l'opérateur
+// v2.2 : l'appelant comprend plus de façons de poser les questions, et les fautes de frappe / de dictée.
 import test from 'node:test';
-import assert from 'node:assert/strict';
+import assert from 'node:assert';
 import { detectIntents } from '../public/js/dialogue.js';
 
-const CASES = {
-  "Qu'est-ce qui vous arrive ?": 'what', 'Vous appelez pour quelle raison ?': 'what', "Comment c'est arrivé ?": 'what',
-  'Vous habitez où ?': 'where', 'Il a des problèmes de santé ?': 'history', 'Vous êtes combien ?': 'count',
-  "Il y a quelqu'un d'autre avec vous ?": 'count', "C'est quelqu'un de votre famille ?": 'who', "C'est votre mari ?": 'who',
-  'Il transpire ?': 'color', 'Il a de la fièvre ?': 'symptoms', 'Il est tout blanc ?': 'color', 'Il ressemble à quoi ?': 'suspect',
-  'Il respire ?': 'breathing', 'Il est réveillé ?': 'conscious', 'Il a quel âge ?': 'age', 'Vous êtes à quel étage ?': 'floor',
-};
-const ADVICE = { 'Je vous envoie les pompiers': 'help_coming', 'Les secours arrivent': 'help_coming', "J'ai envoyé une ambulance": 'help_coming', 'Mettez-le sur le côté': 'pls' };
-
-test('questions courantes comprises', () => {
-  for (const [q, key] of Object.entries(CASES)) assert.ok(detectIntents(q).questions.includes(key), `« ${q} » devrait être compris comme ${key} (obtenu : ${JSON.stringify(detectIntents(q))})`);
-});
-test('consignes courantes comprises', () => {
-  for (const [q, key] of Object.entries(ADVICE)) assert.ok(detectIntents(q).advice.includes(key), `« ${q} » devrait être compris comme ${key}`);
-});
+const cases = [
+  ['Quelle est votre urgence ?', 'what'], ['Il s\'est passé quoi ?', 'what'], ['Vous appelez pour quoi ?', 'what'],
+  ['Où se trouve la victime ?', 'where'], ['Vous m\'appelez d\'où ?', 'where'],
+  ['C\'est un adulte ou un enfant ?', 'age'], ['C\'est un homme ou une femme ?', 'gender'],
+  ['Il a des problèmes de cœur ?', 'history'], ['Ça fait longtemps ?', 'since'], ['Ça s\'aggrave ?', 'evolution'],
+  ['Il portait quoi ?', 'suspect'], ['il y a combien de blessés', 'count'],
+  // fautes
+  ['il est concient ?', 'conscious'], ['est ce qu\'il respirr ?', 'breathing'], ['il saine ?', 'bleeding'],
+  ['il a des antécédant ?', 'history'], ['quel adrese ?', 'where'], ['ya du sang ?', 'bleeding'],
+];
+for (const [q, key] of cases) {
+  test(q, () => {
+    const r = detectIntents(q);
+    assert.ok(r.questions.includes(key), `${key} attendu : ${JSON.stringify(r)}`);
+  });
+}

@@ -144,6 +144,12 @@ export function evaluate(call) {
   if (call.flags.addressConfirmed) { s10 += 0.2; good.push('Adresse relue et confirmée avec l\'appelant.'); } else forgotten.push('Relire l\'adresse à l\'appelant pour confirmation');
   if (call.revealed.has('callback') || call.ticket.tel) s10 += 0.2;
   if (call.ticket.gravite > 0) s10 += 0.2; else forgotten.push('Gravité non évaluée dans la fiche');
+  // fiche détaillée : rappel de ce qui a été appris mais pas noté (sans retrait de points)
+  const T = call.ticket;
+  if (call.revealed.has('conscious') && !T.conscience) forgotten.push('Fiche : état de conscience appris mais non noté');
+  if (call.revealed.has('breathing') && !T.respiration) forgotten.push('Fiche : respiration apprise mais non notée');
+  if (call.revealed.has('age') && !T.age) forgotten.push('Fiche : âge de la victime appris mais non noté');
+  if (T.conscience && T.respiration && T.qualite) good.push('Fiche détaillée bien renseignée (requérant et victime).');
   add('proc', 'Respect des procédures', s10, `${given.length}/${exp.length} conseils attendus donnés`);
 
   const note = r1(crit.reduce((a, c) => a + c.score, 0));

@@ -11,7 +11,7 @@ const SHELL = [
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/ai.js', 'js/audio.js', 'js/backend.js', 'js/dialogue.js', 'js/emotion.js','js/fleet.js', 'js/game.js',
   'js/location.js', 'js/map.js', 'js/progress.js', 'js/pwa.js','js/scoring.js', 'js/ticket.js', 'js/util.js', 'js/voice.js',
-  'js/data/people.js', 'js/data/qualif.js', 'js/data/scenarios.js', 'js/data/scenarios-crise.js', 'js/data/stations.js', 'js/wizard.js', 'js/sttfix.js', 'js/neural.js', 'js/neural-worker.js', 'js/autofill.js', 'js/bilan.js', 'js/radiovoice.js', 'js/shop.js',
+  'js/data/people.js', 'js/data/qualif.js', 'js/data/scenarios.js', 'js/data/scenarios-crise.js', 'js/data/stations.js', 'js/wizard.js', 'js/sttfix.js', 'js/neural.js', 'js/neural-worker.js', 'js/autofill.js', 'js/bilan.js', 'js/radiovoice.js', 'js/shop.js', 'js/caserne.js',
   'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',

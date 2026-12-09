@@ -13,8 +13,39 @@
   --font: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
   --cond: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', 'Segoe UI', sans-serif;
   --mono: Consolas, 'Cascadia Mono', 'SF Mono', Menlo, 'Courier New', monospace;
-  --topbar: 44px;
+  --topbar: 44px; --sbar: 26px;
 }
+/* ---------- Barre d'état du poste (bas de l'écran, ordinateur) ---------- */
+.statusbar { height: var(--sbar); display: flex; align-items: center; gap: 14px; padding: 0 8px; background: #08090a; border-top: 1px solid var(--line);
+  font: 600 11.5px var(--cond); letter-spacing: .4px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.sb-lamps { display: flex; gap: 5px; flex: none; }
+.lamp { padding: 1px 8px; border: 1px solid var(--line2); border-radius: 2px; color: var(--dim); font: 700 10.5px var(--mono); letter-spacing: .5px; }
+.lamp::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3a3f45; margin-right: 6px; vertical-align: 0; }
+.lamp.on { color: var(--green2); border-color: #2f5f3d; } .lamp.on::before { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.lamp.warn { color: var(--amber2); border-color: #6b5018; } .lamp.warn::before { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.lamp.alarm { color: #fff; border-color: var(--red); background: #4a1416; } .lamp.alarm::before { background: var(--red2); animation: blink .6s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .15; } }
+.sb-keys { display: flex; gap: 12px; flex: 1 1 auto; min-width: 0; overflow: hidden; justify-content: center; }
+.sb-keys span { flex: none; }
+kbd { font: 700 10px var(--mono); color: #d9dde2; background: var(--panel3); border: 1px solid var(--line3); border-bottom-width: 2px; border-radius: 2px; padding: 0 4px; margin-right: 3px; }
+.sb-shift { flex: none; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.sb-shift b { color: var(--txt); font-weight: 600; }
+@media (max-width: 1350px) { .sb-keys span:nth-child(n+6) { display: none; } }
+/* N° de ligne téléphonique sur chaque appel */
+.call .line { font: 700 10px var(--mono); color: #0c0d0f; background: var(--muted); border-radius: 2px; padding: 0 4px; margin-right: 6px; vertical-align: 1px; }
+.call.ringing .line { background: var(--red2); } .call.active .line { background: var(--green2); } .call.hold .line { background: var(--amber2); }
+/* Fiche : état, sections numérotées, transmission */
+.fiche-status { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: -2px -2px 8px; padding: 5px 8px; background: var(--panel2); border: 1px solid var(--line2); border-left: 4px solid var(--line3);
+  font: 600 11.5px var(--cond); letter-spacing: .3px; color: var(--muted); }
+.fiche-status .fs-state { font: 700 12px var(--mono); color: #fff; }
+.fiche-status.s-active { border-left-color: var(--green); } .fiche-status.s-active .fs-state { color: var(--green2); }
+.fiche-status.s-hold { border-left-color: var(--amber); } .fiche-status.s-hold .fs-state { color: var(--amber2); }
+.fiche-status.s-ringing { border-left-color: var(--red); } .fiche-status.s-ringing .fs-state { color: var(--red2); }
+.fiche-status .ok { color: var(--green2); } .fiche-status .warn { color: var(--amber2); }
+.fiche-trans .ft-row { font-size: 12.5px; margin: 3px 0; color: var(--txt); } .fiche-trans .ft-row b { font: 600 11px var(--cond); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.fiche-trans .ft-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.ticket.blank fieldset { opacity: .55; }
+.fiche-blank-note { margin: 2px 0 10px; padding: 8px 10px; border: 1px dashed var(--line3); color: var(--muted); font-size: 12.5px; text-align: center; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; max-width: 100%; overflow-x: hidden; }
 body { background: var(--bg); color: var(--txt); font: 14px/1.45 var(--font); overflow: hidden; }
@@ -33,6 +64,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn:disabled { opacity: .38; cursor: not-allowed; }
 .btn.sm { padding: 3px 9px; font-size: 12px; }
 a.btn { display: inline-block; text-decoration: none; color: var(--txt); }
+/* Bandeau d'alerte caserne */
+.caserne-banners { position: fixed; top: calc(var(--topbar) + 6px); right: 12px; z-index: 2900; display: flex; flex-direction: column; gap: 6px; width: min(420px, calc(100vw - 24px)); pointer-events: none; }
+.caserne-banner { background: #2a0d0d; border: 1px solid #7a2222; border-left: 6px solid var(--red); border-radius: 2px; padding: 8px 12px; box-shadow: 0 10px 28px #000c; animation: cbIn .25s ease-out; transition: opacity .5s, transform .5s; }
+.caserne-banner.renfort { border-left-color: var(--amber); background: #2a200d; border-color: #7a5a22; }
+.caserne-banner.out { opacity: 0; transform: translateX(30px); }
+.caserne-banner .cb-st { font: 700 11px var(--cond); letter-spacing: .12em; color: #ff9b9b; text-transform: uppercase; }
+.caserne-banner .cb-dep { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 3px; }
+.caserne-banner .cb-dep span { font: 700 18px var(--mono); color: #fff; background: #a51f1f; padding: 2px 9px; border-radius: 2px; }
+.caserne-banner.renfort .cb-dep span { background: #8a6410; }
+.caserne-banner .cb-mot { font-size: 12.5px; color: #e9d6d6; }
+@keyframes cbIn { from { opacity: 0; transform: translateY(-10px); } }
 .pack-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .pack-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 3px; }
 .pack-row .btn { flex: none; }
@@ -74,7 +116,7 @@ a.btn { display: inline-block; text-decoration: none; color: var(--txt); }
 
 /* ---------- Grille principale (ordinateur) ----------
    gauche : appels + radio | centre : communication + fiche | droite : carte + moyens */
-#desk { height: calc(100vh - var(--topbar)); height: calc(100dvh - var(--topbar)); display: grid; gap: 4px; padding: 4px;
+#desk { height: calc(100vh - var(--topbar) - var(--sbar)); height: calc(100dvh - var(--topbar) - var(--sbar)); display: grid; gap: 4px; padding: 4px;
   grid-template-columns: minmax(250px, 19%) minmax(400px, 1.12fr) minmax(380px, 1fr);
   grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
   grid-template-areas: 'queue center right' 'radio fiche right'; }
@@ -136,6 +178,14 @@ a.btn { display: inline-block; text-decoration: none; color: var(--txt); }
 .addr-btn { margin-top: 4px; width: 100%; }
 .ticket fieldset { border: none; border-top: 1px solid var(--line2); margin: 0 0 8px; padding: 6px 0 2px; }
 .ticket legend { color: var(--blue2); font: 700 11.5px var(--cond); letter-spacing: 1.2px; text-transform: uppercase; padding: 0 8px 0 0; }
+@media (min-width: 901px) {
+  /* ordinateur : fiche dense, façon formulaire de logiciel de traitement de l'alerte */
+  .ticket fieldset { border: 1px solid var(--line2); border-top: none; background: #131518; margin: 0 0 6px; padding: 26px 8px 7px; position: relative; }
+  .ticket legend { position: absolute; top: 0; left: 0; right: 0; padding: 3px 8px; background: #1d2633; color: #cfe0f6; border-top: 1px solid #2f4460; float: none; width: 100%; }
+  .ticket .f input, .ticket .f select, .ticket .f textarea { padding: 3px 6px; font-size: 13px; }
+  .ticket .f label { font-size: 10.5px; }
+  .ticket .f select:not(:disabled):invalid, .ticket .f select:has(option:checked[value=""]) { color: var(--dim); }
+}
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; } .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px 8px; }
 .f { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .f.full { grid-column: 1 / -1; }
 .f label { font: 600 11px var(--cond); color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
@@ -424,7 +474,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; } .tbl th
    ===================================================================== */
 #mnav { display: none; }
 @media (max-width: 900px) {
-  :root { --topbar: 52px; }
+  :root { --topbar: 52px; --sbar: 0px; }
+  .statusbar { display: none; }
   body { font-size: 16px; }
   #topbar { padding: 0 8px; gap: 6px; }
   .brand small, .op-card, .inds, #modeBadge, .lbl { display: none; }

@@ -65,11 +65,11 @@ const QUESTIONS = [
   ['hostages', /(otage|retenu|sequestr|combien de personnes (avec vous|retenues|enfermees|a l'interieur)|combien de gens (avec vous|a l'interieur))/],
   ['shots', /(coups? de feu|\btirs?\b|ca tire|ils? tirent|il tire|detonation|des balles|rafale)/],
   ['weapon', /(\barmes?\b|couteau|pistolet|fusil|revolver|kalach|cutter|batte|avec quoi (il|ils|elle))/],
-  ['suspect', /(signalement|description|decrivez|(me |nous )?(le|la|les) decrire|decri\w* (l'|le |la |les |cet |cette |ces |ce )?(auteur|agresseur|individu|homme|femme|type|gars|personne|voleur|cambrioleur|braqueur|tireur|suspect|mec)|(a )?quoi (il|elle|ils|elles) ressembl|ressembl\w* a quoi|habill|vetement|corpulence|il est comment|ils sont comment|cagoul|capuche|(l'auteur|l'agresseur|l'individu|le suspect) (est|il est|ressemble))/],
+  ['suspect', /(portait quoi|porte quoi|(il|elle) (porte|portait)|tenue|taille|grand ou petit|couleur de peau|age de l'(auteur|individu)|signalement|description|decrivez|(me |nous )?(le|la|les) decrire|decri\w* (l'|le |la |les |cet |cette |ces |ce )?(auteur|agresseur|individu|homme|femme|type|gars|personne|voleur|cambrioleur|braqueur|tireur|suspect|mec)|(a )?quoi (il|elle|ils|elles) ressembl|ressembl\w* a quoi|habill|vetement|corpulence|il est comment|ils sont comment|cagoul|capuche|(l'auteur|l'agresseur|l'individu|le suspect) (est|il est|ressemble))/],
   ['fled', /(((il|ils|elle|elles) (est|sont|s'est|se sont) )?(parti|partie|partis|parties|enfui|enfuie|enfuis|alle|allee|alles|fila|file|sauve|sauves|courus?|roule)s? (dans quelle direction|de quel cote|par ou|vers ou|ou)|quelle direction (il|ils|elle|elles) (a|ont) pris|parti par ou|partis? (par|dans|vers|en)|direction de fuite|direction (il|ils|elle) (a|ont|est|sont) (pris|parti)|enfui|en fuite|\bfui\b|par ou (il|ils|elle|elles)|vehicule de fuite|comment (il|ils) (est|sont) parti|ils sont partis|il est parti)/],
   ['still_there', /((l'auteur|l'agresseur|l'individu|le type|les types|les voleurs|les cambrioleurs|les braqueurs|le tireur|les tireurs|le voleur|la voleuse|ils|il|elles|elle) (est|sont) (toujours|encore) (la|sur place|present|presente|presents|a l'interieur|dans|chez|avec vous)|(toujours|encore) (sur place|present|presents|dans la maison|dans le batiment)|vous (le|la|les) (retenez|tenez|avez) (toujours|encore))/],
   ['demands', /(qu'est ce qu'(il|ils) (veut|veulent|demande|demandent)|(il|ils) (demande|demandent|reclame|reclament|exige|exigent|veut|veulent) (quelque chose|quoi|de l'argent|a parler)|(il|ils) (dit|disent|crie|crient) quoi|revendication|exigence|qu'est ce qu'(il|ils) (dit|disent|crie|crient))/],
-  ['since', /(depuis (quand|combien)|combien de temps|ca fait combien|ca a commence quand|quand est ce que ca|c'est arrive quand|a quelle heure)/],
+  ['since', /(ca fait longtemps|longtemps|il y a combien de (temps|minutes|heures)|depuis (quand|combien)|combien de temps|ca fait combien|ca a commence quand|quand est ce que ca|c'est arrive quand|a quelle heure)/],
   ['vehicles', /(combien de (voitures|vehicules)|quels? (vehicules?|voitures?)|vehicule|voiture|camion|moto|poids lourd|scooter|vl ou pl|type de vehicule)/],
   ['terme', /(terme|combien de mois|mois de grossesse|date prevue|enceinte de)/],
   ['contractions', /(contraction)/],
@@ -78,15 +78,16 @@ const QUESTIONS = [
   ['surface', /(surface|superficie|hectare|metres carres|la taille|quelle taille|c'est grand)/],
   ['wind', /(\bvent\b|mistral)/],
   ['count', /(vous etes combien|combien vous etes|combien etes vous|quelqu'un d'autre|d'autres gens|vous etes seule?|(il|elle) est seule? (dans|a)|combien (de (victimes|blesses|personnes|gens)|y a|il y a|etes|sont|de personnes)|nombre de|plusieurs (victimes|personnes|blesses)|d'autres (blesses|victimes|personnes)|une seule personne|qu'une personne|y a t il des blesses|il y a des blesses|des blesses)/],
+  ['gender', /(homme ou (une )?femme|femme ou (un )?homme|c'est un homme|c'est une femme|un garcon ou une fille|une fille ou un garcon|de quel sexe|le sexe)/],
   ['vname', /(son nom|comment (il|elle) s'appelle|nom de la victime|il s'appelle comment|elle s'appelle comment)/],
   ['name', /(votre nom|comment vous vous appelez|vous vous appelez comment|qui est a l'appareil|c'est de la part|nom de famille|vous etes qui|qui etes vous|votre prenom|qui je vous prie)/],
   ['who', /(qui est la victime|de (votre|ta) famille|un proche|un voisin|une voisine|votre (mari|femme|epouse|compagne|compagnon|pere|mere|fils|fille|enfant|frere|soeur|grand pere|grand mere|ami|amie|collegue)|c'est qui|qui est ce|c'est votre|vous (le|la) connaissez|lien avec|qui est concerne|de qui s'agit)/],
-  ['age', /(quel age|son age|age a t (il|elle)|age de la victime|(il|elle) a quel age|combien d'annees|\bans\b)/],
+  ['age', /(adulte ou (un )?enfant|enfant ou (un )?adulte|c'est un (enfant|bebe|nourrisson|ado|adolescent|adulte)|personne agee|(il|elle) est (vieux|vieille|jeune|age|agee)|quel age|son age|age a t (il|elle)|age de la victime|(il|elle) a quel age|combien d'annees|\bans\b)/],
   ['conscious', /(conscien|repond|reagit|(il|elle) (vous )?parle|vous parle|ouvre les yeux|reveille|connaissance|evanoui|vous entend|les yeux ouverts)/],
   ['breathing', /(respir|souffl|poitrine se souleve|ventre se souleve|ventre bouge)/],
   ['bleeding', /(saign|\bsang\b|hemorrag|plaie|coupure)/],
   ['pain', /(vous avez mal|avez vous mal|vous etes blesse|etes vous blesse|vous n'etes pas blesse|vous vous etes fait mal|(il|elle) est blesse|blessee? (ou|a|au)|blessures?\b|douleur|(il|elle) a mal|mal (ou|a quel|au|a la|aux)|ou a t (il|elle) mal|souffre|se plaint|ou est ce qu'(il|elle) a mal)/],
-  ['history', /(antecedent|problemes? de sante|soucis? de sante|des maladies|(il|elle) est (cardiaque|diabetique|asthmatique|epileptique|malade)|traitement|medicament|maladie|malade du|diabet|cardiaque|probleme de sante|suivi pour|allergi|asthm|epilep|pathologie)/],
+  ['history', /(antecedent|coeur|tension|cholesterol|\bavc\b|infarctus|operee?|chirurgi|hospitalis|problemes? de sante|soucis? de sante|des maladies|(il|elle) est (cardiaque|diabetique|asthmatique|epileptique|malade)|traitement|medicament|maladie|malade du|diabet|cardiaque|probleme de sante|suivi pour|allergi|asthm|epilep|pathologie)/],
   ['fall', /(est tombe|chute|glisse|comment (il|elle) est tombe)/],
   ['trapped', /(coince|incarcer|bloque dans|peut sortir|peuvent sortir|sortir (du|de la) (vehicule|voiture)|portiere|prisonnier)/],
   ['stairs', /(escalier|cage d'escalier)/],
@@ -118,9 +119,9 @@ const QUESTIONS = [
   ['building', /(maison|immeuble|pavillon|type de batiment|quel genre de batiment|combien d'etages)/],
   ['commune', /(commune|quelle ville|la ville|village|localite|dans quelle ville|quel endroit de|ville)/],
   ['number', /(numero|quel numero|a quel numero|le numero)/],
-  ['where', /(adresse|vous habitez|habitez ou|vous residez|chez vous c'est ou|vous etes ou exactement|ou etes vous|ou vous etes|vous etes ou|ou ca se passe|ou se passe|ou est ce que (vous|ca|c'est)|ou exactement|quel endroit|localisation|ou vous trouvez|vous trouvez ou|ou vous situez|ou est la victime|ou est (il|elle)|lieu|vous etes a quel endroit|c'est ou|ou ca|ou c'est|vous etes chez)/],
-  ['evolution', /(et maintenant|comment (il|elle|ca) va|ca evolue|toujours pareil|ca s'arrange|ca empire|quelle est la situation|il se passe quoi|du nouveau|ou en est|vous en etes ou|la situation|ca donne quoi)/],
-  ['what', /(que se passe|qui vous arrive|ce qui vous arrive|qu'est ce qui (lui|vous) arrive|pour quelle raison|pourquoi vous (nous )?appelez|comment (c'est|ca s'est|c'est) (arrive|passe)|comment ca (est )?arrive|ce qui est arrive|qu'est ce qui s'est passe|qu'est ce qui se passe|qu'est ce qu'il se passe|qu'est ce qu'il y a|quel est le probleme|que s'est il passe|qu'y a t il|racontez|expliquez|dites moi ce qui|je vous ecoute|pourquoi vous appelez|c'est pour quoi|quel est le souci|qu'est ce qui arrive|ce qui s'est passe|motif|c'est quoi le probleme|qu'est ce qui ne va pas|il se passe quoi|que puis je|en quoi puis je|qu'est ce que je peux faire pour vous|que vous arrive|quoi exactement|a quel sujet)/],
+  ['where', /(adresse|(vous )?(m'|nous )?appelez d'ou|vous appelez d'ou|ou se trouve|ou se situe|ou ca se trouve|ou il se trouve|ou elle se trouve|vous habitez|habitez ou|vous residez|chez vous c'est ou|vous etes ou exactement|ou etes vous|ou vous etes|vous etes ou|ou ca se passe|ou se passe|ou est ce que (vous|ca|c'est)|ou exactement|quel endroit|localisation|ou vous trouvez|vous trouvez ou|ou vous situez|ou est la victime|ou est (il|elle)|lieu|vous etes a quel endroit|c'est ou|ou ca|ou c'est|vous etes chez)/],
+  ['evolution', /(s'aggrave|aggrave|empire|(c'est|ca va) (pire|mieux)|s'ameliore|ca change|et la|et maintenant|comment (il|elle|ca) va|ca evolue|toujours pareil|ca s'arrange|ca empire|quelle est la situation|il se passe quoi|du nouveau|ou en est|vous en etes ou|la situation|ca donne quoi)/],
+  ['what', /(quelle est (votre|l') ?urgence|votre urgence|quelle urgence|pour quelle urgence|dites moi tout|s'est passe quoi|il se passe quoi|vous (m'|nous )?appelez pour quoi|appelez pour (quoi|quelle)|c'est pour quoi|que se passe|qui vous arrive|ce qui vous arrive|qu'est ce qui (lui|vous) arrive|pour quelle raison|pourquoi vous (nous )?appelez|comment (c'est|ca s'est|c'est) (arrive|passe)|comment ca (est )?arrive|ce qui est arrive|qu'est ce qui s'est passe|qu'est ce qui se passe|qu'est ce qu'il se passe|qu'est ce qu'il y a|quel est le probleme|que s'est il passe|qu'y a t il|racontez|expliquez|dites moi ce qui|je vous ecoute|pourquoi vous appelez|c'est pour quoi|quel est le souci|qu'est ce qui arrive|ce qui s'est passe|motif|c'est quoi le probleme|qu'est ce qui ne va pas|il se passe quoi|que puis je|en quoi puis je|qu'est ce que je peux faire pour vous|que vous arrive|quoi exactement|a quel sujet)/],
 ];
 
 const ALIASES = { treatment: ['history'], heating: ['appliance'], appliance: ['heating'], animal: ['animals'], animals: ['animal'], stairs: ['smoke'], cables: ['hazards'],  health: ['conscious'], current: ['what'], visible: ['evolution'], with: ['what'] };
@@ -140,7 +141,7 @@ export const FACT_LABELS = {
   danger: 'Mise en danger', health: 'État des personnes', gps: 'Coordonnées GPS', color: 'Teint / sueurs', fall: 'Circonstances de la chute',
   alcohol: 'Alcool / produits', alarm: 'Alarme / maintenance', treatment: 'Traitement pris', vname: 'Nom de la victime', who: 'Lien avec la victime',
   safe: 'Sécurité de l\'appelant', evolution: 'Évolution', stairs: 'Escalier', cables: 'Câbles / réseau électrique',
-  weapon: 'Arme', suspect: 'Signalement de l\'auteur', fled: 'Direction de fuite', still_there: 'Auteur toujours sur place', hostages: 'Nombre de personnes retenues',
+  gender: 'Sexe de la victime', weapon: 'Arme', suspect: 'Signalement de l\'auteur', fled: 'Direction de fuite', still_there: 'Auteur toujours sur place', hostages: 'Nombre de personnes retenues',
   shots: 'Tirs / détonations', demands: 'Paroles / revendications de l\'auteur', can_talk: 'Sécurité de l\'appelant (peut-il parler ?)',
 };
 
@@ -204,7 +205,7 @@ function factByWords(text, c) {
   }
   return best;
 }
-const CONTEXT_ALT = { suspect: ['conscious', 'evolution'], symptoms: ['pain'], history: ['treatment'], who: ['vname'], safe: ['evolution'], with: ['who'], health: ['conscious', 'evolution'] };
+const CONTEXT_ALT = { pain: ['symptoms'], can_talk: ['safe'], gender: ['who'], suspect: ['conscious', 'evolution'], symptoms: ['pain'], history: ['treatment'], who: ['vname'], safe: ['evolution'], with: ['who'], health: ['conscious', 'evolution'] };
 const DONT_KNOW = ['Je ne sais pas.', 'Je ne sais pas, je suis désolé.', 'Aucune idée.', 'Ça, je ne sais pas.'];
 
 // Découpe en propositions et détecte les intentions
@@ -227,7 +228,45 @@ export function detectIntents(text) {
   }
   // "breath_check" est aussi une question sur la respiration
   if (found.advice.includes('breath_check') && !found.questions.includes('breathing')) found.questions.push('breathing');
+  // Rien reconnu dans une question : on tolère les fautes de frappe et de dictée (« concient », « respirr », « saigne t'il »)
+  if (!found.questions.length && !found.advice.length && (/\?\s*$/.test(String(text)) || /^(est ce|il|elle|vous|quel|quelle|combien|ou|depuis)\b/.test(norm(text)))) {
+    for (const k of fuzzyKeys(text)) add(found.questions, k);
+  }
   return found;
+}
+
+// Mots-clés tolérants aux fautes : un mot à une lettre près (deux pour les mots longs) d'un mot-clé suffit.
+const FUZZY = {
+  conscious: ['conscient', 'consciente', 'inconscient', 'inconsciente', 'reveille', 'reveillee', 'repond', 'reagit', 'evanoui'],
+  breathing: ['respire', 'respiration', 'respirer', 'souffle', 'essouffle'],
+  bleeding: ['saigne', 'saignement', 'sang', 'hemorragie'],
+  pain: ['douleur', 'blesse', 'blessee', 'blessure', 'blessures'],
+  age: ['age', 'ages'], name: ['nom', 'prenom', 'appelez'], vname: ['victime'],
+  where: ['adresse', 'endroit', 'situe', 'trouvez'], commune: ['commune', 'ville', 'village'], floor: ['etage', 'appartement'],
+  access: ['digicode', 'interphone', 'portail'], callback: ['telephone', 'portable', 'rappeler', 'joindre'],
+  history: ['antecedent', 'antecedents', 'medicament', 'medicaments', 'traitement', 'maladie', 'malade', 'diabetique', 'cardiaque'],
+  since: ['depuis', 'longtemps'], count: ['victimes', 'blesses', 'personnes'], fire: ['flammes', 'incendie', 'brule', 'feu'],
+  smoke: ['fumee', 'fumees'], weapon: ['arme', 'armes', 'couteau', 'pistolet', 'fusil'], trapped: ['coince', 'coincee', 'incarcere', 'bloque'],
+  vehicles: ['voiture', 'voitures', 'vehicule', 'vehicules'], symptoms: ['fievre', 'vomit', 'vomi', 'nausee', 'vertige'],
+  alcohol: ['alcool', 'drogue', 'bourre', 'ivre'], evolution: ['maintenant', 'evolue', 'aggrave'], what: ['passe', 'arrive', 'urgence', 'probleme'],
+};
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function fuzzyKeys(text) {
+  const words = norm(text).split(/[^a-z']+/).map((w) => w.replace(/^[a-z]'/, '')).filter((w) => w.length >= 3);
+  const out = [];
+  for (const [key, list] of Object.entries(FUZZY)) {
+    if (words.some((w) => list.some((k) => w === k || (w.length >= 5 && k.length >= 5 && lev(w, k) <= (k.length >= 8 ? 2 : 1))))) out.push(key);
+  }
+  return out.slice(0, 2);
 }
 
 // ------------------------------------------------------------------
@@ -364,7 +403,8 @@ function factValue(key, c) {
     if (key === 'name') return `${c.caller.prenom} ${c.caller.nom}.`;
     if (key === 'vname') return c.v.victimeNom ? `${c.v.il === 'elle' ? 'Elle' : 'Il'} s'appelle ${c.v.victimeNom}.` : 'Je ne connais pas son nom.';
     if (key === 'who') return c.v.victime ? `C'est ${c.v.victime}.` : 'Je ne sais pas, je ne connais pas la personne.';
-    if (key === 'safe') return 'Oui, je suis en sécurité.';
+    if (key === 'safe' || key === 'can_talk') return 'Oui, je suis en sécurité.';
+    if (key === 'gender') return c.v.il === 'elle' ? 'C\'est une femme.' : c.v.il === 'il' ? 'C\'est un homme.' : null;
     if (key === 'color') return pick(['{Il} est un peu pâle, je crois.', 'Je ne sais pas… {il} a l\'air un peu pâle.']);
     if (key === 'evolution') return 'C\'est pareil, ça ne change pas.';
     return null;

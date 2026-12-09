@@ -130,6 +130,9 @@ export function newTicket() {
   return {
     nom: '', tel: '', adresse: '', commune: '', cp: '', gps: '', etage: '', appartement: '', digicode: '', interphone: '', repere: '', acces: '',
     domaine: '', categorie: '', motif: '', victimes: '', gravite: 0, risques: [], vehicules: '', infos: '', shortcuts: [],
+    // fiche détaillée (v2.2)
+    qualite: '', lien: '', rappel: '', langue: '', lieuType: '', circonstances: '',
+    sexe: '', age: '', conscience: '', respiration: '', saignement: '', douleur: '', antecedents: '', danger: '',
   };
 }
 

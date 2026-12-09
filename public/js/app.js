@@ -4,12 +4,13 @@ import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hang
 import { openWizard } from './wizard.js';
 import { autoFillState, FILL_MODES } from './autofill.js';
 import { radioVoice, stopRadioVoice, testRadioVoice } from './radiovoice.js';
+import { caserne, testCaserne } from './caserne.js';
 import { applyPurchases, earn, money, fmtMoney, shopView } from './shop.js';
 import { infoItems, makeBilan, transmitBilan, bilanTargets } from './bilan.js';
 import { neural, checkInstalled, download, removeVoices, PACKS, MODELS, installedVoices, neuralReady, warmUp, testVoice } from './neural.js';
 import * as fleet from './fleet.js';
 import * as M from './map.js';
-import { renderTicket, refreshDuration, proposedMeans, partnerServices } from './ticket.js';
+import { renderTicket, refreshDuration, refreshFicheMeta, proposedMeans, partnerServices } from './ticket.js';
 import { extractAddress, searchAddress } from './location.js';
 import { voiceState, startListening, stopListening, setHandsFree, speak, stopSpeaking } from './voice.js';
 import { aiState, refreshStatus } from './ai.js';
@@ -68,6 +69,7 @@ function applySettings() {
   autoFillState.enabled = autoFillState.mode !== 'rien';
   G.patience = autoFillState.mode === 'tout' ? 1 : 1.8;
   radioVoice.enabled = s.radioVoice !== false;
+  caserne.enabled = s.caserneVoice !== false;
   setPace(s.pace || 'normal');
   G.mixCalls = s.mixCalls !== false;
   updateRadioVoiceBtn();
@@ -143,8 +145,29 @@ bus.on('ring:update', renderRingBar);
 bus.on('call:update', renderRingBar);
 bus.on('call:new', renderRingBar);
 
+// Barre d'état du poste : voyants (ligne, micro, radio), prise de poste et compteurs
+function renderStatusBar() {
+  const line = $('#sbLine'); if (!line) return;
+  const ringing = G.calls.some((c) => c.status === 'ringing');
+  const act = G.calls.find((c) => c.status === 'active');
+  const held = G.calls.filter((c) => c.status === 'hold').length;
+  line.className = `lamp ${ringing ? 'alarm' : act ? 'on' : held ? 'warn' : ''}`;
+  line.textContent = ringing ? 'APPEL ENTRANT' : act ? `EN LIGNE ${act.line ? `L${act.line}` : ''}` : held ? `${held} EN ATTENTE` : 'LIGNE LIBRE';
+  const mic = $('#sbMic'); mic.className = `lamp ${voiceState.listening ? 'on' : ''}`; mic.textContent = voiceState.listening ? 'MICRO OUVERT' : 'MICRO FERMÉ';
+  const unack = G.radio.filter((m) => !m.ack).length;
+  const radio = $('#sbRadio'); radio.className = `lamp ${unack ? 'warn' : ''}`; radio.textContent = unack ? `RADIO · ${unack} À ACQUITTER` : 'RADIO';
+  const svc = posteServices(G.poste);
+  const mine = G.vehicles.filter((v) => svc.includes(G.stations.find((s) => s.id === v.station)?.service));
+  const dispo = mine.filter((v) => v.status === 'dispo').length;
+  const treated = G.calls.filter((c) => c.pickupAt).length;
+  const inter = G.calls.filter((c) => c.engaged.length && !c.closedAt).length;
+  const shift = G.startedAt ? fmtDuration((Date.now() - G.startedAt) / 1000) : '—';
+  $('#sbShift').innerHTML = `Prise de poste <b>${G.startedAt ? new Date(G.startedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--'}</b> (${shift}) · Appels <b>${treated}</b> · Interventions <b>${inter}</b> · Engins dispo <b>${dispo}/${mine.length}</b>`;
+}
+
 function uiSecond() {
   renderRingBar();
+  renderStatusBar();
   $('#clock').textContent = new Date().toLocaleTimeString('fr-FR');
   // chronos des appels
   for (const c of G.calls) {
@@ -174,8 +197,14 @@ function callTimerText(c) {
 function renderCalls() {
   updateBadges();
   const box = $('#callList');
-  const list = G.calls.filter((c) => !c.closedAt || c.id === G.activeId).slice().reverse();
-  $('#callCount').textContent = G.calls.filter((c) => !c.closedAt).length;
+  // les fiches terminées quittent la téléphonie (l'intervention reste dans l'onglet Interventions)
+  const list = G.calls.filter((c) => (!c.closedAt && !c.ficheDone) || c.id === G.activeId).slice().reverse();
+  $('#callCount').textContent = G.calls.filter((c) => !c.closedAt && !c.ficheDone).length;
+  // n° de ligne téléphonique : la plus petite ligne libre quand l'appel arrive
+  for (const c of G.calls.filter((x) => ['ringing', 'active', 'hold'].includes(x.status) && !x.line)) {
+    const used = new Set(G.calls.filter((x) => x !== c && x.line && ['ringing', 'active', 'hold'].includes(x.status)).map((x) => x.line));
+    c.line = 1; while (used.has(c.line)) c.line++;
+  }
   box.innerHTML = '';
   if (!list.length) { box.append(el('div', { class: 'empty' }, G.mode ? 'En attente d\'appels…' : 'Aucun appel. Lancez une mission (bouton Missions).')); return; }
   for (const c of list) {
@@ -187,7 +216,7 @@ function renderCalls() {
     if (c.status === 'ended' && !c.closedAt && !c.engaged.length) btns.append(el('button', { class: 'btn sm', title: 'Clôturer sans engagement', onclick: (e) => { e.stopPropagation(); close(c, 'sans suite'); } }, 'Clôturer'));
     const who = c.pickupAt ? `${c.caller.prenom} ${c.caller.nom}` : 'Appelant inconnu';
     box.append(el('div', { class: `call ${state} ${c.id === G.activeId ? 'sel' : ''}`, dataset: { id: c.id }, onclick: () => { select(c.id); } },
-      el('span', { class: 'num' }, c.caller.phone), el('span', { class: 'st' }, c.closedAt ? 'CLÔTURÉ' : ST_LABEL[c.status]),
+      el('span', { class: 'num' }, c.line ? el('span', { class: 'line' }, `L${c.line}`) : null, c.caller.phone), el('span', { class: 'st' }, c.closedAt ? 'CLÔTURÉ' : ST_LABEL[c.status]),
       el('div', { class: 'meta' }, el('span', {}, `${who} · ${c.num}`), el('span', { class: 'timer' }, callTimerText(c))),
       el('div', { class: 'meta' }, el('span', {}, c.ticket.motif || (c.pickupAt ? c.phase : '—')), el('span', {}, c.engaged.length ? `${c.engaged.length} engin${c.engaged.length > 1 ? 's' : ''}` : '')),
       btns.childNodes.length ? btns : null));
@@ -256,7 +285,28 @@ bus.on('call:bilan', (c) => {
 function refreshAll() { renderCalls(); renderCallerBar(); renderTranscript(); renderTicket(activeCall()); renderLocExtract(); renderLocConfirmed(); renderGeo(); renderInfoStrip(); renderRadio(); renderInfo(); highlightIncident(); renderFleet(); }
 
 bus.on('call:new', () => { renderCalls(); if (!activeCall()) { select(G.calls[G.calls.length - 1].id); } });
-bus.on('call:update', (c) => { renderCalls(); if (c.id === G.activeId) renderCallerBar(); M.setIncident(c, c.id === G.activeId); });
+bus.on('call:update', (c) => { renderCalls(); if (c.id === G.activeId) { renderCallerBar(); refreshFicheMeta(c); } M.setIncident(c, c.id === G.activeId); autoNewFiche(c); });
+
+// Fiche neuve : une fois la communication raccrochée ET la fiche transmise (moyens engagés ou service informé),
+// la fiche se vide toute seule ; le bouton « Fiche terminée » le fait à la main (ex. : appel sans engagement).
+// L'intervention, elle, continue (onglet Interventions) et reste consultable.
+function newFiche(c, manual = false) {
+  if (!c || c.ficheDone) return;
+  c.ficheDone = true;
+  addLine(c, 'sys', manual ? 'Fiche terminée par l\'opérateur.' : 'Fiche transmise : nouvelle fiche ouverte.');
+  if (G.activeId === c.id) {
+    const next = G.calls.find((x) => x.id !== c.id && !x.closedAt && ['active', 'hold', 'ringing'].includes(x.status));
+    select(next ? next.id : null);
+  }
+  toast(`Fiche ${c.num} transmise — nouvelle fiche prête.`, 'ok');
+}
+function autoNewFiche(c) {
+  if (c.ficheDone || c.status !== 'ended' || G.activeId !== c.id) return;
+  if (!c.engaged.length && !c.informed?.size) return;
+  clearTimeout(c._ficheT);
+  c._ficheT = setTimeout(() => { if (c.status === 'ended' && G.activeId === c.id) newFiche(c); }, 2500);
+}
+bus.on('fiche:done', (c) => newFiche(c, true));
 bus.on('call:select', () => refreshAll());
 bus.on('call:line', ({ call, m }) => {
   if (call.id !== G.activeId) { if (m.who === 'caller') renderCalls(); return; }
@@ -933,11 +983,12 @@ function showSettings() {
   const chips = el('input', { type: 'checkbox', checked: s.chips !== false || null });
   const autoFill = el('select', {}, ...Object.entries(FILL_MODES).map(([k, l]) => el('option', { value: k, selected: autoFillState.mode === k || null }, l)));
   const radioV = el('input', { type: 'checkbox', checked: s.radioVoice !== false || null });
+  const casV = el('input', { type: 'checkbox', checked: s.caserneVoice !== false || null });
   const pace = el('select', {}, ...Object.entries(CALL_PACE).map(([k, v]) => el('option', { value: k, selected: (s.pace || 'normal') === k || null }, v.label)));
   const mix = el('input', { type: 'checkbox', checked: s.mixCalls !== false || null });
   const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume ?? 0.5 });
   const save = () => {
-    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, fillMode: autoFill.value, autoFill: autoFill.value !== 'rien', radioVoice: radioV.checked, pace: pace.value, mixCalls: mix.checked });
+    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, fillMode: autoFill.value, autoFill: autoFill.value !== 'rien', radioVoice: radioV.checked, caserneVoice: casV.checked, pace: pace.value, mixCalls: mix.checked });
     applySettings(); P.saveProfile(); renderChips(); renderIndicators();
     if (!hands.checked && voiceState.wanted) stopListening();
     updateMicUI();
@@ -955,6 +1006,7 @@ function showSettings() {
     el('div', { class: 'form-row' }, el('label', {}, 'Micro toujours ouvert (se rallume à chaque appel décroché)'), hands),
     el('div', { class: 'form-row' }, el('label', {}, 'Afficher les questions rapides'), chips),
     el('div', { class: 'form-row' }, el('label', {}, 'Entendre la radio (voix des engins avec le son du talkie-walkie)'), radioV, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); radioVoice.enabled = true; testRadioVoice(); } }, '▶ Écouter')),
+    el('div', { class: 'form-row' }, el('label', {}, 'Annonce en caserne (gong puis « Départ FPT 1, départ VSAV 1 » quand les engins partent)'), casV, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); caserne.enabled = true; testCaserne(); } }, '▶ Écouter')),
     el('div', { class: 'form-row' }, el('label', {}, 'Remplissage de la fiche'), autoFill, el('span', { class: 'muted small' }, 'Par défaut : sur ordinateur, seule l\'adresse est notée automatiquement (vous tapez le reste, et l\'appelant vous laisse presque deux fois plus de temps avant de s\'impatienter) ; sur téléphone, tout est noté.')),
     el('div', { class: 'form-row' }, el('label', {}, 'Volume des sons'), vol, el('button', { class: 'btn sm', onclick: () => { audioState.volume = +vol.value; beep.radio(); } }, '▶')),
     el('div', { class: 'form-row' }, el('label', {}, 'Détection des composants'), el('button', { class: 'btn sm', onclick: async () => { await refreshStatus(true); renderIndicators(); toast(`IA : ${aiState.ollama ? 'Ollama OK' : 'moteur intégré'} · Internet : ${aiState.online ? 'OK' : 'absent'}`, 'ok'); } }, '🔄 Relancer la détection')),
@@ -1075,6 +1127,13 @@ function bindUI() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F2') { e.preventDefault(); toggleMic(); }
     if (e.key === 'F4') { e.preventDefault(); const r = G.calls.find((c) => c.status === 'ringing'); if (r) doPickup(r.id); }
+    // raccourcis du poste (affichés dans la barre d'état en bas de l'écran)
+    const c = activeCall();
+    if (e.key === 'F6') { e.preventDefault(); if (c?.status === 'active') hold(c.id); else if (c?.status === 'hold') { resume(c.id); autoMic(); } }
+    if (e.key === 'F7') { e.preventDefault(); bus.emit('goto-loc'); setTimeout(() => $('#locQuery')?.focus(), 50); }
+    if (e.key === 'F8') { e.preventDefault(); if (c) openWizard(); }
+    if (e.key === 'F9') { e.preventDefault(); if (c && ['active', 'hold'].includes(c.status)) hangup(c.id); }
+    if (e.key === 'F10') { e.preventDefault(); if (c && ['ended', 'missed'].includes(c.status)) bus.emit('fiche:done', c); }
     if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && G.mode) { hideModal(); showNextEval(); }
   });
   document.addEventListener('click', unlockAudio, { once: true });

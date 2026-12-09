@@ -55,6 +55,24 @@ export function dispatchTones() {
   tone(960, 1.1, { gain: 0.05, at: 1.92 });
   return 3150;
 }
+// Carillon d'alerte de la caserne (haut-parleur de la remise) : trois coups de gong courts, clairs, qui résonnent.
+// Plus court et plus simple que l'ancienne sirène : on entend tout de suite l'annonce des départs après.
+function gong(f, at, dur = 1.1, gain = 0.09) {
+  const a = ac(), t0 = a.currentTime + at, out = a.createGain();
+  out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(gain * (0.4 + audioState.volume), t0 + 0.012);
+  out.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+  out.connect(a.destination);
+  for (const [m, g] of [[1, 1], [2.01, 0.35], [3.02, 0.12]]) {
+    const o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.value = f * m; og.gain.value = g;
+    o.connect(og); og.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+}
+export function stationChime() {
+  if (audioState.muted) return 0;
+  try { ac().resume(); } catch {}
+  gong(880, 0); gong(880, 0.32); gong(660, 0.64, 1.4);
+  return 1500;
+}
 export const unlockAudio =() => { try { ac().resume(); } catch {} };
 
 // ---------------------------------------------------------------------------

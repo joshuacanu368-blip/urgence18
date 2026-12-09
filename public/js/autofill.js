@@ -42,6 +42,29 @@ export function countFrom(text) {
   return /au moins|plus de/.test(t) && n >= 5 ? `${n}+` : String(n);
 }
 
+// Réponse de l'appelant -> case à choix de la fiche (rien si ce n'est pas clair)
+export function conscienceOf(a) {
+  const t = String(a || '').toLowerCase();
+  if (/ne (me )?r[ée]pond (pas|plus)|inconscien|ne r[ée]agit (pas|plus)|sans connaissance|perdu connaissance|ne bouge plus|yeux ferm/.test(t)) return 'Inconsciente';
+  if (/confus|bizarre|somnol|endormi|vaseu|un peu|dans les vapes|incoh/.test(t)) return 'Obnubilée / confuse';
+  if (/r[ée]pond|conscien|me parle|il parle|elle parle|yeux ouverts|r[ée]agit|oui/.test(t)) return 'Consciente';
+  return '';
+}
+export function respirationOf(a) {
+  const t = String(a || '').toLowerCase();
+  if (/ne respire (pas|plus)|respire plus|aucune respiration|ne bouge pas.*(ventre|poitrine)|r[âa]le/.test(t)) return 'Absente / anormale';
+  if (/du mal|difficile|siffle|essouffl|vite|halète|hal[eè]te|bruyant|s'[ée]touffe|cherche (son|l')air/.test(t)) return 'Difficile';
+  if (/respire|oui|normal/.test(t)) return 'Normale';
+  return '';
+}
+export function saignementOf(a) {
+  const t = String(a || '').toLowerCase();
+  if (/ne saigne pas|pas de sang|aucun saignement|non[ ,.]/.test(t)) return 'Aucun';
+  if (/beaucoup|abondant|[ée]norm[ée]ment|partout|flaque|gicle|pisse|arr[eê]te pas/.test(t)) return 'Abondant';
+  if (/un peu|l[ée]g|petite|[ée]gratign|quelques gouttes/.test(t)) return 'Léger';
+  return '';
+}
+
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').replace(/^(euh|ben|bah|alors)[,…. ]+/i, '').trim();
 
 // Ce qu'on peut déduire d'une réponse : { champ: valeur }
@@ -61,9 +84,19 @@ export function fieldsFor(call, key, answer) {
     case 'signs': out.repere = clean(answer).replace(/^(on est |il y a )/i, '').replace(/\.$/, ''); break;
     case 'count': { const n = countFrom(answer); if (n) out.victimes = n; break; }
     case 'vehicles': out.vehicules = clean(answer).replace(/\.$/, ''); break;
-    case 'where': case 'commune': case 'cp': case 'number': case 'street': case 'road': case 'callback': case 'what':
+    case 'where': case 'commune': case 'cp': case 'number': case 'street': case 'road': case 'callback':
       break; // localisation : à valider sur la carte ; numéro : déjà affiché
+    case 'what': out.circonstances = clean(answer).replace(/\.$/, ''); break;
     case 'gps': if (call.flags.gpsGiven) out._info = `Coordonnées GPS données par l'appelant : ${call.loc.lat.toFixed(5)}, ${call.loc.lon.toFixed(5)}`; break;
+    // fiche détaillée : la case correspondante, sinon les informations complémentaires
+    case 'age': { const m = String(answer).match(/(\d{1,3})\s*(ans|mois)/i); if (m) out.age = `${m[1]} ${m[2].toLowerCase()}`; else out._info = `Âge : ${clean(answer)}`; break; }
+    case 'gender': if (/femme/i.test(answer)) out.sexe = 'Femme'; else if (/homme/i.test(answer)) out.sexe = 'Homme'; break;
+    case 'conscious': { const v = conscienceOf(answer); if (v) out.conscience = v; out._info = `Conscience : ${clean(answer)}`; break; }
+    case 'breathing': { const v = respirationOf(answer); if (v) out.respiration = v; out._info = `Respiration : ${clean(answer)}`; break; }
+    case 'bleeding': { const v = saignementOf(answer); if (v) out.saignement = v; out._info = `Saignement : ${clean(answer)}`; break; }
+    case 'pain': case 'symptoms': out.douleur = clean(answer).replace(/\.$/, ''); break;
+    case 'history': case 'treatment': out.antecedents = clean(answer).replace(/\.$/, ''); break;
+    case 'who': case 'vname': out.lien = clean(answer).replace(/^c'est /i, '').replace(/\.$/, ''); break;
     default: if (answer) out._info = `${FACT_LABELS[key] || key} : ${clean(answer)}`;
   }
   return out;

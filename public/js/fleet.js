@@ -59,9 +59,10 @@ function stationAlert(call, ids, renfort = false) {
     const departs = vs.map((v) => `départ ${unitName(v.id)}`).join(', ');
     const Departs = departs.charAt(0).toUpperCase() + departs.slice(1);
     const text = `${renfort ? 'Renfort — ' : ''}${Departs}. ${motif}${lieu ? ` — ${lieu}` : ''}.`;
-    // haut-parleur de la caserne : les départs d'abord, le motif et l'adresse, puis on répète les départs
-    const speech = `${Departs}. ${renfort ? 'En renfort, pour ' : 'Pour '}${motif.toLowerCase()}. ${expandStreet(lieu)}. Je répète : ${departs}.`;
-    radio(`Alerte ${sid}`, text, call, 'alerte', { station: sid, stationName: stationLabel(st), speech });
+    // haut-parleur de la caserne (pas la radio) : les départs, le motif et la commune, puis on répète les départs
+    const commune = call.location?.commune || '';
+    const speech = `${Departs}. ${renfort ? 'En renfort. ' : ''}${motif}${commune ? `, ${commune}` : ''}. Je répète : ${departs}.`;
+    bus.emit('caserne', { t: Date.now(), station: sid, stationName: stationLabel(st), units: vs.map((v) => unitName(v.id)), motif, lieu: expandStreet(lieu), renfort, callId: call.id, callNum: call.num, text, speech });
     st?.history.push({ t: Date.now(), text: `🔔 ${text}` });
   }
 }
@@ -174,7 +175,7 @@ function arrive(v, call) {
     // Mauvaise localisation : l'équipage ne trouve pas
     if (distErr > 400) {
       call.flags.wrongPlace = true;
-      v.timer = { at: Date.now() + realMs(40), fn: () => radio(v.id, `Rien constaté à l'adresse indiquée (écart d'environ ${fmtDist(distErr)}). Nous recherchons… merci de recontacter le requérant.`, call, 'alerte') };
+      v.timer = { at: Date.now() + realMs(40), fn: () => radio(v.id, `Rien constaté à l'adresse indiquée (écart d'environ ${fmtDist(distErr)}). Nous recherchons… merci de recontacter le requérant.`, call, 'info') };
       // l'équipage finit par trouver (repositionnement automatique vers le vrai lieu)
       setTimeout(() => {
         drive(v, [call.loc.lat, call.loc.lon], { urgent: true, onArrive: () => { radio(v.id, `${v.id}, lieu réel trouvé, nous sommes sur place.`, call, 'arrivee'); startScene(v, call); } });

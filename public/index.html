@@ -18,7 +18,7 @@
 <body>
   <!-- ======================= BARRE D'ÉTAT ======================= -->
   <header id="topbar">
-    <div class="brand"><span class="logo">18</span><div><b>URGENCE 18</b><small>CTA · poste opérateur</small></div></div>
+    <div class="brand"><span class="logo">18</span><div><b>URGENCE 18</b><small>CTA-CODIS · opérateur de traitement de l'alerte</small></div></div>
     <div class="top-mid">
       <span id="posteBadge" class="badge poste">POSTE 112</span>
       <span id="modeBadge" class="badge">—</span>
@@ -45,7 +45,7 @@
   <main id="desk">
     <!-- ======================= FILE D'APPELS ======================= -->
     <section id="queue" class="panel z-queue">
-      <div class="panel-h"><span>Appels</span><span class="ph-tools"><span class="count" id="callCount">0</span><button class="btn sm" id="btnCallNow" title="Recevoir un appel tout de suite, sans attendre">+ Appel</button></span></div>
+      <div class="panel-h"><span>Téléphonie</span><span class="ph-tools"><span class="count" id="callCount">0</span><button class="btn sm" id="btnCallNow" title="Recevoir un appel tout de suite, sans attendre">+ Appel</button></span></div>
       <div id="callList" class="call-list"><div class="empty">Aucun appel. Lancez une mission.</div></div>
     </section>
 
@@ -101,7 +101,7 @@
 
     <!-- ======================= FICHE ======================= -->
     <section id="fiche" class="panel z-fiche">
-      <div class="panel-h"><span>Fiche d'alerte</span><span id="ticketNum" class="muted mono"></span></div>
+      <div class="panel-h"><span>Fiche de traitement de l'alerte</span><span id="ticketNum" class="muted mono"></span></div>
       <div id="ticket" class="ticket"><div class="empty">Sélectionnez un appel.</div></div>
     </section>
 
@@ -147,11 +147,24 @@
         <div id="radioLog" class="radio-log"></div>
       </div>
       <div class="notifs">
-        <div class="panel-h"><span>Journal</span></div>
+        <div class="panel-h"><span>Main courante</span></div>
         <div id="notifLog" class="notif-log"></div>
       </div>
     </section>
   </main>
+
+  <!-- Barre d'état du poste (ordinateur) : voyants, raccourcis clavier, prise de poste -->
+  <footer id="statusbar" class="statusbar">
+    <div class="sb-lamps">
+      <span class="lamp" id="sbLine">LIGNE LIBRE</span>
+      <span class="lamp" id="sbMic">MICRO</span>
+      <span class="lamp" id="sbRadio">RADIO</span>
+    </div>
+    <div class="sb-keys">
+      <span><kbd>F4</kbd> Décrocher</span><span><kbd>F2</kbd> Micro</span><span><kbd>F6</kbd> Attente</span><span><kbd>F7</kbd> Localisation</span><span><kbd>F8</kbd> Envoyer des secours</span><span><kbd>F9</kbd> Raccrocher</span><span><kbd>F10</kbd> Fiche terminée</span>
+    </div>
+    <div class="sb-shift" id="sbShift">—</div>
+  </footer>
 
   <!-- Demandes de renfort en attente de décision -->
   <div id="renfortBar" class="renfort-bar hidden"></div>
