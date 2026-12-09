@@ -19,13 +19,21 @@ export const MODELS = {
   upmc: { url: HF + 'upmc/medium/fr_FR-upmc-medium.onnx', mb: 73, label: 'Une voix d\'homme et une voix de femme' },
   siwis: { url: HF + 'siwis/medium/fr_FR-siwis-medium.onnx', mb: 60, label: 'Voix féminine très naturelle' },
   tom: { url: HF + 'tom/medium/fr_FR-tom-medium.onnx', mb: 61, label: 'Voix masculine très naturelle' },
+  gilles: { url: HF + 'gilles/low/fr_FR-gilles-low.onnx', mb: 60, label: 'Voix masculine (Gilles)' },
+  mls1840: { url: HF + 'mls_1840/low/fr_FR-mls_1840-low.onnx', mb: 60, label: 'Voix supplémentaire (MLS 1840)' },
 };
 const ENGINE = ['vendor/ort/ort.wasm.min.mjs', 'vendor/ort/ort-wasm-simd.wasm', 'vendor/piper/piper_phonemize.mjs', 'vendor/piper/piper_phonemize.wasm', 'vendor/piper/piper_phonemize.data'];
 const ENGINE_MB = 29;
+const mbOf = (models) => ENGINE_MB + models.reduce((s, m) => s + MODELS[m].mb, 0);
+const pack = (models, label, voices, desc) => ({ models, label, voices, desc, mb: mbOf(models) });
 export const PACKS = {
-  essentiel: { models: ['upmc'], label: 'Pack essentiel (2 voix)', mb: ENGINE_MB + 73 },
-  complet: { models: ['upmc', 'siwis', 'tom'], label: 'Pack complet (4 voix)', mb: ENGINE_MB + 73 + 60 + 61 },
+  essentiel: pack(['upmc'], 'Pack essentiel', 2, 'Une voix d\'homme et une voix de femme.'),
+  complet: pack(['upmc', 'siwis', 'tom'], 'Pack complet', 4, 'Ajoute deux voix très naturelles.'),
+  hommes: pack(['upmc', 'tom', 'gilles'], 'Pack voix d\'hommes', 4, 'Plus de voix masculines différentes.'),
+  extra: pack(['gilles', 'mls1840'], 'Pack voix en plus', 2, 'Deux voix de plus, à ajouter à un autre pack.'),
+  tout: pack(['upmc', 'siwis', 'tom', 'gilles', 'mls1840'], 'Pack intégral', 6, 'Toutes les voix : un maximum de personnes différentes au téléphone et à la radio.'),
 };
+export const installedVoices = () => CATALOG.filter((v) => neural.installed[v.model]).length;
 
 // Catalogue des voix : modèle, numéro de locuteur, genre, hauteur moyenne (Hz), correction de débit.
 // Chaque appelant reçoit en plus son propre timbre (hauteur ±7 %) et son propre débit : on n'entend jamais deux fois exactement la même personne.
@@ -34,7 +42,24 @@ const CATALOG = [
   { model: 'tom', speaker: 0, g: 'm', f0: 120, speed: 1 },
   { model: 'upmc', speaker: 0, g: 'f', f0: 205, speed: 1 },
   { model: 'upmc', speaker: 1, g: 'm', f0: 115, speed: 1 },
+  // voix « low » ajoutées en v2.1 (mesurées : Gilles ~110 Hz ; MLS 1840 ~105 Hz, parle lentement d'origine → accélérée)
+  { model: 'gilles', speaker: 0, g: 'm', f0: 110, speed: 0.88 },
+  { model: 'mls1840', speaker: 0, g: 'm', f0: 105, speed: 0.66 },
 ];
+
+// Voix d'un engin ou d'une caserne à la radio : toujours la même pour un même indicatif.
+// Les voix les plus rapides à calculer passent en premier, pour que la radio réponde sans attendre.
+const RADIO_ORDER = ['upmc', 'gilles', 'mls1840', 'tom', 'siwis'];
+export function radioVoiceFor(key, gender) {
+  let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const ok = (v) => neural.installed[v.model];
+  const rank = (v) => RADIO_ORDER.indexOf(v.model);
+  let pool = CATALOG.filter((v) => ok(v) && v.g === gender);
+  if (!pool.length) pool = CATALOG.filter(ok);
+  if (!pool.length) return null;
+  pool.sort((a, b) => rank(a) - rank(b));
+  return pool[h % pool.length];
+}
 
 export const neural = { supported: typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' && 'caches' in self, installed: {}, engine: false, enabled: true, downloading: null, failed: false };
 export const neuralReady = () => neural.supported && neural.enabled && !neural.failed && neural.engine && Object.values(neural.installed).some(Boolean);
@@ -169,7 +194,7 @@ function radioChain() {
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; hp.Q.value = 0.9;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2700; lp.Q.value = 1.1;
     const pk = c.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1700; pk.gain.value = 7; pk.Q.value = 1.2;
-    const sh = c.createWaveShaper(); const k = 9, curve = new Float32Array(2048);
+    const sh = c.createWaveShaper(); const k = 4, curve = new Float32Array(2048); // saturation légère : son radio sans grésillement désagréable
     for (let i = 0; i < curve.length; i++) { const x = (i / (curve.length - 1)) * 2 - 1; curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x)); }
     sh.curve = curve; sh.oversample = '2x';
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -30; comp.ratio.value = 8; comp.attack.value = 0.002; comp.release.value = 0.1;
@@ -205,7 +230,7 @@ export function playRadio(r, seg) {
     const src = c.createBufferSource(); src.buffer = buf;
     const p = r.p; src.playbackRate.value = p.pitch;
     const dur = data.length / r.sampleRate / p.pitch;
-    const g = c.createGain(); g.gain.value = (0.9 / Math.max(0.05, peak)) * vol();
+    const g = c.createGain(); g.gain.value = (0.75 / Math.max(0.05, peak)) * vol();
     src.connect(g); g.connect(radioChain());
     radioNoise(dur + 0.05, 0.045 * vol()); // souffle de fond pendant qu'il parle
     radioNodes.push(src);

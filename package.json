@@ -1,6 +1,6 @@
 {
   "name": "urgence18",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "URGENCE 18 - simulateur pédagogique de régulation des appels d'urgence (sapeurs-pompiers), 100 % gratuit et local",
   "main": "server/server.js",
   "private": true,

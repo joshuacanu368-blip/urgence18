@@ -3,7 +3,7 @@
 // Les messages attendent que l'appelant ait fini sa phrase, pour ne pas parler en même temps que lui.
 import { bus } from './util.js';
 import { G } from './game.js';
-import { neural, neuralReady, synthSegment, playRadio, squelch, stopRadio } from './neural.js';
+import { neuralReady, synthSegment, playRadio, squelch, stopRadio, radioVoiceFor } from './neural.js';
 import { parseVocal, voiceState } from './voice.js';
 import { audioState, dispatchTones } from './audio.js';
 
@@ -36,74 +36,105 @@ function persona(from) {
   if (!personas[from]) {
     let h = 0; for (const ch of from) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const gender = h % 4 === 0 ? 'f' : 'm';
-    personas[from] = { gender, profile: 'calme', rate: 1.08, prenom: 'Radio', nom: from };
-    // la voix « upmc » est la plus rapide à calculer : la radio répond sans délai ; chaque engin a son propre timbre
-    if (neural.installed.upmc) personas[from].neural = { model: 'upmc', speaker: gender === 'f' ? 0 : 1, g: gender, f0: 0, speed: 0.95 + (h % 7) * 0.02, pitch: 0.92 + (h % 9) * 0.02 };
+    personas[from] = { gender, h, profile: 'calme', rate: 1.08, prenom: 'Radio', nom: from };
+  }
+  // chaque engin garde toujours la même voix et son propre timbre (choisie parmi les voix installées)
+  if (!personas[from].neural && neuralReady()) {
+    const v = radioVoiceFor(from, personas[from].gender);
+    if (v) personas[from].neural = { ...v, speed: 0.95 + (personas[from].h % 7) * 0.02, pitch: 0.95 + (personas[from].h % 9) * 0.012 };
   }
   return personas[from];
 }
 
+// File d'attente de la radio :
+//  - les alertes de caserne passent en priorité et ne sont jamais jetées ;
+//  - les autres messages : on garde les 6 plus récents, lus dans l'ordre ;
+//  - chaque message est entièrement préparé avant d'être lu (pas de trous au milieu d'une phrase) ;
+//  - si l'appelant parle, la radio attend qu'il ait fini au lieu de sauter le message.
 const queue = [];
 let busy = false, token = 0;
 bus.on('radio', (msg) => {
   if (msg.kind === 'alerte' && !radioVoice.enabled && !audioState.muted) { dispatchTones(); return; } // voix coupée : les tonalités seules
-  if (!radioVoice.enabled || audioState.muted || G.paused || msg.kind === 'cta') return;
-  queue.push(msg);
-  if (queue.length > 4) queue.splice(0, queue.length - 4); // on ne garde que les plus récents
+  if (!radioVoice.enabled || audioState.muted || msg.kind === 'cta') return;
+  if (msg.kind === 'alerte') {
+    const i = queue.findIndex((m) => m.kind !== 'alerte');
+    queue.splice(i < 0 ? queue.length : i, 0, msg);
+  } else {
+    queue.push(msg);
+    const others = queue.filter((m) => m.kind !== 'alerte');
+    if (others.length > 6) queue.splice(queue.indexOf(others[0]), 1);
+  }
   pump();
 });
+
+const maxAge = (m) => (m.kind === 'alerte' ? 180000 : 90000);
+const prepared = new WeakMap(); // message -> synthèse en cours ou terminée
 
 async function pump() {
   if (busy) return;
   busy = true;
   try {
     while (queue.length) {
-      // laisser l'appelant finir sa phrase
-      for (let w = 0; voiceState.speaking && w < 20000; w += 250) await wait(250);
-      const m = queue.shift();
-      if (Date.now() - m.t > 60000 || !radioVoice.enabled) continue;
+      const m = queue[0];
+      prepare(m); prepare(queue[1]); // on prépare aussi le suivant pendant que celui-ci est lu
+      // pause du jeu : on attend la reprise
+      while (G.paused && radioVoice.enabled) await wait(400);
+      queue.shift();
+      if (Date.now() - m.t > maxAge(m) || !radioVoice.enabled || audioState.muted) continue;
       await say(m, token);
-      await wait(500);
+      await wait(450);
     }
   } finally { busy = false; }
 }
 
+function textOf(m) {
+  if (m.kind === 'alerte') return speakable(m.speech || m.text);
+  const isCentre = /^Centre /.test(m.from);
+  const who = isCentre ? m.from : callsign(m.from);
+  // l'engin ne répète pas son propre nom, et les autres indicatifs sont dits en entier (« V.S.A.V. 2 de Tarascon »)
+  const body = String(m.text).split(m.from).join('').replace(/^[\s,.:;-]+/, '')
+    .replace(/\b([A-Z]{2,5}) (\d+) ([A-Z]{3})\b/g, (id) => callsign(id));
+  return speakable(`${who} pour le C.T.A. ${body}`).replace(/\bC\.T\.A\. pour le C\.T\.A\./, 'C.T.A.');
+}
+const personaOf = (m) => persona(m.kind === 'alerte' ? `Alerte ${m.station || ''}` : m.from);
+
+// Synthèse de tout le message à l'avance (avec un délai maximum : sinon, voix de l'appareil)
+function prepare(m) {
+  if (!m || prepared.has(m) || !neuralReady()) return;
+  const text = textOf(m), p = personaOf(m);
+  const segs = parseVocal(text).filter((s) => s.kind === 'say');
+  const all = Promise.all(segs.map((s) => synthSegment(s, p, 35, {}))).then((rs) => rs.map((r, i) => ({ r, seg: segs[i] })));
+  const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('trop long')), 20000));
+  const job = Promise.race([all, timeout]);
+  job.catch(() => {});
+  prepared.set(m, job);
+}
+
 async function say(m, my) {
   const alerte = m.kind === 'alerte';
-  let text, p;
-  if (alerte) {
-    // haut-parleur de la caserne : tonalités puis annonce des départs
-    text = speakable(m.speech || m.text);
-    p = persona(`Alerte ${m.station || ''}`);
-    await wait(dispatchTones());
-  } else {
-    const isCentre = /^Centre /.test(m.from);
-    const who = isCentre ? m.from.replace(/^Centre /, 'Centre ') : callsign(m.from);
-    // l'engin ne répète pas son propre nom, et les autres indicatifs sont dits en entier (« V.S.A.V. 2 de Tarascon »)
-    const body = String(m.text).split(m.from).join('').replace(/^[\s,.:;-]+/, '')
-      .replace(/\b([A-Z]{2,5}) (\d+) ([A-Z]{3})\b/g, (id) => callsign(id));
-    text = speakable(`${who} pour le C.T.A. ${body}`).replace(/\bC\.T\.A\. pour le C\.T\.A\./, 'C.T.A.');
-    p = persona(m.from);
-    await wait(squelch(true));
-  }
+  const text = textOf(m), p = personaOf(m);
+  let parts = null;
+  if (neuralReady()) { prepare(m); try { parts = await prepared.get(m); } catch { parts = null; } }
   if (my !== token) return;
-  if (neuralReady()) {
-    try {
-      const segs = parseVocal(text).filter((s) => s.kind === 'say');
-      const jobs = segs.map((s) => synthSegment(s, p, 35, {}));
-      jobs.forEach((j) => j.catch(() => {}));
-      for (let i = 0; i < segs.length; i++) {
-        const r = await jobs[i];
-        if (my !== token) return;
-        await playRadio(r, segs[i]);
-        await wait(90);
-      }
-      squelch();
-      radioVoice.last = { text, engine: 'neural', at: Date.now() };
-      return;
-    } catch { /* voix de l'appareil en secours */ }
+  // laisser l'appelant finir sa phrase (au plus 25 s), puis la radio passe
+  for (let w = 0; voiceState.speaking && w < 25000; w += 200) await wait(200);
+  if (my !== token) return;
+  // haut-parleur de la caserne : tonalités puis annonce ; radio : « kshhh » d'ouverture
+  await wait(alerte ? dispatchTones() : squelch(true));
+  if (parts) {
+    for (const { r, seg } of parts) {
+      if (my !== token) return;
+      await playRadio(r, seg);
+      await wait(70);
+    }
+    if (!alerte) squelch();
+    radioVoice.last = { text, engine: 'neural', at: Date.now() };
+    return;
   }
-  if (!('speechSynthesis' in window) || voiceState.speaking) { squelch(); return; }
+  // voix de l'appareil en secours : elle est partagée avec l'appelant, on attend donc qu'il se taise
+  if (!('speechSynthesis' in window)) { squelch(); return; }
+  for (let w = 0; (voiceState.speaking || speechSynthesis.speaking) && w < 30000; w += 200) await wait(200);
+  if (my !== token) return;
   await new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'fr-FR'; u.rate = 1.15; u.pitch = p.gender === 'f' ? 1.1 : 0.85; u.volume = 0.8;

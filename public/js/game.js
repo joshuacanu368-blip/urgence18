@@ -324,6 +324,10 @@ function tickCall(call, now) {
   }
 }
 
+// Au téléphone : un appel sonne, est en cours ou en attente
+export const phoneBusy = () => G.calls.some((c) => ['ringing', 'active', 'hold'].includes(c.status));
+const PHONE_BREATH = 8000; // petit répit après avoir raccroché
+
 let lastTick = Date.now();
 export function tick() {
   const now = Date.now();
@@ -333,9 +337,13 @@ export function tick() {
   updateRing();
   fleet.tick(dt);
   // « pause des appels » : plus aucun nouvel appel, mais les engins, la radio et les interventions continuent
-  if (G.mode === 'libre' && !G.callsPaused && now >= G.nextCallAt) {
-    const open = G.calls.filter((c) => ['ringing', 'active', 'hold', 'missed'].includes(c.status)).length;
-    if (open < G.maxConcurrent) newCall();
+  // Un nouvel appel n'arrive que quand l'opérateur n'est plus au téléphone (ni appel en cours, ni en attente, ni qui sonne),
+  // et pas dans les secondes qui suivent la fin du dernier appel.
+  const busy = phoneBusy();
+  if (G.wasBusy && !busy) G.phoneFreeAt = now; // on vient de raccrocher
+  G.wasBusy = busy;
+  if (G.mode === 'libre' && !G.callsPaused && now >= G.nextCallAt && !busy && now - (G.phoneFreeAt || 0) >= PHONE_BREATH) {
+    newCall();
     G.nextCallAt = now + randInt(G.callGap[0], G.callGap[1]) * 1000;
   }
   bus.emit('tick', now);
@@ -441,7 +449,9 @@ function scheduleWave(call) {
   if (!call.tpl.wave || call.waveScheduled) return;
   call.waveScheduled = true;
   for (const w of call.tpl.wave) {
-    setTimeout(() => { if (G.mode) newCall({ tplId: w.tpl, commune: call.loc.commune, parentId: call.id }); }, w.after * 1000);
+    // l'appel suivant de la vague attend que l'opérateur ait raccroché
+    const ring = () => { if (!G.mode) return; if (phoneBusy() || G.paused) { setTimeout(ring, 3000); return; } newCall({ tplId: w.tpl, commune: call.loc.commune, parentId: call.id }); };
+    setTimeout(ring, w.after * 1000);
   }
 }
 

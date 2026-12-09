@@ -45,6 +45,8 @@ export function stationLabel(st) {
 const ABBR = { Gde: 'Grande', Gd: 'Grand', Av: 'Avenue', Bd: 'Boulevard', Ch: 'Chemin', Rte: 'Route', Pl: 'Place', Imp: 'Impasse', All: 'Allée', St: 'Saint', Ste: 'Sainte', Pt: 'Petit', Pte: 'Petite', Fbg: 'Faubourg', Lot: 'Lotissement', Res: 'Résidence', Qu: 'Quai' };
 const expandStreet = (s) => String(s).replace(/\b([A-Z][a-z]{1,3})\.?(?=\s)/g, (m, w) => ABBR[w] || m);
 const unitName = (id) => id.split(' ').slice(0, 2).join(' '); // « VSAV 1 ARL » -> « VSAV 1 »
+const ORDER = ['FPT', 'FPTL', 'EPA', 'CCF', 'VSR', 'VSAV', 'VL', 'VTU', 'SMUR'];
+const typeRank = (t) => { const i = ORDER.indexOf(t); return i < 0 ? 99 : i; };
 function stationAlert(call, ids, renfort = false) {
   const byStation = {};
   for (const id of ids) { const v = vehicle(id); if (v) (byStation[v.station] ||= []).push(v); }
@@ -52,9 +54,14 @@ function stationAlert(call, ids, renfort = false) {
   const lieu = call.location ? `${call.location.numero ? `${call.location.numero} ` : ''}${call.location.voie || call.location.label || ''}${call.location.commune ? `, ${call.location.commune}` : ''}` : '';
   for (const [sid, vs] of Object.entries(byStation)) {
     const st = station(sid);
+    // les engins d'incendie d'abord, puis le secours à personne, puis le reste : « Départ FPT 1, départ VSAV 1 »
+    vs.sort((a, b) => typeRank(a.type) - typeRank(b.type) || a.id.localeCompare(b.id));
     const departs = vs.map((v) => `départ ${unitName(v.id)}`).join(', ');
-    const text = `${renfort ? 'Renfort — ' : ''}${departs.charAt(0).toUpperCase() + departs.slice(1)}. ${motif}${lieu ? ` — ${lieu}` : ''}.`;
-    radio(`Alerte ${sid}`, text, call, 'alerte', { station: sid, speech: `${stationLabel(st)}. ${departs.charAt(0).toUpperCase() + departs.slice(1)}. ${renfort ? 'En renfort, pour ' : 'Pour '}${motif.toLowerCase()}. ${expandStreet(lieu)}.` });
+    const Departs = departs.charAt(0).toUpperCase() + departs.slice(1);
+    const text = `${renfort ? 'Renfort — ' : ''}${Departs}. ${motif}${lieu ? ` — ${lieu}` : ''}.`;
+    // haut-parleur de la caserne : les départs d'abord, le motif et l'adresse, puis on répète les départs
+    const speech = `${Departs}. ${renfort ? 'En renfort, pour ' : 'Pour '}${motif.toLowerCase()}. ${expandStreet(lieu)}. Je répète : ${departs}.`;
+    radio(`Alerte ${sid}`, text, call, 'alerte', { station: sid, stationName: stationLabel(st), speech });
     st?.history.push({ t: Date.now(), text: `🔔 ${text}` });
   }
 }

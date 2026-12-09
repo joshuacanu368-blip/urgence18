@@ -36,7 +36,7 @@ async function phonemize(text, voice) {
       phon ||= newPhon(true);
       const m = await phon;
       const ids = await new Promise((resolve, reject) => {
-        onLine = (l) => { onLine = null; try { resolve(JSON.parse(l).phoneme_ids); } catch (e) { reject(e); } };
+        onLine = (l) => { onLine = null; try { resolve(JSON.parse(l)); } catch (e) { reject(e); } };
         try { m.callMain(['-l', voice, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']); } catch (e) { if (onLine) { onLine = null; reject(e); } }
         if (onLine) { onLine = null; reject(new Error('pas de sortie')); }
       });
@@ -52,7 +52,7 @@ function phonemizeFresh(text, voice) {
       wasmBinary: phonWasm,
       getPreloadedPackage: () => phonData,
       locateFile: (f) => vendor(`piper/${f}`),
-      print: (l) => { if (!done) { done = true; try { resolve(JSON.parse(l).phoneme_ids); } catch (e) { reject(e); } } },
+      print: (l) => { if (!done) { done = true; try { resolve(JSON.parse(l)); } catch (e) { reject(e); } } },
       printErr: (l) => { if (!done && /error/i.test(l)) { done = true; reject(new Error(l)); } },
     }).then((m) => m.callMain(['-l', voice, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']))
       .catch((e) => { if (!done) { done = true; reject(e); } });
@@ -73,9 +73,29 @@ async function session(model) {
   return sessions[model.url];
 }
 
+// Numéros des sons pour CE modèle : les voix « low » ont un alphabet plus petit (130 sons) que les voix « medium » (256).
+// On utilise donc la table du modèle ; un son qu'il ne connaît pas est ignoré au lieu de faire planter la synthèse.
+function idsFor(ph, cfg, force = false) {
+  const map = cfg.phoneme_id_map, max = cfg.num_symbols || 256;
+  if (!force && ph.phoneme_ids.every((i) => i < max)) return ph.phoneme_ids; // cas normal : rien à changer
+  if (map && Array.isArray(ph.phonemes)) {
+    const id = (p) => map[p]?.[0];
+    const pad = id('_') ?? 0, out = [];
+    const sentences = Array.isArray(ph.phonemes[0]) ? ph.phonemes : [ph.phonemes];
+    for (const s of sentences) {
+      out.push(id('^') ?? 1, pad);
+      for (const p of s) { const i = id(p); if (i !== undefined && i < max) out.push(i, pad); }
+      out.push(id('$') ?? 2);
+    }
+    return out;
+  }
+  return ph.phoneme_ids.filter((i) => i < max);
+}
+
 async function synth({ model, speaker = 0, text, lengthScale = 1, noiseScale, noiseW }) {
   const { s, cfg } = await session(model);
-  const ids = await phonemize(text, cfg.espeak.voice);
+  const ph = await phonemize(text, cfg.espeak.voice);
+  const ids = idsFor(ph, cfg);
   const feeds = {
     input: new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
     input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),

@@ -6,7 +6,7 @@ import { autoFillState, FILL_MODES } from './autofill.js';
 import { radioVoice, stopRadioVoice, testRadioVoice } from './radiovoice.js';
 import { applyPurchases, earn, money, fmtMoney, shopView } from './shop.js';
 import { infoItems, makeBilan, transmitBilan, bilanTargets } from './bilan.js';
-import { neural, checkInstalled, download, removeVoices, PACKS, neuralReady, warmUp, testVoice } from './neural.js';
+import { neural, checkInstalled, download, removeVoices, PACKS, MODELS, installedVoices, neuralReady, warmUp, testVoice } from './neural.js';
 import * as fleet from './fleet.js';
 import * as M from './map.js';
 import { renderTicket, refreshDuration, proposedMeans, partnerServices } from './ticket.js';
@@ -653,6 +653,12 @@ async function onClosed(call) {
   res.gain = earn(res.note); // l'affaire rapporte de l'argent au centre
   res.callBilan = call.bilan?.text || ''; res.bilanSentTo = call.bilan?.sentTo || []; // (« bilan » = compte rendu des équipes, ne pas écraser)
   evaluations[call.id] = res;
+  // Affaire clôturée : la fiche se vide (on passe à l'appel suivant s'il y en a un, sinon fiche vierge).
+  // Elle reste consultable dans l'historique et dans l'évaluation.
+  if (G.activeId === call.id) {
+    const next = G.calls.find((c) => !c.closedAt && ['active', 'hold', 'ringing'].includes(c.status));
+    select(next ? next.id : null);
+  }
   const news = await P.recordMission({ ...res, errors: res.errors });
   res.news = news;
   notify({ kind: 'ok', text: `Affaire ${call.num} clôturée : ${res.note}/20 · +${fmtMoney(res.gain)}` });
@@ -781,23 +787,32 @@ function voicesBox() {
       return;
     }
     const inst = Object.keys(neural.installed).filter((k) => neural.installed[k]);
-    const full = PACKS.complet.models.every((k) => neural.installed[k]);
+    // liste des packs encore à télécharger, avec la taille qui reste vraiment à télécharger
+    const packList = (primary) => el('div', { class: 'pack-list' }, ...Object.entries(PACKS)
+      .filter(([, p]) => !p.models.every((m) => neural.installed[m]))
+      .map(([id, p]) => {
+        const missing = p.models.filter((m) => !neural.installed[m]);
+        const left = missing.reduce((s, m) => s + MODELS[m].mb, 0) + (neural.engine ? 0 : 29);
+        const added = missing.reduce((s, m) => s + (m === 'upmc' ? 2 : 1), 0); // upmc = 2 voix (homme + femme)
+        return el('div', { class: 'pack-row' },
+          el('div', {}, el('b', {}, `${p.label} — ${added < p.voices ? `+${added} voix` : `${p.voices} voix`}`), el('div', { class: 'muted small' }, p.desc)),
+          el('button', { class: `btn sm ${id === primary ? 'primary' : ''}`, onclick: () => go(id) }, `Télécharger (${left} Mo)`));
+      }));
     if (neural.engine && inst.length) {
       const cb = el('input', { type: 'checkbox', checked: neural.enabled || null });
       cb.addEventListener('change', () => { neural.enabled = cb.checked; P.profile.settings.neural = cb.checked; P.saveProfile(); renderIndicators(); });
-      box.append(el('div', {}, el('b', {}, `✅ Voix ultra-réalistes installées (${full ? 'pack complet, 4 voix' : 'pack essentiel, 2 voix'})`)),
+      const n = installedVoices(), max = PACKS.tout.voices;
+      box.append(el('div', {}, el('b', {}, `Voix ultra-réalistes installées : ${n} voix sur ${max}`)),
         el('div', { class: 'vb-row' }, el('label', { class: 'chk' }, cb, ' Utiliser ces voix'),
           el('button', { class: 'btn sm', onclick: test }, '▶ Écouter un exemple'),
-          !full ? el('button', { class: 'btn sm', onclick: () => go('complet') }, `+ Voix supplémentaires (${PACKS.complet.mb - PACKS.essentiel.mb} Mo)`) : null,
-          el('button', { class: 'btn ghost sm', onclick: async () => { if (confirm('Supprimer les voix téléchargées de cet appareil ? (vous pourrez les retélécharger)')) { await removeVoices(); renderIndicators(); draw(); } } }, '🗑 Supprimer')));
+          el('button', { class: 'btn ghost sm', onclick: async () => { if (confirm('Supprimer les voix téléchargées de cet appareil ? (vous pourrez les retélécharger)')) { await removeVoices(); renderIndicators(); draw(); } } }, 'Supprimer')));
+      if (n < max) box.append(el('div', { class: 'muted small', style: 'margin-top:6px' }, 'Ajouter des voix :'), packList('tout'));
       if (neural.failed) box.append(el('div', { class: 'small', style: 'color:var(--orange)' }, '⚠ Le moteur de voix a rencontré un problème sur cet appareil : voix de l\'appareil utilisées en secours.'));
       return;
     }
-    box.append(el('div', {}, el('b', {}, '🗣 Voix ultra-réalistes (recommandé)')),
+    box.append(el('div', {}, el('b', {}, 'Voix ultra-réalistes (recommandé)')),
       el('div', { class: 'muted small' }, 'De vraies voix humaines, différentes à chaque appel, avec le son du téléphone, des émotions (panique, agacement, soulagement), une voix qui tremble et de vrais chuchotements. Gratuites, téléchargées une seule fois, elles marchent ensuite sans Internet. Wi-Fi conseillé.'),
-      el('div', { class: 'vb-row' },
-        el('button', { class: 'btn primary', onclick: () => go('essentiel') }, `⬇ Télécharger 2 voix (${PACKS.essentiel.mb} Mo)`),
-        el('button', { class: 'btn', onclick: () => go('complet') }, `Pack complet, 4 voix (${PACKS.complet.mb} Mo)`)));
+      packList('essentiel'));
   }
   const off = bus.on('neural:progress', (d) => { if (!box.isConnected) { off(); return; } if (!d || d.pct !== lastPct) { lastPct = d?.pct; draw(); } });
   draw();
