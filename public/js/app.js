@@ -2,6 +2,7 @@
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
 import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE } from './game.js';
 import { openWizard } from './wizard.js';
+import { initLayout, editLayout } from './layout.js';
 import { autoFillState, FILL_MODES } from './autofill.js';
 import { radioVoice, stopRadioVoice, testRadioVoice } from './radiovoice.js';
 import { caserne, testCaserne } from './caserne.js';
@@ -68,7 +69,7 @@ function applySettings() {
   autoFillState.mode = FILL_MODES[s.fillMode] ? s.fillMode : (s.autoFill === false ? 'rien' : isMobile() ? 'tout' : 'adresse');
   autoFillState.enabled = autoFillState.mode !== 'rien';
   G.patience = autoFillState.mode === 'tout' ? 1 : 1.8;
-  radioVoice.enabled = s.radioVoice !== false;
+  radioVoice.enabled = s.radioVoice === true; // la voix radio s'active dans les réglages (bouton « Voix radio »)
   caserne.enabled = s.caserneVoice !== false;
   setPace(s.pace || 'normal');
   G.mixCalls = s.mixCalls !== false;
@@ -982,7 +983,7 @@ function showSettings() {
   const hands = el('input', { type: 'checkbox', checked: s.micAuto !== false || null });
   const chips = el('input', { type: 'checkbox', checked: s.chips !== false || null });
   const autoFill = el('select', {}, ...Object.entries(FILL_MODES).map(([k, l]) => el('option', { value: k, selected: autoFillState.mode === k || null }, l)));
-  const radioV = el('input', { type: 'checkbox', checked: s.radioVoice !== false || null });
+  const radioV = el('input', { type: 'checkbox', checked: s.radioVoice === true || null });
   const casV = el('input', { type: 'checkbox', checked: s.caserneVoice !== false || null });
   const pace = el('select', {}, ...Object.entries(CALL_PACE).map(([k, v]) => el('option', { value: k, selected: (s.pace || 'normal') === k || null }, v.label)));
   const mix = el('input', { type: 'checkbox', checked: s.mixCalls !== false || null });
@@ -1118,6 +1119,9 @@ function bindUI() {
   $('#btnScen').addEventListener('click', showScenarios);
   $('#btnSettings').addEventListener('click', showSettings);
   $('#btnHelp').addEventListener('click', showHelp);
+  $('#btnLayout').addEventListener('click', () => { if (isMobile()) { toast('La disposition se règle sur ordinateur.', 'warn'); return; } editLayout(); });
+  initLayout();
+  bus.on('layout', () => M.refreshSize());
   $('#btnPause').addEventListener('click', togglePause);
   $('#btnRadioVoice').addEventListener('click', toggleRadioVoice);
   $('#btnShop').addEventListener('click', openShop);

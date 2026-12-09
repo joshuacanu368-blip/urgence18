@@ -55,6 +55,16 @@ export const FICHE = {
   respiration: ['Normale', 'Difficile', 'Absente / anormale', 'Inconnue'],
   saignement: ['Aucun', 'Léger', 'Abondant', 'Inconnu'],
   danger: ['Aucun danger connu', 'Danger maîtrisé', 'Danger persistant', 'Inconnu'],
+  ouiNon: ['Oui', 'Non', 'Inconnu'],
+  arme: ['Aucune', 'Arme blanche (couteau…)', 'Arme à feu', 'Objet contondant', 'Inconnue'],
+  fuiteMoyen: ['Toujours sur place', 'À pied', 'Voiture', 'Deux-roues', 'Inconnu'],
+  blesses: ['Aucun', 'Blessé(s) léger(s)', 'Blessé(s) grave(s)', 'Inconnu'],
+  faitsEtat: ['En cours', 'Vient de se produire', 'Terminés depuis un moment'],
+  circulation: ['Normale', 'Pâle, sueurs', 'Hémorragie', 'Arrêt cardiaque', 'Inconnue'],
+  intensite: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
+  gestes: ['Aucun', 'Mise en PLS', 'Massage cardiaque', 'Défibrillateur posé', 'Compression d\'une plaie', 'Autre'],
+  propagation: ['Aucune', 'Locale', 'Vers d\'autres pièces / bâtiments', 'Fumées dans les parties communes', 'Inconnue'],
+  energies: ['Rien à signaler', 'Odeur de gaz', 'Risque électrique', 'Gaz et électricité coupés', 'Inconnu'],
 };
 const STATUS_TXT = { ringing: 'SONNE', active: 'EN LIGNE', hold: 'EN ATTENTE', ended: 'RACCROCHÉ', missed: 'MANQUÉ' };
 const blankTicket = () => ({ nom: '', tel: '', adresse: '', commune: '', cp: '', gps: '', etage: '', appartement: '', digicode: '', interphone: '', repere: '', acces: '', domaine: '', categorie: '', motif: '', victimes: '', gravite: 0, risques: [], vehicules: '', infos: '', shortcuts: [] });
@@ -67,14 +77,38 @@ export function renderTicket(call) {
   if (!call) {
     current = { ticket: blankTicket(), blank: true };
     $('#ticketNum').textContent = 'Fiche vierge';
-    box.append(el('div', { class: 'fiche-blank-note' }, 'Nouvelle fiche — elle se remplira au prochain appel décroché.'));
-    box.append(...sections(current));
+    box.append(el('div', { class: 'fiche-blank-note' }, 'Nouvelle fiche — au prochain appel décroché, vous choisirez son type (pompiers, police ou secours médical).'));
+    box.append(chooser(current));
     box.querySelectorAll('input, select, textarea, button').forEach((x) => { x.disabled = true; });
     return;
   }
   current = call;
   $('#ticketNum').textContent = `N° ${call.num}`;
-  box.append(statusStrip(call), ...sections(call), transmission(call));
+  // Avant de remplir : choisir le type de fiche (pompiers, police ou secours médical)
+  if (!call.ticket.ficheType) { box.append(statusStrip(call), chooser(call)); return; }
+  box.append(statusStrip(call), typeBar(call), ...sections(call), transmission(call));
+}
+
+// ----- Types de fiche : chacun a ses propres rubriques -----
+export const FICHE_TYPES = {
+  pompiers: { label: 'Pompiers', num: '18', icon: '🚒', desc: 'Incendie, accident, personne blessée ou en difficulté, opérations diverses', domains: ['Incendie', 'Secours à personne', 'Opérations diverses'] },
+  police: { label: 'Police / gendarmerie', num: '17', icon: '🚓', desc: 'Agression, vol, cambriolage, violences, menace, trouble à l\'ordre public', domains: ['Police / gendarmerie'] },
+  secours: { label: 'Secours médical', num: '15', icon: '🚑', desc: 'Malaise, douleur, détresse vitale, accouchement — bilan médical détaillé', domains: ['Aide médicale urgente', 'Secours à personne'] },
+};
+const SUGGEST = { 18: 'pompiers', 17: 'police', 15: 'secours' };
+function chooser(call) {
+  const sug = SUGGEST[call.poste];
+  const pick = (k) => { call.ticket.ficheType = k; renderTicket(call); bus.emit('ticket:change', call); };
+  return el('div', { class: 'fiche-chooser' },
+    el('div', { class: 'fc-title' }, 'Quel type de fiche ouvrir ?'),
+    el('div', { class: 'fc-sub muted small' }, 'Écoutez d\'abord l\'appelant, puis choisissez : la fiche s\'adapte (rubriques police, pompiers ou médicales). Rien n\'est perdu si vous changez d\'avis.'),
+    el('div', { class: 'fc-grid' }, ...Object.entries(FICHE_TYPES).map(([k, ft]) => el('button', { type: 'button', class: `fc-btn fc-${k} ${sug === k ? 'sug' : ''}`, disabled: call.blank || null, onclick: () => pick(k) },
+      el('span', { class: 'fc-ico' }, ft.icon), el('b', {}, ft.label), el('small', {}, ft.desc), sug === k ? el('i', { class: 'fc-tag' }, 'votre service') : null))));
+}
+function typeBar(call) {
+  const ft = FICHE_TYPES[call.ticket.ficheType];
+  return el('div', { class: `fiche-type ft-${call.ticket.ficheType}` }, el('span', {}, `${ft.icon} Fiche ${ft.label.toUpperCase()}`),
+    el('button', { type: 'button', class: 'btn ghost sm', title: 'Choisir un autre type de fiche (les informations déjà notées sont gardées)', onclick: () => { call.ticket.ficheType = ''; renderTicket(call); } }, 'Changer de type'));
 }
 
 // Mise à jour de l'état et de la transmission sans redessiner les cases (on ne gêne pas une saisie en cours)
@@ -143,7 +177,9 @@ function transmission(call) {
 function qualifSections(call) {
   const t = call.ticket;
   // ----- Qualification -----
-  const doms = Object.keys(QUALIF);
+  // domaines du type de fiche d'abord, les autres ensuite
+  const own = FICHE_TYPES[t.ficheType]?.domains || [];
+  const doms = [...own, ...Object.keys(QUALIF).filter((d) => !own.includes(d))];
   const cats = t.domaine ? Object.keys(QUALIF[t.domaine]) : [];
   const mots = t.domaine && t.categorie ? QUALIF[t.domaine][t.categorie] || [] : [];
   const rerender = () => renderTicket(call);
@@ -155,13 +191,15 @@ function qualifSections(call) {
   const means = proposedMeans(t, call.poste);
   const partners = partnerServices(t, call.poste);
   const meansTxt = Object.entries(means).map(([ty, n]) => `${n} ${ty}`).join(' + ');
-  const qual = el('fieldset', {}, el('legend', {}, '3 · Nature de l\'intervention'),
+  const legend3 = { police: '3 · Nature des faits', secours: '3 · Motif de l\'appel' }[t.ficheType] || '3 · Nature de l\'intervention';
+  const qual = el('fieldset', {}, el('legend', {}, legend3),
     select('domaine', 'Niveau 1 — Domaine', doms, () => { t.categorie = ''; t.motif = ''; rerender(); }),
     select('categorie', 'Niveau 2 — Catégorie', cats, () => { t.motif = ''; rerender(); }),
     select('motif', 'Niveau 3 — Motif', mots, rerender),
+    t.ficheType === 'police' ? el('div', { class: 'grid2', style: 'margin-top:5px' }, select('faitsEtat', 'Les faits sont…', FICHE.faitsEtat, null, false), field('heureFaits', 'Heure des faits', { ph: 'ex : il y a 5 min' })) : null,
     el('div', { style: 'margin-top:5px' }, field('circonstances', 'Circonstances (ce qui s\'est passé)', { textarea: true, full: true, ph: 'Résumé en quelques mots : chute dans l\'escalier, feu de cuisine…' })),
     el('div', { class: 'f full', style: 'margin-top:5px' }, el('label', {}, `Gravité simulée — ${GRAVITE[t.gravite]}`), grav),
-    el('div', { class: 'f full', style: 'margin-top:6px' }, el('label', {}, 'Raccourcis'), scGrid),
+    t.ficheType === 'police' ? null : el('div', { class: 'f full', style: 'margin-top:6px' }, el('label', {}, 'Raccourcis'), scGrid),
     t.risques.length ? el('div', { class: 'risk-tags' }, ...t.risques.map((r) => el('span', {}, r))) : null,
     meansTxt ? el('div', { class: 'propose' }, el('b', {}, 'Moyens suggérés : '), meansTxt, ' ',
       el('button', { type: 'button', class: 'btn sm', onclick: () => bus.emit('propose', { call, means }) }, 'Sélectionner')) : null,
@@ -170,19 +208,48 @@ function qualifSections(call) {
         ? el('span', { class: 'tag ok' }, `✔ ${SERVICES[s].num} informé`)
         : el('button', { type: 'button', class: 'btn sm warn', onclick: () => bus.emit('inform', { call, svc: s }) }, `📞 Informer le ${SERVICES[s].num} (${SERVICES[s].label})`)))) : null,
   );
-  // ----- 4. Victime(s) -----
+  const infos = (ph) => el('div', { style: 'margin-top:5px' }, field('infos', 'Informations complémentaires', { textarea: true, full: true, ph }));
+  const g = (cls, ...kids) => el('div', { class: cls, style: 'margin-top:5px' }, ...kids);
+  const type = t.ficheType;
+  // ===== Fiche POLICE : faits, auteur(s), victimes et sécurité du requérant =====
+  if (type === 'police') {
+    const faits = el('fieldset', {}, el('legend', {}, '4 · Auteur(s) et fuite'),
+      el('div', { class: 'grid2' }, field('auteurs', 'Nombre d\'auteurs', { ph: 'ex : 2' }), select('arme', 'Arme', FICHE.arme, null, false)),
+      g('grid2', field('auteurDesc', 'Signalement (taille, tenue, signes…)', { full: true, ph: 'ex : homme 1m80, sweat noir à capuche' })),
+      g('grid2', select('fuiteMoyen', 'Moyen de fuite', FICHE.fuiteMoyen, null, false), field('fuite', 'Direction de fuite', { ph: 'ex : vers la gare' })),
+      g('grid2', field('vehAuteur', 'Véhicule de l\'auteur (marque, couleur, plaque)', { full: true, ph: 'ex : Clio grise, AB-123-CD' })));
+    const vict = el('fieldset', {}, el('legend', {}, '5 · Victimes et sécurité'),
+      el('div', { class: 'grid2' }, field('victimes', 'Nombre de victimes', { ph: 'ex : 1' }), select('blesses', 'Blessés', FICHE.blesses, null, false)),
+      g('grid2', select('securite', 'Requérant en sécurité', FICHE.ouiNon, null, false), select('parler', 'Peut parler librement', FICHE.ouiNon, null, false)),
+      g('grid2', field('otages', 'Personnes retenues / otages', { ph: 'ex : 3 employés' }), field('vehicules', 'Véhicules impliqués', { ph: 'ex : 1 VL' })),
+      infos('Témoins, caméras, objets volés, consignes données…'));
+    return [qual, faits, vict];
+  }
+  // ===== Fiche SECOURS MÉDICAL : bilan détaillé de la victime =====
+  if (type === 'secours') {
+    const bilan = el('fieldset', {}, el('legend', {}, '4 · Bilan de la victime'),
+      el('div', { class: 'grid3' }, field('victimes', 'Nombre de victimes', { ph: 'ex : 1' }), select('sexe', 'Sexe', FICHE.sexe, null, false), field('age', 'Âge (approx.)', { ph: 'ex : 75 ans' })),
+      g('grid3', select('conscience', 'Conscience', FICHE.conscience, null, false), select('respiration', 'Respiration', FICHE.respiration, null, false), select('circulation', 'Circulation / peau', FICHE.circulation, null, false)),
+      g('grid3', select('saignement', 'Saignement', FICHE.saignement, null, false), select('intensite', 'Douleur (0 à 10)', FICHE.intensite, null, false), field('debut', 'Début des symptômes', { ph: 'ex : il y a 20 min' })),
+      g('grid2', field('douleur', 'Plaintes / douleurs (où, comment)', { full: true, ph: 'ex : douleur poitrine qui serre, irradie dans le bras' })));
+    const atcd = el('fieldset', {}, el('legend', {}, '5 · Antécédents et gestes en cours'),
+      el('div', { class: 'grid2' }, field('antecedents', 'Antécédents', { ph: 'ex : cardiaque, diabète' }), field('traitements', 'Traitements', { ph: 'ex : anticoagulants' })),
+      g('grid2', field('allergies', 'Allergies', { ph: 'ex : pénicilline' }), select('gestes', 'Gestes en cours', FICHE.gestes, null, false)),
+      infos('Évolution, conseils donnés, matériel sur place (défibrillateur…)'));
+    return [qual, bilan, atcd];
+  }
+  // ===== Fiche POMPIERS : victimes, environnement et risques =====
   const vic = el('fieldset', {}, el('legend', {}, '4 · Victime(s)'),
     el('div', { class: 'grid3' },
       field('victimes', 'Nombre de victimes', { ph: 'ex : 1' }), select('sexe', 'Sexe', FICHE.sexe, null, false), field('age', 'Âge (approx.)', { ph: 'ex : 75 ans' })),
-    el('div', { class: 'grid3', style: 'margin-top:5px' },
-      select('conscience', 'Conscience', FICHE.conscience, null, false), select('respiration', 'Respiration', FICHE.respiration, null, false), select('saignement', 'Saignement', FICHE.saignement, null, false)),
-    el('div', { class: 'grid2', style: 'margin-top:5px' },
-      field('douleur', 'Plaintes / douleurs', { ph: 'ex : douleur poitrine' }), field('antecedents', 'Antécédents / traitements', { ph: 'ex : cardiaque, sous anticoagulants' })));
-  // ----- 5. Environnement -----
+    g('grid3', select('conscience', 'Conscience', FICHE.conscience, null, false), select('respiration', 'Respiration', FICHE.respiration, null, false), select('saignement', 'Saignement', FICHE.saignement, null, false)),
+    g('grid2', field('douleur', 'Plaintes / douleurs', { ph: 'ex : douleur poitrine' }), field('antecedents', 'Antécédents / traitements', { ph: 'ex : cardiaque, sous anticoagulants' })));
   const env = el('fieldset', {}, el('legend', {}, '5 · Environnement et risques'),
     el('div', { class: 'grid2' },
       select('danger', 'Danger sur place', FICHE.danger, null, false), field('vehicules', 'Véhicules impliqués', { ph: 'ex : 1 VL' })),
-    el('div', { style: 'margin-top:5px' }, field('infos', 'Informations complémentaires', { textarea: true, full: true, ph: 'Risques particuliers, observations…' })));
+    g('grid2', select('menaces', 'Personnes menacées / bloquées', FICHE.ouiNon, null, false), select('propagation', 'Propagation (feu, fumées)', FICHE.propagation, null, false)),
+    g('grid2', select('energies', 'Gaz / électricité', FICHE.energies, null, false), field('evacuation', 'Évacuation / mise en sécurité', { ph: 'ex : voisins sortis' })),
+    infos('Risques particuliers, observations…'));
   return [qual, vic, env];
 }
 

@@ -45,6 +45,43 @@ kbd { font: 700 10px var(--mono); color: #d9dde2; background: var(--panel3); bor
 .fiche-trans .ft-row { font-size: 12.5px; margin: 3px 0; color: var(--txt); } .fiche-trans .ft-row b { font: 600 11px var(--cond); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 .fiche-trans .ft-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 .ticket.blank fieldset { opacity: .55; }
+/* Choix du type de fiche */
+.fiche-chooser { padding: 4px 0 8px; }
+.fc-title { font: 700 14px var(--cond); letter-spacing: .6px; text-transform: uppercase; color: #fff; margin-bottom: 2px; }
+.fc-sub { margin-bottom: 8px; }
+.fc-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.fc-btn { display: grid; grid-template-columns: 38px 1fr; grid-template-rows: auto auto; column-gap: 8px; text-align: left; align-items: center; cursor: pointer; position: relative;
+  background: var(--panel2); border: 1px solid var(--line2); border-left: 5px solid var(--line3); border-radius: 2px; padding: 8px 10px; color: var(--txt); }
+.fc-btn:hover:not(:disabled) { background: #252a30; }
+.fc-btn:disabled { opacity: .45; cursor: default; }
+.fc-btn .fc-ico { grid-row: 1 / 3; font-size: 24px; text-align: center; }
+.fc-btn b { font: 700 14px var(--cond); letter-spacing: .5px; text-transform: uppercase; }
+.fc-btn small { color: var(--muted); font-size: 12px; }
+.fc-pompiers { border-left-color: var(--red); } .fc-police { border-left-color: var(--blue); } .fc-secours { border-left-color: var(--green); }
+.fc-btn.sug { box-shadow: inset 0 0 0 1px var(--amber); }
+.fc-tag { position: absolute; top: 6px; right: 8px; font: 600 10px var(--cond); font-style: normal; text-transform: uppercase; color: var(--amber2); letter-spacing: .5px; }
+.fiche-type { display: flex; justify-content: space-between; align-items: center; margin: 0 -2px 6px; padding: 3px 4px 3px 8px; border-left: 4px solid var(--line3); background: var(--panel2);
+  font: 700 12px var(--cond); letter-spacing: .8px; }
+.fiche-type.ft-pompiers { border-left-color: var(--red); color: #ffb3b5; } .fiche-type.ft-police { border-left-color: var(--blue); color: var(--blue2); } .fiche-type.ft-secours { border-left-color: var(--green); color: var(--green2); }
+/* Radio : fins et retours notés discrètement */
+.rmsg.fin, .rmsg.retour, .rmsg.dispo { opacity: .6; }
+/* Disposition personnalisable */
+.splitter { position: absolute; z-index: 20; }
+.splitter.v { top: 4px; bottom: 4px; width: 8px; cursor: col-resize; }
+.splitter.h { height: 8px; cursor: row-resize; }
+.splitter:hover, body.resizing .splitter { background: #f0a02055; }
+body.resizing { cursor: col-resize; user-select: none; }
+body.resizing iframe, body.resizing #map { pointer-events: none; }
+.panel-mover { position: absolute; inset: 0; z-index: 1200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: grab;
+  background: #0c0d0fd9; border: 2px dashed var(--line3); color: #fff; text-align: center; padding: 10px; }
+.panel-mover b { font: 700 18px var(--cond); letter-spacing: 1.5px; text-transform: uppercase; }
+.panel-mover small { color: var(--muted); }
+.panel-mover.over { border-color: var(--amber); background: #3a2b0cdd; }
+.panel-mover.src { opacity: .4; }
+.layout-bar { position: fixed; left: 50%; bottom: calc(var(--sbar) + 12px); transform: translateX(-50%); z-index: 3000; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center;
+  max-width: calc(100vw - 30px); padding: 9px 14px; background: #1b1f24; border: 1px solid var(--amber); border-radius: 3px; box-shadow: 0 12px 30px #000c; }
+.lb-presets { display: flex; gap: 4px; flex-wrap: wrap; }
+@media (max-width: 900px) { .splitter, .panel-mover, .layout-bar { display: none !important; } }
 .fiche-blank-note { margin: 2px 0 10px; padding: 8px 10px; border: 1px dashed var(--line3); color: var(--muted); font-size: 12.5px; text-align: center; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; max-width: 100%; overflow-x: hidden; }
@@ -117,18 +154,18 @@ a.btn { display: inline-block; text-decoration: none; color: var(--txt); }
 /* ---------- Grille principale (ordinateur) ----------
    gauche : appels + radio | centre : communication + fiche | droite : carte + moyens */
 #desk { height: calc(100vh - var(--topbar) - var(--sbar)); height: calc(100dvh - var(--topbar) - var(--sbar)); display: grid; gap: 4px; padding: 4px;
-  grid-template-columns: minmax(250px, 19%) minmax(400px, 1.12fr) minmax(380px, 1fr);
-  grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: var(--t1, minmax(250px, 19%)) var(--t2, minmax(400px, 1.12fr)) var(--t3, minmax(380px, 1fr));
+  grid-template-rows: minmax(0, var(--tr1, 1.2fr)) minmax(0, var(--tr2, 1fr)); position: relative;
   grid-template-areas: 'queue center right' 'radio fiche right'; }
 #queue { grid-area: queue; } #center { grid-area: center; } #fiche { grid-area: fiche; } #right { grid-area: right; } #bottom { grid-area: radio; }
 /* écrans larges (dès 1280 px) : 4 colonnes pleine hauteur — appels+radio | communication | fiche | carte+moyens */
 @media (min-width: 1280px) {
-  #desk { grid-template-columns: minmax(215px, 15%) minmax(360px, 1fr) minmax(310px, .78fr) minmax(350px, .95fr);
-    grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr);
+  #desk { grid-template-columns: var(--c1, minmax(215px, 15%)) var(--c2, minmax(360px, 1fr)) var(--c3, minmax(310px, .78fr)) var(--c4, minmax(350px, .95fr));
+    grid-template-rows: minmax(0, var(--cr1, 1.1fr)) minmax(0, var(--cr2, 1fr));
     grid-template-areas: 'queue center fiche right' 'radio center fiche right'; }
 }
 @media (min-width: 1750px) {
-  #desk { grid-template-columns: 270px minmax(420px, 1.1fr) minmax(360px, .85fr) minmax(420px, 1fr); }
+  #desk { grid-template-columns: var(--c1, 270px) var(--c2, minmax(420px, 1.1fr)) var(--c3, minmax(360px, .85fr)) var(--c4, minmax(420px, 1fr)); }
 }
 @media (max-width: 1500px) and (min-width: 901px) { .op-card { display: none; } }
 @media (max-width: 1400px) and (min-width: 901px) { .top-right .lbl { display: none; } .inds { display: none; } .brand small { display: none; } }

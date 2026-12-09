@@ -5,7 +5,7 @@
 // L'adresse est recopiée telle que l'appelant l'a dite, mais reste à rechercher et valider sur la carte (c'est le cœur du métier).
 // Trois réglages : 'tout' (tout est noté), 'adresse' (seulement l'adresse : vous notez le reste vous-même,
 // et l'appelant patiente plus longtemps), 'rien'.
-import { bus } from './util.js';
+import { bus, norm } from './util.js';
 import { FACT_LABELS } from './dialogue.js';
 import { extractAddress } from './location.js';
 
@@ -95,7 +95,22 @@ export function fieldsFor(call, key, answer) {
     case 'breathing': { const v = respirationOf(answer); if (v) out.respiration = v; out._info = `Respiration : ${clean(answer)}`; break; }
     case 'bleeding': { const v = saignementOf(answer); if (v) out.saignement = v; out._info = `Saignement : ${clean(answer)}`; break; }
     case 'pain': case 'symptoms': out.douleur = clean(answer).replace(/\.$/, ''); break;
-    case 'history': case 'treatment': out.antecedents = clean(answer).replace(/\.$/, ''); break;
+    case 'history': out.antecedents = clean(answer).replace(/\.$/, ''); break;
+    case 'treatment': if (call.ticket.ficheType === 'secours') out.traitements = clean(answer).replace(/\.$/, ''); else out.antecedents = clean(answer).replace(/\.$/, ''); break;
+    case 'since': if (call.ticket.ficheType === 'police') out.heureFaits = clean(answer).replace(/\.$/, ''); else out.debut = clean(answer).replace(/\.$/, ''); break;
+    // fiche police
+    case 'suspect': out.auteurDesc = clean(answer).replace(/\.$/, ''); break;
+    case 'weapon': case 'shots': { const a = norm(answer || '');
+      const v = /pistolet|fusil|revolver|arme a feu|kalach|tir|coups? de feu|balle/.test(a) && !/\bnon\b|pas (de |d')?(arme|tir|coup)/.test(a) ? 'Arme à feu'
+        : /couteau|cutter|lame|machette/.test(a) ? 'Arme blanche (couteau…)' : /batte|barre|baton/.test(a) ? 'Objet contondant'
+          : /\bnon\b|pas d'arme|aucune|rien vu/.test(a) ? (key === 'weapon' ? 'Aucune' : '') : '';
+      if (v) out.arme = v; out._info = `${key === 'shots' ? 'Coups de feu' : 'Arme'} : ${clean(answer)}`; break; }
+    case 'fled': { const a = norm(answer || ''); if (/pas parti|toujours (la|ici|dedans)|encore (la|ici|dedans)/.test(a)) { out.fuiteMoyen = 'Toujours sur place'; out.faitsEtat = 'En cours'; break; } }
+      out.fuite = clean(answer).replace(/\.$/, ''); { const a = norm(answer || ''); out.fuiteMoyen = /voiture|vehicule|camionnette/.test(a) ? 'Voiture' : /scooter|moto|velo/.test(a) ? 'Deux-roues' : /pied|courant|couru/.test(a) ? 'À pied' : ''; } break;
+    case 'still_there': { const a = norm(answer || ''); if (/\boui\b|toujours|encore la|il est la/.test(a)) { out.faitsEtat = 'En cours'; out.fuiteMoyen = 'Toujours sur place'; } else if (/\bnon\b|parti/.test(a)) out.faitsEtat = 'Vient de se produire'; out._info = `Auteur sur place : ${clean(answer)}`; break; }
+    case 'hostages': out.otages = clean(answer).replace(/\.$/, ''); break;
+    case 'safe': { const a = norm(answer || ''); out.securite = /\boui\b|en securite|a l'abri|cache/.test(a) ? 'Oui' : /\bnon\b/.test(a) ? 'Non' : ''; break; }
+    case 'can_talk': { const a = norm(answer || ''); out.parler = /\boui\b|je peux/.test(a) ? 'Oui' : /\bnon\b|chuchot|pas fort/.test(a) ? 'Non' : ''; break; }
     case 'who': case 'vname': out.lien = clean(answer).replace(/^c'est /i, '').replace(/\.$/, ''); break;
     default: if (answer) out._info = `${FACT_LABELS[key] || key} : ${clean(answer)}`;
   }

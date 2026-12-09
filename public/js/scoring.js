@@ -146,6 +146,7 @@ export function evaluate(call) {
   if (call.ticket.gravite > 0) s10 += 0.2; else forgotten.push('Gravité non évaluée dans la fiche');
   // fiche détaillée : rappel de ce qui a été appris mais pas noté (sans retrait de points)
   const T = call.ticket;
+  if (!T.ficheType) forgotten.push('Type de fiche non choisi (pompiers, police ou secours médical)');
   if (call.revealed.has('conscious') && !T.conscience) forgotten.push('Fiche : état de conscience appris mais non noté');
   if (call.revealed.has('breathing') && !T.respiration) forgotten.push('Fiche : respiration apprise mais non notée');
   if (call.revealed.has('age') && !T.age) forgotten.push('Fiche : âge de la victime appris mais non noté');

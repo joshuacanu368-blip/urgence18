@@ -23,13 +23,16 @@ function setStatus(v, status, note = '') {
   bus.emit('vehicle:update', v);
 }
 
+const QUIET = new Set(['fin', 'retour', 'dispo']);
 export function radio(from, text, call, kind = 'info', extra = {}) {
-  // les alertes de caserne et les réponses du centre ne sont pas des messages à acquitter
-  const info = kind === 'alerte' || kind === 'cta';
-  const msg = { id: `R${G.radio.length + 1}`, t: Date.now(), from, text, callId: call?.id || null, callNum: call?.num || '', kind, ack: info, ...extra };
+  // les alertes de caserne et les réponses du centre ne sont pas des messages à acquitter ;
+  // les fins et les retours non plus : ils sont seulement notés à la radio, sans signal
+  // (on ne signale que les départs ; le reste s'entend si la voix radio est activée)
+  const info = ['alerte', 'cta', 'fin', 'retour', 'dispo'].includes(kind);
+  const msg = { id: `R${G.radio.length + 1}`, t: Date.now(), from, text, callId: call?.id || null, callNum: call?.num || '', kind, ack: info, quiet: QUIET.has(kind), ...extra };
   G.radio.push(msg);
   if (call && !info) { call.radioIds.push(msg.id); }
-  if (kind !== 'alerte') beep.radio();
+  if (!['alerte', ...QUIET].includes(kind)) beep.radio();
   bus.emit('radio', msg);
   return msg;
 }

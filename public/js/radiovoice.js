@@ -7,7 +7,7 @@ import { neuralReady, synthSegment, playRadio, squelch, stopRadio, radioVoiceFor
 import { parseVocal, voiceState } from './voice.js';
 import { audioState, dispatchTones } from './audio.js';
 
-export const radioVoice = { enabled: true };
+export const radioVoice = { enabled: false };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Sigles lus correctement (« V.S.A.V. », « F.P.T. »…)
