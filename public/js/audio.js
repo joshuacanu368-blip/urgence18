@@ -116,6 +116,51 @@ export function stationChime() {
 }
 export const unlockAudio =() => { try { ac().resume(); } catch {} };
 
+// Tonalité de retour d'appel (quand l'opérateur rappelle quelqu'un) : 440 Hz, 1,5 s toutes les 5 s
+let ringbackTimer = null;
+export function ringback(on) {
+  clearInterval(ringbackTimer); ringbackTimer = null;
+  if (!on || audioState.muted) return;
+  try { ac().resume(); } catch {}
+  const play = () => tone(440, 1.5, { gain: 0.035 });
+  play(); ringbackTimer = setInterval(play, 5000);
+}
+
+// Bruits de fond entendus au téléphone quand les secours arrivent (filtre « ligne téléphonique »)
+function lineOut(a, peak, at, dur, fadeIn = 0.6) {
+  const g = a.createGain(), t0 = a.currentTime + at;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak * (0.4 + audioState.volume), t0 + Math.min(fadeIn, dur * 0.6));
+  g.gain.setValueAtTime(peak * (0.4 + audioState.volume), t0 + dur - 0.6); g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+  g.connect(phoneLine(a));
+  return g;
+}
+// Sirène deux-tons qui approche (near = 0 : lointaine, 1 : tout près)
+export function phoneSiren(dur = 5, near = 0.5) {
+  if (audioState.muted) return 0;
+  try { ac().resume(); } catch {}
+  const a = ac(), g = lineOut(a, 0.03 + near * 0.07, 0, dur, dur * 0.7);
+  const o = a.createOscillator(); o.type = 'square';
+  const t0 = a.currentTime;
+  for (let t = 0, i = 0; t < dur; t += 0.5, i++) o.frequency.setValueAtTime(i % 2 ? 651 : 435, t0 + t);
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400 + near * 900;
+  o.connect(lp); lp.connect(g); o.start(t0); o.stop(t0 + dur + 0.05);
+  return dur * 1000;
+}
+// Hélicoptère : battements sourds des pales
+export function phoneRotor(dur = 5, near = 0.6) {
+  if (audioState.muted) return 0;
+  try { ac().resume(); } catch {}
+  const a = ac(), g = lineOut(a, 0.1 + near * 0.15, 0, dur, dur * 0.6);
+  const src = a.createBufferSource(); src.buffer = noiseBuffer(a); src.loop = true;
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+  const am = a.createGain(); am.gain.value = 0.15;
+  const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 17; lg.gain.value = 0.85;
+  lfo.connect(lg); lg.connect(am.gain);
+  src.connect(lp); lp.connect(am); am.connect(g);
+  const t0 = a.currentTime; src.start(t0); src.stop(t0 + dur + 0.05); lfo.start(t0); lfo.stop(t0 + dur + 0.05);
+  return dur * 1000;
+}
+
 // ---------------------------------------------------------------------------
 // Bruits humains synthétisés (souffle filtré + légère voix) : soupir, inspiration, sanglot…
 // Rien n'est téléchargé : tout est fabriqué ici, avec un filtre « ligne téléphonique ».

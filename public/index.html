@@ -23,7 +23,6 @@
       <span id="posteBadge" class="badge poste">POSTE 112</span>
       <span id="modeBadge" class="badge">—</span>
       <span id="clock" class="clock">--:--:--</span>
-      <button id="moneyBadge" class="badge money" title="Budget du centre — cliquez pour acheter des unités">—</button>
       <span class="inds">
         <span class="ind" id="indAI" title="Intelligence artificielle">IA</span>
         <span class="ind" id="indNet" title="Connexion Internet">NET</span>
@@ -67,6 +66,7 @@
           <div class="cb-actions">
             <button class="btn primary send-help" id="btnSendHelp" title="Assistant : adresse → motif → moyens, en 3 clics">Envoyer des secours</button>
             <button class="btn" id="btnHold">Attente</button>
+            <button class="btn hidden" id="btnRecall" title="Rappeler le requérant (l'appel en cours est mis en attente)">📞 Rappeler</button>
             <button class="btn danger" id="btnHangup">Raccrocher</button>
           </div>
         </div>
@@ -127,7 +127,6 @@
           <label class="chk"><input type="checkbox" id="onlyDispo"> Disponibles</label>
           <button class="btn primary sm" id="btnWizard" title="Assistant pas à pas">Assistant</button>
           <button class="btn sm" id="btnPropose" title="Proposer les moyens les plus proches selon la fiche">Proposition</button>
-          <button class="btn sm" id="btnShop" title="Acheter de nouvelles unités avec le budget du centre">Acheter</button>
         </div>
         <div id="fleetList" class="fleet-list"></div>
         <div class="engage-bar">

@@ -2,12 +2,12 @@
 import { bus, pick, chance, randInt, clamp, fill, sim } from './util.js';
 import { SCENARIOS, byId } from './data/scenarios.js';
 import { makeCaller, randomName } from './data/people.js';
-import { buildFleet, scenarioPostes, requiredFor, servicesOfKey, SERVICES } from './data/stations.js';
+import { buildFleet, scenarioPostes, requiredFor, servicesOfKey, SERVICES, VEHICLE_TYPES } from './data/stations.js';
 import { answer, spontaneous, introLine } from './dialogue.js';
 import { rephrase } from './ai.js';
 import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
 import { speak, stopSpeaking, voiceState } from './voice.js';
-import { setRing, beep } from './audio.js';
+import { setRing, beep, ringback, phoneSiren, phoneRotor } from './audio.js';
 import { decorate } from './emotion.js';
 import { neuralReady } from './neural.js';
 import { makeBilan } from './bilan.js';
@@ -83,7 +83,7 @@ async function chooseLocation(tpl, opts = {}) {
   try {
     const commune = opts.commune || tpl.commune;
     if (commune) return await randomAddress({ commune, type: tpl.lieu === 'rue' ? 'street' : 'housenumber' });
-    if (tpl.lieu === 'route') return await randomAddress({ rural: 1 });
+    if (tpl.lieu === 'route' || tpl.lieu === 'isole') return await randomAddress({ rural: 1 });
     if (tpl.lieu === 'eau') return await randomAddress(chance(0.6) ? { rural: 1 } : { type: 'street', rural: 0 });
     if (tpl.lieu === 'rue') return await randomAddress({ rural: 0, type: chance(0.6) ? 'housenumber' : 'street' });
     return await randomAddress({ type: 'housenumber', rural: 0 });
@@ -91,6 +91,7 @@ async function chooseLocation(tpl, opts = {}) {
 }
 
 function chooseLocMode(tpl, caller, loc) {
+  if (tpl.lieu === 'isole') return 'isolated'; // colline, marais, mas perdu : seule la position GPS aide
   if (tpl.lieu === 'route') return chance(0.8) ? 'road' : 'isolated';
   if (tpl.lieu === 'eau') return loc.rural ? (chance(0.5) ? 'isolated' : 'road') : 'partial';
   if (tpl.lieu === 'erp') return 'full';
@@ -245,6 +246,7 @@ export function resume(id) {
 
 export function hangup(id) {
   const call = callById(id);
+  if (call?.status === 'calling') { cancelCallBack(id); return; }
   if (!call || !['active', 'hold'].includes(call.status)) return;
   call.status = 'ended';
   call.endAt = Date.now();
@@ -254,6 +256,55 @@ export function hangup(id) {
   makeBilan(call); // bilan enregistré automatiquement
   bus.emit('call:update', call);
   maybeFinish(call);
+}
+
+// ------------------------------------------------------------------
+// Rappeler le requérant (adresse à vérifier, secours qui ne trouvent pas…).
+// L'appel en cours est mis en attente pendant qu'on rappelle l'autre personne.
+// ------------------------------------------------------------------
+export const canCallBack = (c) => c && !c.closedAt && ['ended', 'missed'].includes(c.status) && c.pickupAt;
+export function callBack(id) {
+  const call = callById(id);
+  if (!canCallBack(call)) return false;
+  const cur = G.calls.find((c) => c.status === 'active' && c.id !== id);
+  if (cur) hold(cur.id, true);
+  call.status = 'calling';
+  call.ficheDone = false; // l'affaire revient dans la téléphonie, avec sa fiche
+  call.recalls = (call.recalls || 0) + 1;
+  G.activeId = call.id;
+  addLine(call, 'sys', `📞 Rappel du requérant au ${call.caller.phone}…`);
+  ringback(true);
+  bus.emit('call:update', call);
+  const noAnswer = call.recalls === 1 && chance(0.12); // parfois, il ne répond pas tout de suite
+  call.recallTimer = setTimeout(() => {
+    if (call.status !== 'calling') return;
+    ringback(false);
+    if (noAnswer) {
+      call.status = 'ended';
+      addLine(call, 'sys', 'Pas de réponse : messagerie du requérant. Réessayez dans un instant.');
+      bus.emit('notify', { kind: 'warn', text: `${call.caller.phone} ne répond pas. Rappelez-le un peu plus tard.` });
+      bus.emit('call:update', call); return;
+    }
+    call.status = 'active';
+    call.recalledAt = Date.now();
+    beep.pickup();
+    addLine(call, 'sys', 'Le requérant a décroché.');
+    const lost = call.flags.wrongPlace && !call.flags.foundPlace;
+    const line = lost ? pick(['Allô ? Oui ! Ils sont où les secours ? Je vois personne !', 'Allô ? Personne n\'est arrivé ici, vous les avez envoyés où ?'])
+      : call.onSceneAt ? pick(['Allô ? Oui, les secours sont avec nous.', 'Oui allô ? Ils sont là, oui.'])
+        : pick(['Allô ? Oui, c\'est moi qui ai appelé.', 'Allô ? Oui ? Ils arrivent ?', 'Oui, allô ? C\'est les secours ?']);
+    callerSays(call, line, { emotion: { annoyed: lost } });
+    bus.emit('call:update', call);
+  }, (noAnswer ? randInt(14, 18) : randInt(4, 9)) * 1000);
+  return true;
+}
+export function cancelCallBack(id) {
+  const call = callById(id);
+  if (!call || call.status !== 'calling') return;
+  clearTimeout(call.recallTimer); ringback(false);
+  call.status = 'ended';
+  addLine(call, 'sys', 'Rappel annulé.');
+  bus.emit('call:update', call);
 }
 
 export function select(id) { G.activeId = id; bus.emit('call:select', callById(id)); }
@@ -361,7 +412,7 @@ function tickCall(call, now) {
 }
 
 // Au téléphone : un appel sonne, est en cours ou en attente
-export const phoneBusy = () => G.calls.some((c) => ['ringing', 'active', 'hold'].includes(c.status));
+export const phoneBusy = () => G.calls.some((c) => ['ringing', 'active', 'hold', 'calling'].includes(c.status));
 const PHONE_BREATH = 8000; // petit répit après avoir raccroché
 
 let lastTick = Date.now();
@@ -406,19 +457,23 @@ export function locateCaller(call) {
   call.geoloc = { pending: true, askedAt: Date.now() };
   addLine(call, 'sys', '📡 Demande de géolocalisation du téléphone envoyée…');
   bus.emit('call:geoloc', call);
-  const outside = ['road', 'isolated'].includes(call.locMode) || ['rue', 'route', 'eau'].includes(call.tpl.lieu);
+  const outside = ['road', 'isolated'].includes(call.locMode) || ['rue', 'route', 'eau', 'isole'].includes(call.tpl.lieu);
   const old = call.caller.profile === 'agee' ? chance(0.4) : chance(0.12); // vieux téléphone : pas de GPS
   let source, acc;
   if (old) { source = 'antenne relais'; acc = randInt(6, 20) * 100; }
   else if (outside) { source = 'GPS'; acc = randInt(5, 30); }
   else if (chance(0.6)) { source = 'Wi-Fi + GPS'; acc = randInt(15, 60); }
   else { source = 'GPS (à l\'intérieur)'; acc = randInt(40, 150); }
-  // le point donné tombe quelque part dans le cercle, pas forcément au centre
-  const r = acc * Math.sqrt(Math.random()) * 0.8, a = Math.random() * 2 * Math.PI;
+  // le point donné tombe quelque part dans le cercle, pas forcément au centre…
+  let r = acc * Math.sqrt(Math.random()) * 0.8;
+  // … sauf parfois : mauvais point GPS (reflets sur les immeubles, téléphone qui garde une ancienne position).
+  // La précision affichée a l'air bonne, mais le point est loin : seul l'appelant peut confirmer l'adresse.
+  if (!old && chance(0.25)) { r = randInt(700, 2500); call.geoloc.bad = true; }
+  const a = Math.random() * 2 * Math.PI;
   const lat = call.loc.lat + (r * Math.cos(a)) / 111320;
   const lon = call.loc.lon + (r * Math.sin(a)) / (111320 * Math.cos((call.loc.lat * Math.PI) / 180));
   setTimeout(() => {
-    call.geoloc = { lat, lon, acc, source, at: Date.now() };
+    call.geoloc = { lat, lon, acc, source, at: Date.now(), bad: !!call.geoloc?.bad };
     addLine(call, 'sys', `📡 Position du téléphone reçue (${source}) : ${lat.toFixed(5)}, ${lon.toFixed(5)} — précision ±${acc >= 1000 ? `${(acc / 1000).toFixed(1)} km` : `${acc} m`}.`);
     call.ticket.infos = (call.ticket.infos ? call.ticket.infos + '\n' : '') + `Géolocalisation du téléphone (${source}) : ±${acc} m`;
     beep.radio?.();
@@ -492,9 +547,34 @@ function scheduleWave(call) {
 }
 
 // Les secours arrivent : l'appelant caché le dit (et peut reparler normalement)
-bus.on('call:onscene', ({ call }) => {
-  if (!call.tpl.arrivalSay) return;
-  setTimeout(() => { if (call.status === 'active') callerSays(call, spontaneous(call, call.tpl.arrivalSay), { emotion: { relieved: true } }); }, 1500);
+// Si on est en ligne avec l'appelant : on entend la sirène (ou l'hélicoptère) au téléphone, puis il prévient.
+const onLine = (call) => call.status === 'active' && G.activeId === call.id;
+const WHO = { pompiers: 'les pompiers', samu: 'le SAMU', police: 'la police' };
+function arrivalNoise(v, near) {
+  if (v?.type === 'HELI') return phoneRotor(near > 0.7 ? 5 : 4, near);
+  return phoneSiren(near > 0.7 ? 4.5 : 5, near);
+}
+bus.on('call:onscene', ({ call, v }) => {
+  if (!onLine(call)) return;
+  const wrong = call.flags.wrongPlace && !call.flags.foundPlace;
+  const ms = wrong ? phoneSiren(5, 0.2) : arrivalNoise(v, 1);
+  const who = v?.type === 'HELI' ? 'l\'hélicoptère' : WHO[VEHICLE_TYPES[v?.type]?.service] || 'les secours';
+  const line = wrong ? pick(['J\'entends une sirène… mais elle s\'éloigne ! Ils sont pas venus ici !', 'Les secours sont où ? J\'entends des sirènes au loin, mais personne ici !'])
+    : call.tpl.arrivalSay ? spontaneous(call, call.tpl.arrivalSay)
+      : v?.type === 'HELI' ? pick(['L\'hélicoptère est là ! Il se pose à côté !', 'J\'entends l\'hélicoptère, il arrive au-dessus de nous !'])
+        : pick([`Ça y est, ${who} sont là ! Ils arrivent !`, `Ils sont là ! Je vois ${who} !`, `Les secours viennent d'arriver, merci ! Je vais leur ouvrir.`]);
+  setTimeout(() => { if (onLine(call)) callerSays(call, line, { emotion: { relieved: !wrong, annoyed: wrong } }); }, Math.min(ms, 3500));
+});
+// Sirène qui approche : quelques secondes avant l'arrivée, l'appelant l'entend
+bus.on('tick', (now) => {
+  for (const call of G.calls) {
+    if (call.flags.sirenHeard || call.onSceneAt || !onLine(call) || !call.engaged.length) continue;
+    const v = call.engaged.map(fleet.vehicle).find((x) => x?.status === 'route' && x.eta && x.eta - now < 14000 && x.eta - now > 4000);
+    if (!v) continue;
+    call.flags.sirenHeard = true;
+    arrivalNoise(v, 0.35);
+    setTimeout(() => { if (onLine(call) && !call.onSceneAt) callerSays(call, v.type === 'HELI' ? 'J\'entends un hélicoptère ! C\'est pour nous ?' : pick(['J\'entends des sirènes ! C\'est eux ?', 'Attendez… j\'entends la sirène, ils arrivent je crois !']), { emotion: { relieved: true } }); }, 2500);
+  }
 });
 
 // Fin d'affaire : communication terminée ET intervention terminée (ou jamais engagée)
@@ -507,7 +587,8 @@ export function maybeFinish(call) {
 
 export function close(call, reason = '') {
   if (call.closedAt) return;
-  if (['active', 'hold'].includes(call.status)) { call.status = 'ended'; call.endAt = Date.now(); }
+  if (call.status === 'calling') { clearTimeout(call.recallTimer); ringback(false); }
+  if (['active', 'hold', 'calling'].includes(call.status)) { call.status = 'ended'; call.endAt = Date.now(); }
   if (!call.bilan) makeBilan(call);
   call.closedAt = Date.now();
   call.closeReason = reason;

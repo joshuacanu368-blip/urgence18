@@ -102,6 +102,8 @@ export const STATIONS_DEF = [
   { id: 'HOP', nom: 'SAMU – SMUR d\'Arles (fictif)', commune: 'Arles', lat: 43.6650, lon: 4.6330, smur: true, service: 'samu', vehicles: ['SMUR', 'SMUR', 'AMBU', 'AMBU'] },
   { id: 'HTA', nom: 'SMUR de Tarascon (fictif)', commune: 'Tarascon', lat: 43.8040, lon: 4.6580, smur: true, service: 'samu', vehicles: ['SMUR', 'AMBU'] },
   { id: 'HMA', nom: 'SAMU 13 – Marseille, renforts et Hélismur (fictif)', commune: 'Marseille', lat: 43.2900, lon: 5.4000, smur: true, service: 'samu', vehicles: ['SMUR', 'SMUR', 'HELI'] },
+  { id: 'HNI', nom: 'Hélismur de Nîmes, base hélicoptère du SAMU 30 (fictif)', commune: 'Nîmes', lat: 43.8330, lon: 4.3700, smur: true, service: 'samu', vehicles: ['HELI', 'SMUR'] },
+  { id: 'HAV', nom: 'Hélismur d\'Avignon, base hélicoptère du SAMU 84 (fictif)', commune: 'Avignon', lat: 43.9180, lon: 4.8130, smur: true, service: 'samu', vehicles: ['HELI', 'SMUR'] },
   { id: 'PAR', nom: 'Commissariat d\'Arles (fictif)', commune: 'Arles', lat: 43.6795, lon: 4.6310, service: 'police', vehicles: ['PS', 'PS', 'PS', 'BAC', 'BAC'] },
   { id: 'PTA', nom: 'Commissariat de Tarascon (fictif)', commune: 'Tarascon', lat: 43.8065, lon: 4.6620, service: 'police', vehicles: ['PS', 'PS', 'BAC'] },
   { id: 'GSM', nom: 'Brigade de gendarmerie de Saint-Martin-de-Crau (fictif)', commune: 'Saint-Martin-de-Crau', lat: 43.6385, lon: 4.8150, service: 'police', vehicles: ['GEND', 'GEND', 'PSIG'] },

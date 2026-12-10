@@ -171,27 +171,56 @@ function arrive(v, call) {
   setStatus(v, 'lieux', 'Arrivée sur les lieux');
   const distErr = haversine(v.pos, [call.loc.lat, call.loc.lon]);
   radio(v.id, `${v.id}, arrivé sur les lieux.`, call, 'arrivee');
-  if (!call.onSceneAt) {
-    call.onSceneAt = Date.now();
-    call.phase = 'sur les lieux';
-    bus.emit('call:onscene', { call, v });
-    // Mauvaise localisation : l'équipage ne trouve pas
-    if (distErr > 400) {
-      call.flags.wrongPlace = true;
-      v.timer = { at: Date.now() + realMs(40), fn: () => radio(v.id, `Rien constaté à l'adresse indiquée (écart d'environ ${fmtDist(distErr)}). Nous recherchons… merci de recontacter le requérant.`, call, 'info') };
-      // l'équipage finit par trouver (repositionnement automatique vers le vrai lieu)
-      setTimeout(() => {
-        drive(v, [call.loc.lat, call.loc.lon], { urgent: true, onArrive: () => { radio(v.id, `${v.id}, lieu réel trouvé, nous sommes sur place.`, call, 'arrivee'); startScene(v, call); } });
-        setStatus(v, 'route', 'Recherche du lieu');
-      }, realMs(90));
-      return;
+  // Mauvaise localisation (adresse fausse, mauvais point GPS…) : l'équipage ne trouve personne.
+  // Il attend que l'opérateur rappelle le requérant et valide la bonne adresse ; sinon il finit par chercher seul (long).
+  if (distErr > 400 && !call.flags.foundPlace) {
+    const first = !call.flags.wrongPlace;
+    call.flags.wrongPlace = true;
+    call.lostUnits = [...new Set([...(call.lostUnits || []), v.id])];
+    if (!call.onSceneAt) { call.onSceneAt = Date.now(); call.phase = 'lieu introuvable'; bus.emit('call:onscene', { call, v }); }
+    if (first) {
+      v.timer = { at: Date.now() + realMs(35), fn: () => {
+        radio(v.id, `Rien constaté à l'adresse indiquée, personne sur place. Merci de recontacter le requérant pour avoir l'adresse exacte.`, call, 'info', { recall: true });
+        bus.emit('notify', { kind: 'warn', text: `Affaire ${call.num} : les secours ne trouvent pas le lieu. Rappelez le requérant (${call.caller.phone}) et validez la bonne adresse.` });
+      } };
+      call.selfFindTimer = setTimeout(() => findRealPlace(call, 'self'), realMs(420));
     }
+    return;
+  }
+  if (!call.onSceneAt || call.flags.wrongPlace && !call.flags.sceneStarted) {
+    call.onSceneAt ||= Date.now();
+    call.phase = 'sur les lieux';
+    if (!call.flags.wrongPlace) bus.emit('call:onscene', { call, v });
+    else if (call.flags.foundPlace) bus.emit('call:onscene', { call, v });
+    call.flags.sceneStarted = true;
     startScene(v, call);
   } else {
     if (call.sceneEndAt && Date.now() > call.sceneEndAt) { goHome(v, call, 'Moyen non nécessaire, retour.'); return; }
     v.timer = { at: Date.now() + realMs(30), fn: () => setStatus(v, 'intervention') };
   }
 }
+
+// Bonne adresse retrouvée : soit l'opérateur a validé une nouvelle localisation, soit l'équipage a cherché seul.
+function findRealPlace(call, how) {
+  if (!call.flags.wrongPlace || call.flags.foundPlace || call.closedAt) return;
+  const to = how === 'self' ? [call.loc.lat, call.loc.lon] : [call.location.lat, call.location.lon];
+  if (how !== 'self' && haversine(to, [call.loc.lat, call.loc.lon]) > 400) {
+    radio(call.lostUnits?.[0] || `Centre ${G.poste}`, 'Nouvelle adresse reçue… toujours personne à cet endroit. Vérifiez encore avec le requérant.', call, 'info', { recall: true });
+    return;
+  }
+  call.flags.foundPlace = true;
+  clearTimeout(call.selfFindTimer);
+  call.phase = 'engagé';
+  for (const id of call.engaged) {
+    const v = vehicle(id);
+    if (!v || !['lieux', 'route', 'intervention'].includes(v.status) || v.callId !== call.id) continue;
+    setStatus(v, 'route', how === 'self' ? 'Recherche du lieu' : 'Nouvelle adresse');
+    v.timer = null;
+    drive(v, to, { urgent: true, onArrive: () => arrive(v, call) });
+  }
+  radio(call.lostUnits?.[0] || `Centre ${G.poste}`, how === 'self' ? 'Après recherches, lieu réel localisé, nous nous y rendons.' : 'Bien reçu la nouvelle adresse, nous faisons route.', call, 'info');
+}
+bus.on('call:location', (call) => { if (call.flags.wrongPlace && !call.flags.foundPlace) findRealPlace(call, 'operator'); });
 
 function startScene(v, call) {
   const tpl = call.tpl;

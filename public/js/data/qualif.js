@@ -13,6 +13,7 @@ export const QUALIF = {
     'Voie publique': ['Accident de circulation', 'Malaise sur la voie publique', 'Chute sur la voie publique'],
     'Lieux publics': ['Malaise dans un lieu public', 'Blessé dans un lieu public', 'Détresse psychologique'],
     'Milieu aquatique': ['Personne en difficulté dans l\'eau', 'Noyade'],
+    'Milieu naturel / isolé': ['Personne blessée en milieu isolé', 'Malaise en lieu isolé'],
     'Travail': ['Accident du travail'],
   },
   'Opérations diverses': {
@@ -65,7 +66,7 @@ export const BASE_MOYENS = {
   'Détresse psychologique': { VSAV: 1 }, 'Accident de circulation': { VSAV: 1, VSR: 1, FPT: 1 },
   'Malaise sur la voie publique': { VSAV: 1 }, 'Chute sur la voie publique': { VSAV: 1 },
   'Malaise dans un lieu public': { VSAV: 1 }, 'Blessé dans un lieu public': { VSAV: 1 },
-  'Personne en difficulté dans l\'eau': { VSAV: 1, VPL: 1 }, 'Noyade': { VSAV: 1, VPL: 1, SMUR: 1 }, 'Accident du travail': { VSAV: 1 },
+  'Personne en difficulté dans l\'eau': { VSAV: 1, VPL: 1 }, 'Noyade': { VSAV: 1, VPL: 1, SMUR: 1 }, 'Accident du travail': { VSAV: 1 }, 'Personne blessée en milieu isolé': { VSAV: 1, HELI: 1 }, 'Malaise en lieu isolé': { VSAV: 1, HELI: 1 },
   'Accident de circulation (dégâts matériels)': { VSR: 1 }, 'Arbre tombé': { VTU: 1 }, 'Obstacle sur la chaussée': { VTU: 1 },
   'Inondation': { VTU: 1 }, 'Fuite d\'eau': { VTU: 1 }, 'Animal en difficulté': { VTU: 1 }, 'Nid d\'insectes': { VTU: 1 },
   'Personne bloquée': { VTU: 1 }, 'Ouverture de porte': { VTU: 1 }, 'Risque électrique': { FPT: 1, VL: 1 }, 'Fuite de gaz': { FPT: 1, VL: 1 },

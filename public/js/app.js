@@ -1,6 +1,6 @@
 // URGENCE 18 — interface : relie téléphonie, conversation, voix, localisation, carte, moyens, radio, notation.
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
-import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh } from './game.js';
+import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack } from './game.js';
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account } from './auth.js';
@@ -109,7 +109,7 @@ function renderProfile() {
 bus.on('profile', renderProfile);
 
 // Budget et achats d'unités
-function renderMoney() { const b = $('#moneyBadge'); if (b) b.textContent = fmtMoney(money()); const s = $('#btnShop'); if (s) s.textContent = `Acheter (${fmtMoney(money())})`; }
+function renderMoney() { /* boutique retirée (v2.7) */ }
 function openShop() {
   showModal(el('div', {}, el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'), shopView(() => { renderFleet(); renderStations(); M.drawStations(); renderMoney(); })));
 }
@@ -191,7 +191,7 @@ function uiSecond() {
 // =====================================================================
 // Appels
 // =====================================================================
-const ST_LABEL = { ringing: 'SONNE', active: 'EN LIGNE', hold: 'EN ATTENTE', ended: 'TERMINÉ', missed: 'PERDU' };
+const ST_LABEL = { ringing: 'SONNE', active: 'EN LIGNE', hold: 'EN ATTENTE', ended: 'TERMINÉ', missed: 'PERDU', calling: 'APPEL SORTANT' };
 function callTimerText(c) {
   if (c.status === 'ringing') return `⏱ ${fmtDuration((Date.now() - c.ringStart) / 1000)}`;
   if (c.status === 'hold') return `⏸ ${fmtDuration((Date.now() - c.holdAt) / 1000)}`;
@@ -218,6 +218,8 @@ function renderCalls() {
     if (c.status === 'ringing') btns.append(el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); doPickup(c.id); } }, 'Décrocher'));
     if (c.status === 'active') btns.append(el('button', { class: 'btn warn sm', onclick: (e) => { e.stopPropagation(); hold(c.id); } }, 'Attente'), el('button', { class: 'btn danger sm', onclick: (e) => { e.stopPropagation(); hangup(c.id); } }, 'Raccrocher'));
     if (c.status === 'hold') btns.append(el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); resume(c.id); autoMic(); } }, 'Reprendre'), el('button', { class: 'btn danger sm', onclick: (e) => { e.stopPropagation(); hangup(c.id); } }, 'Raccrocher'));
+    if (canCallBack(c)) btns.append(el('button', { class: 'btn sm', title: 'Rappeler le requérant (l\'appel en cours sera mis en attente)', onclick: (e) => { e.stopPropagation(); doCallBack(c.id); } }, '📞 Rappeler'));
+    if (c.status === 'calling') btns.append(el('button', { class: 'btn danger sm', onclick: (e) => { e.stopPropagation(); cancelCallBack(c.id); } }, 'Annuler le rappel'));
     if (c.status === 'ended' && !c.closedAt && !c.engaged.length) btns.append(el('button', { class: 'btn sm', title: 'Clôturer sans engagement', onclick: (e) => { e.stopPropagation(); close(c, 'sans suite'); } }, 'Clôturer'));
     const who = c.pickupAt ? `${c.caller.prenom} ${c.caller.nom}` : 'Appelant inconnu';
     box.append(el('div', { class: `call ${state} ${c.id === G.activeId ? 'sel' : ''}`, dataset: { id: c.id }, onclick: () => { select(c.id); } },
@@ -238,7 +240,9 @@ function renderCallerBar() {
   $('#cbProfile').textContent = `${c.caller.profileLabel} · ${ST_LABEL[c.status] || ''}${c.closedAt ? ' · clôturé' : ''}`;
   $('#btnHold').textContent = c.status === 'hold' ? 'Reprendre' : 'Attente';
   $('#btnHold').disabled = !['active', 'hold'].includes(c.status);
-  $('#btnHangup').disabled = !['active', 'hold'].includes(c.status);
+  $('#btnHangup').disabled = !['active', 'hold', 'calling'].includes(c.status);
+  $('#btnHangup').textContent = c.status === 'calling' ? 'Annuler le rappel' : 'Raccrocher';
+  $('#btnRecall').classList.toggle('hidden', !canCallBack(c));
   $('#stressFill').style.width = `${Math.round(c.stress)}%`;
 }
 
@@ -412,6 +416,7 @@ function updateBadges() {
 }
 bus.on('goto-loc', () => { if (isMobile()) setView('conv'); document.querySelector('[data-tab="loc"]').click(); });
 bus.on('radio', () => { if (isMobile() && document.body.dataset.view !== 'radio') $('#mbRadio').classList.remove('hidden'); });
+function doCallBack(id) { unlockAudio(); if (callBack(id)) { autoMic(); if (isMobile()) setView('conv'); toast('Rappel en cours… l\'appel précédent est en attente.', 'ok'); } }
 function doPickup(id) { unlockAudio(); pickup(id); autoMic(); if (isMobile()) setView('conv'); }
 
 // =====================================================================
@@ -635,6 +640,7 @@ function renderInterventions() {
       el('div', { style: 'display:flex;justify-content:space-between' }, el('b', {}, `${c.num} — ${c.ticket.motif || 'Non qualifié'}`), el('span', { class: 'muted' }, c.phase)),
       el('small', { class: 'muted' }, c.location?.label || ''),
       el('div', { class: 'vs' }, ...c.engaged.map((id) => { const v = fleet.vehicle(id); return el('span', { class: 'vchip', style: `background:${STATUS[v.status].color}`, title: STATUS[v.status].label }, `${v.id}${v.move && v.eta ? ' ' + fmtDuration((v.eta - Date.now()) / 1000) : ''}`); })),
+      canCallBack(c) ? el('div', { class: 'i-fiche' }, el('button', { class: 'btn sm', onclick: (e) => { e.stopPropagation(); doCallBack(c.id); } }, '📞 Rappeler le requérant'), c.flags.wrongPlace && !c.flags.foundPlace ? el('span', { class: 'warn-txt small' }, ' lieu introuvable : vérifiez l\'adresse') : null) : null,
       !done && fleet.unitsToInform(c).length ? el('div', { class: 'i-fiche' }, el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); sendFiche(c); } }, c.ficheSent ? '📻 Renvoyer la fiche à jour' : '📻 Transmettre la fiche aux engins'), c.ficheSent ? el('span', { class: 'muted small' }, ` transmise à ${fmtTime(c.ficheSent.at)}`) : null) : null,
       ...c.renforts.filter((r) => !r.decision).map((r) => el('div', { class: 'rf-inline' }, el('span', {}, `Renfort demandé : ${Object.entries(r.types).map(([t, n]) => `${n} ${t}`).join(', ')}`), renfortButtons(c, r)))));
   }
@@ -685,6 +691,7 @@ function radioRow(m) {
     el('span', { class: 'dim' }, fmtTime(m.t)), el('span', { class: 'who', title: m.from }, m.from),
     el('span', { class: 'txt' }, `${m.callNum ? `[${m.callNum}] ` : ''}${m.text}`),
     rf?.r ? renfortButtons(rf.c, rf.r)
+      : m.recall && canCallBack(callById(m.callId)) ? el('span', {}, el('button', { class: 'btn sm', onclick: (e) => { e.stopPropagation(); if (!m.ack) fleet.ackRadio(m.id); doCallBack(m.callId); } }, '📞 Rappeler'), m.ack ? null : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'))
       : m.ack ? el('span', { class: 'acked' }, m.kind === 'alerte' || m.kind === 'cta' ? '' : 'reçu') : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'));
 }
 function renderRadio() {
@@ -728,7 +735,7 @@ async function onClosed(call) {
   }
   const news = await P.recordMission({ ...res, errors: res.errors });
   res.news = news;
-  notify({ kind: 'ok', text: `Affaire ${call.num} clôturée : ${res.note}/20 · +${fmtMoney(res.gain)}` });
+  notify({ kind: 'ok', text: `Affaire ${call.num} clôturée : ${res.note}/20` });
   renderHistory(); renderCalls();
   evalQueue.push({ call, res });
   if ($('#modal').classList.contains('hidden')) showNextEval();
@@ -743,7 +750,7 @@ function showEval(call, r) {
       el('div', { class: `big-note note ${noteCls(r.note)}` }, `${r.note}`),
       el('div', {}, el('h2', {}, `${r.titre}`), el('div', { class: 'muted' }, `Affaire ${call.num} · ${r.adresse} · appelant : ${r.profil}`),
         el('div', { class: 'muted' }, `Temps de traitement : ${fmtDuration(r.total)} · communication ${fmtDuration(r.duration)} · moyens : ${r.engaged.join(', ') || 'aucun'}`),
-        el('div', { style: 'margin-top:4px;color:var(--cyan)' }, `+${r.news?.xp ?? r.xp} XP`), r.gain ? el('div', { style: 'margin-top:2px;color:var(--green)' }, `+${fmtMoney(r.gain)} pour le centre`) : null)),
+        el('div', { style: 'margin-top:4px;color:var(--cyan)' }, `+${r.news?.xp ?? r.xp} XP`))),
     el('h3', {}, 'Détail de la note'),
     ...r.crit.map((c) => el('div', { class: 'crit' }, el('span', {}, c.label), el('div', { class: 'bar' }, el('i', { style: `width:${(c.score / c.max) * 100}%;background:${c.score >= 1.5 ? 'var(--green)' : c.score >= 1 ? 'var(--yellow)' : 'var(--red)'}` })), el('b', {}, `${c.score}/${c.max}`), el('small', {}, c.detail))),
     el('div', { class: 'cols3' },
@@ -1124,6 +1131,7 @@ function bindUI() {
   window.addEventListener('resize', () => M.refreshSize());
   $('#btnHold').addEventListener('click', () => { const c = activeCall(); if (!c) return; c.status === 'hold' ? resume(c.id) : hold(c.id); });
   $('#btnHangup').addEventListener('click', () => { const c = activeCall(); if (c) hangup(c.id); });
+  $('#btnRecall').addEventListener('click', () => { const c = activeCall(); if (c) doCallBack(c.id); });
   $('#locForm').addEventListener('submit', (e) => { e.preventDefault(); $('#locQuery').dataset.auto = '0'; runSearch($('#locQuery').value); });
   $('#locQuery').addEventListener('input', () => { $('#locQuery').dataset.auto = '0'; });
   $('#typeFilter').addEventListener('change', renderFleet);
@@ -1147,8 +1155,6 @@ function bindUI() {
   bus.on('layout', () => M.refreshSize());
   $('#btnPause').addEventListener('click', togglePause);
   $('#btnRadioVoice').addEventListener('click', toggleRadioVoice);
-  $('#btnShop').addEventListener('click', openShop);
-  $('#moneyBadge').addEventListener('click', openShop);
   $('#btnCallNow').addEventListener('click', () => { unlockAudio(); if (!G.mode) { toast('Lancez d\'abord une mission (🎬).', 'warn'); return; } if (G.mode !== 'libre') { G.mode = 'libre'; } if (G.callsPaused) pauseLabel('❚❚', 'Pause'); callNow(); });
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && G.mode) { hideModal(); showNextEval(); } });
   document.addEventListener('keydown', (e) => {
