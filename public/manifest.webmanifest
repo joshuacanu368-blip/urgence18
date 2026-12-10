@@ -3,7 +3,7 @@
   "short_name": "URGENCE 18 v2",
   "description": "Simulateur pédagogique et fictif d'opérateur de traitement de l'alerte des sapeurs-pompiers.",
   "lang": "fr",
-  "id": "./",
+  "id": "/urgence18/v2/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
