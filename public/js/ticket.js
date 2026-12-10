@@ -169,6 +169,12 @@ function transmission(call) {
     el('div', { class: 'ft-row' }, el('b', {}, 'Conseils donnés : '), advice.length ? advice.join(' · ') : el('span', { class: 'muted' }, 'aucun pour l\'instant')),
     el('div', { class: 'ft-row' }, el('b', {}, 'Moyens engagés : '), call.engaged.length ? call.engaged.join(', ') : el('span', { class: 'muted' }, 'aucun')),
     el('div', { class: 'ft-row' }, el('b', {}, 'Services informés : '), informed.length ? informed.join(', ') : el('span', { class: 'muted' }, 'aucun')),
+    el('div', { class: 'ft-row' }, el('b', {}, 'Fiche aux engins : '), call.ficheSent
+      ? `transmise à ${fmtTime(call.ficheSent.at)} (${call.ficheSent.units.join(', ')})${call.ficheSent.n > 1 ? ` · ${call.ficheSent.n} envois` : ''}`
+      : el('span', { class: 'muted' }, call.engaged.length ? 'pas encore transmise' : 'engagez d\'abord des moyens')),
+    call.engaged.length ? el('div', { class: 'ft-actions' },
+      el('button', { type: 'button', class: 'btn ok', title: 'Envoie par radio aux engins en route tout ce qui est noté dans la fiche (adresse, digicode, état de la victime, dangers…)', onclick: () => bus.emit('fiche:transmit', call) },
+        call.ficheSent ? '📻 Renvoyer la fiche à jour aux engins' : '📻 Transmettre la fiche aux engins en route')) : null,
     el('div', { class: 'ft-actions' },
       el('button', { type: 'button', class: 'btn primary', disabled: !canClose || null, title: canClose ? '' : 'Raccrochez d\'abord la communication', onclick: () => bus.emit('fiche:done', call) }, 'Fiche terminée — nouvelle fiche'),
       el('span', { class: 'muted small' }, canClose ? 'L\'intervention continue dans l\'onglet Interventions.' : 'Disponible une fois la communication raccrochée.')));

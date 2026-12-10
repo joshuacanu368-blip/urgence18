@@ -1,7 +1,7 @@
 // Sons synthétisés localement (Web Audio) : sonnerie française, bips radio, alertes. Aucun fichier externe.
 let ctx;
 const ac = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
-export const audioState = { volume: 0.5, muted: false };
+export const audioState = { volume: 0.5, muted: false, ringSound: 'console', caserneSound: 'alarme' };
 
 function tone(freqs, dur, { type = 'sine', gain = 0.12, at = 0 } = {}) {
   if (audioState.muted) return;
@@ -22,10 +22,23 @@ function tone(freqs, dur, { type = 'sine', gain = 0.12, at = 0 } = {}) {
 // Sonnerie : 440 Hz modulée, 1,5 s de sonnerie / 3,5 s de silence (cadence française).
 // Si l'opérateur est déjà en ligne : simple « double bip » discret de signal d'appel (comme un téléphone en double appel).
 let ringTimer = null, ringMode = null;
+// Sonneries du téléphone, au choix dans les Réglages
+export const RING_SOUNDS = {
+  console: { label: 'Console de CTA (trille électronique)', every: 2600, play: () => {
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 8; i++) tone(i % 2 ? 1180 : 940, 0.06, { type: 'triangle', gain: 0.06, at: r * 0.75 + i * 0.065 }); } },
+  classique: { label: 'Téléphone classique', every: 3000, play: () => { for (let i = 0; i < 30; i++) tone([440, 480], 0.045, { type: 'square', gain: 0.05, at: i * 0.05 }); } },
+  bureau: { label: 'Téléphone de bureau (double sonnerie)', every: 3200, play: () => {
+    for (const s of [0, 0.55]) for (let i = 0; i < 9; i++) tone([1300, 1700], 0.025, { type: 'sine', gain: 0.05, at: s + i * 0.04 }); } },
+  ancien: { label: 'Vieille sonnerie à cloche', every: 3400, play: () => {
+    for (let i = 0; i < 24; i++) tone([1046, 2093, 3140], 0.035, { type: 'triangle', gain: 0.035, at: i * 0.05 }); } },
+  douce: { label: 'Douce (trois notes)', every: 3200, play: () => { [659, 784, 988].forEach((f, i) => tone(f, 0.22, { gain: 0.06, at: i * 0.2 })); } },
+};
 const RINGS = {
-  full: { every: 3000, play: () => { for (let i = 0; i < 30; i++) tone([440, 480], 0.045, { type: 'square', gain: 0.05, at: i * 0.05 }); } },
+  full: { get every() { return (RING_SOUNDS[audioState.ringSound] || RING_SOUNDS.console).every; }, play: () => (RING_SOUNDS[audioState.ringSound] || RING_SOUNDS.console).play() },
   waiting: { every: 5000, play: () => { tone(440, 0.16, { gain: 0.035 }); tone(440, 0.16, { gain: 0.035, at: 0.32 }); } },
 };
+export function previewRing(k) { try { ac().resume(); } catch {} (RING_SOUNDS[k] || RING_SOUNDS.console).play(); }
+export function previewCaserne(k) { try { ac().resume(); } catch {} return (CASERNE_SOUNDS[k] || CASERNE_SOUNDS.alarme).play(); }
 export function setRing(mode) {
   if (mode === ringMode) return;
   clearInterval(ringTimer); ringTimer = null; ringMode = mode;
@@ -67,11 +80,39 @@ function gong(f, at, dur = 1.1, gain = 0.09) {
     o.connect(og); og.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
   }
 }
+// Son filtré (plus « haut-parleur » qu'un oscillateur nu) : fréquence fixe ou glissante
+function horn(freqs, at, dur, { type = 'sawtooth', gain = 0.05, cut = 2400, to = null } = {}) {
+  const a = ac(), t0 = a.currentTime + at, g = a.createGain(), lp = a.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = cut;
+  const lvl = gain * (0.4 + audioState.volume) * 1.6;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.03);
+  g.gain.setValueAtTime(lvl, t0 + dur - 0.05); g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+  lp.connect(g); g.connect(a.destination);
+  for (const f of [].concat(freqs)) {
+    const o = a.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t0);
+    if (to) o.frequency.linearRampToValueAtTime(f * to, t0 + dur);
+    o.connect(lp); o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+}
+// Sonneries d'alerte de la caserne, au choix dans les Réglages. Chacune renvoie sa durée (ms).
+export const CASERNE_SOUNDS = {
+  alarme: { label: 'Alarme de remise (bitonal + ding-dong)', play: () => {
+    for (let i = 0; i < 3; i++) { horn([622, 933], i * 0.62, 0.3, { gain: 0.045 }); horn([466, 699], i * 0.62 + 0.31, 0.3, { gain: 0.045 }); }
+    gong(988, 1.95, 1.0, 0.08); gong(784, 2.35, 1.4, 0.08); return 3300; } },
+  deuxtons: { label: 'Deux-tons pompiers (pin-pon)', play: () => {
+    for (let i = 0; i < 3; i++) { horn(435, i * 1.0, 0.5, { type: 'square', gain: 0.035, cut: 1800 }); horn(651, i * 1.0 + 0.5, 0.5, { type: 'square', gain: 0.035, cut: 1800 }); }
+    return 3150; } },
+  sirene: { label: 'Sirène courte (montée / descente)', play: () => {
+    horn(480, 0, 1.1, { type: 'triangle', gain: 0.06, to: 2.2, cut: 3000 }); horn(1056, 1.1, 1.0, { type: 'triangle', gain: 0.06, to: 0.45, cut: 3000 }); return 2300; } },
+  bips: { label: 'Bips électroniques (bip-bip-bip)', play: () => {
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) horn(2100, r * 0.62 + i * 0.13, 0.09, { type: 'square', gain: 0.03, cut: 4000 });
+    return 2050; } },
+  carillon: { label: 'Carillon (gong, version précédente)', play: () => { gong(880, 0); gong(880, 0.32); gong(660, 0.64, 1.4); return 1500; } },
+};
 export function stationChime() {
   if (audioState.muted) return 0;
   try { ac().resume(); } catch {}
-  gong(880, 0); gong(880, 0.32); gong(660, 0.64, 1.4);
-  return 1500;
+  return (CASERNE_SOUNDS[audioState.caserneSound] || CASERNE_SOUNDS.alarme).play();
 }
 export const unlockAudio =() => { try { ac().resume(); } catch {} };
 

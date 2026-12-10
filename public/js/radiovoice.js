@@ -10,15 +10,16 @@ import { audioState, dispatchTones } from './audio.js';
 export const radioVoice = { enabled: false };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Sigles lus correctement (« V.S.A.V. », « F.P.T. »…)
-const SAY = { VSAV: 'V.S.A.V.', FPT: 'F.P.T.', FPTL: 'F.P.T.L.', EPA: 'E.P.A.', VSR: 'V.S.R.', CCF: 'C.C.F.', VL: 'V.L.', VTU: 'V.T.U.', VPL: 'V.P.L.', PS: 'P.S.',
-  SMUR: 'smur', SAMU: 'samu', AMBU: 'ambulance', HELI: 'hélico', BAC: 'bac', GEND: 'gendarmerie', PSIG: 'psig', RAID: 'raid', GIGN: 'G.I.G.N.', CTA: 'C.T.A.',
-  CODIS: 'codis', DAE: 'D.A.E.', ACR: 'A.C.R.', PL: 'P.L.', OK: 'OK', SDIS: 'S.D.I.S.', PC: 'P.C.', RAS: 'R.A.S.' };
+// Sigles épelés lettre par lettre, bien détachés : « F.P.T. » était lu « èfpété » (on entendait « PS »).
+// On écrit le nom de chaque lettre, séparé par une virgule : « èf, pé, té, » → trois lettres nettes.
+const LETTRE = { A: 'a', B: 'bé', C: 'cé', D: 'dé', E: 'eu', F: 'èf', G: 'jé', H: 'ache', I: 'i', J: 'ji', K: 'ka', L: 'èl', M: 'èm', N: 'ène', O: 'o', P: 'pé', Q: 'ku', R: 'ère', S: 'èss', T: 'té', U: 'u', V: 'vé', W: 'double vé', X: 'ixe', Y: 'i grec', Z: 'zède' };
+export const spell = (w) => `${w.split('').map((c) => LETTRE[c] || c).join(', ')},`;
+const SAY = { SMUR: 'smur', SAMU: 'samu', AMBU: 'ambulance', HELI: 'hélico', BAC: 'bac', GEND: 'gendarmerie', PSIG: 'psig', RAID: 'raid', CODIS: 'codis', OK: 'OK' };
 export function speakable(text) {
   return String(text)
     .replace(/\b(\d{4})-(\d{6})\b/g, (m, a, b) => `${+b.slice(-3)}`) // n° d'affaire : on ne lit que la fin
-    .replace(/\b[A-Z]{2,5}\b/g, (w) => SAY[w] || (w.length <= 4 ? w.split('').join('.') + '.' : w))
-    .replace(/\.\.+/g, '.').replace(/\s+/g, ' ').trim();
+    .replace(/\b[A-Z]{2,5}\b/g, (w) => SAY[w] || (w.length <= 4 || w === 'VSAV' ? spell(w) : w))
+    .replace(/,\s*([.,;:!?])/g, '$1').replace(/\.\.+/g, '.').replace(/\s+/g, ' ').trim();
 }
 // Indicatif lisible : « VSAV 1 ARL » -> « V.S.A.V. 1 d'Arles »
 export function callsign(from) {

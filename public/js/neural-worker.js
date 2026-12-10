@@ -113,6 +113,7 @@ self.onmessage = (e) => {
   queue = queue.then(async () => {
     try {
       if (type === 'warm') { await session(payload.model); await phonemize('Bonjour.', 'fr'); self.postMessage({ id, ok: true }); return; }
+      if (type === 'phon') { const ph = await phonemize(payload.text, 'fr'); self.postMessage({ id, ok: true, phonemes: ph.phonemes }); return; } // contrôle de prononciation
       if (type === 'synth') {
         const t0 = performance.now();
         const r = await synth(payload);

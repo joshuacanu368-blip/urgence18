@@ -16,7 +16,7 @@ import { renderTicket, refreshDuration, refreshFicheMeta, proposedMeans, partner
 import { extractAddress, searchAddress } from './location.js';
 import { voiceState, startListening, stopListening, setHandsFree, speak, stopSpeaking } from './voice.js';
 import { aiState, refreshStatus } from './ai.js';
-import { audioState, unlockAudio, beep } from './audio.js';
+import { audioState, unlockAudio, beep, RING_SOUNDS, CASERNE_SOUNDS, previewRing, previewCaserne } from './audio.js';
 import { evaluate } from './scoring.js';
 import * as P from './progress.js';
 import { SCENARIOS } from './data/scenarios.js';
@@ -65,6 +65,8 @@ function applySettings() {
   voiceState.ttsEnabled = s.tts !== false;
   aiState.enabled = s.ai !== false;
   audioState.volume = s.volume ?? 0.5;
+  audioState.ringSound = RING_SOUNDS[s.ringSound] ? s.ringSound : 'console';
+  audioState.caserneSound = CASERNE_SOUNDS[s.caserneSound] ? s.caserneSound : 'alarme';
   neural.enabled = s.neural !== false;
   // remplissage de la fiche : sur ordinateur, par défaut seule l'adresse est notée automatiquement
   // (on a un clavier pour noter le reste) et l'appelant patiente donc plus longtemps
@@ -310,6 +312,17 @@ function autoNewFiche(c) {
   c._ficheT = setTimeout(() => { if (c.status === 'ended' && G.activeId === c.id) newFiche(c); }, 2500);
 }
 bus.on('fiche:done', (c) => newFiche(c, true));
+// Transmission de la fiche aux engins en route (bouton de la fiche ou de l'onglet Interventions)
+function sendFiche(c) {
+  unlockAudio();
+  const r = fleet.transmitFiche(c);
+  if (!r.units.length) { toast('Aucun engin en route ou sur place pour cette affaire.', 'warn'); return; }
+  addLine(c, 'sys', `📻 Fiche transmise à ${r.units.map((v) => v.id).join(', ')} (${r.lines.length} informations).`);
+  toast(`Fiche transmise à ${r.units.map((v) => v.id).join(', ')}.`, 'ok');
+  if (c.id === G.activeId) refreshFicheMeta(c);
+  renderInterventions();
+}
+bus.on('fiche:transmit', sendFiche);
 bus.on('call:select', () => refreshAll());
 bus.on('call:line', ({ call, m }) => {
   if (call.id !== G.activeId) { if (m.who === 'caller') renderCalls(); return; }
@@ -622,6 +635,7 @@ function renderInterventions() {
       el('div', { style: 'display:flex;justify-content:space-between' }, el('b', {}, `${c.num} — ${c.ticket.motif || 'Non qualifié'}`), el('span', { class: 'muted' }, c.phase)),
       el('small', { class: 'muted' }, c.location?.label || ''),
       el('div', { class: 'vs' }, ...c.engaged.map((id) => { const v = fleet.vehicle(id); return el('span', { class: 'vchip', style: `background:${STATUS[v.status].color}`, title: STATUS[v.status].label }, `${v.id}${v.move && v.eta ? ' ' + fmtDuration((v.eta - Date.now()) / 1000) : ''}`); })),
+      !done && fleet.unitsToInform(c).length ? el('div', { class: 'i-fiche' }, el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); sendFiche(c); } }, c.ficheSent ? '📻 Renvoyer la fiche à jour' : '📻 Transmettre la fiche aux engins'), c.ficheSent ? el('span', { class: 'muted small' }, ` transmise à ${fmtTime(c.ficheSent.at)}`) : null) : null,
       ...c.renforts.filter((r) => !r.decision).map((r) => el('div', { class: 'rf-inline' }, el('span', {}, `Renfort demandé : ${Object.entries(r.types).map(([t, n]) => `${n} ${t}`).join(', ')}`), renfortButtons(c, r)))));
   }
 }
@@ -990,8 +1004,10 @@ function showSettings() {
   const pace = el('select', {}, ...Object.entries(CALL_PACE).map(([k, v]) => el('option', { value: k, selected: (s.pace || 'normal') === k || null }, v.label)));
   const mix = el('input', { type: 'checkbox', checked: s.mixCalls !== false || null });
   const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume ?? 0.5 });
+  const ringSel = el('select', {}, ...Object.entries(RING_SOUNDS).map(([k, v]) => el('option', { value: k, selected: audioState.ringSound === k || null }, v.label)));
+  const casSel = el('select', {}, ...Object.entries(CASERNE_SOUNDS).map(([k, v]) => el('option', { value: k, selected: audioState.caserneSound === k || null }, v.label)));
   const save = () => {
-    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, fillMode: autoFill.value, autoFill: autoFill.value !== 'rien', radioVoice: radioV.checked, caserneVoice: casV.checked, pace: pace.value, mixCalls: mix.checked });
+    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, fillMode: autoFill.value, ringSound: ringSel.value, caserneSound: casSel.value, autoFill: autoFill.value !== 'rien', radioVoice: radioV.checked, caserneVoice: casV.checked, pace: pace.value, mixCalls: mix.checked });
     applySettings(); P.saveProfile(); renderChips(); renderIndicators();
     if (!hands.checked && voiceState.wanted) stopListening();
     updateMicUI();
@@ -1014,6 +1030,8 @@ function showSettings() {
     el('div', { class: 'form-row' }, el('label', {}, 'Entendre la radio (voix des engins avec le son du talkie-walkie)'), radioV, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); radioVoice.enabled = true; testRadioVoice(); } }, '▶ Écouter')),
     el('div', { class: 'form-row' }, el('label', {}, 'Annonce en caserne (gong puis « Départ FPT 1, départ VSAV 1 » quand les engins partent)'), casV, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); caserne.enabled = true; testCaserne(); } }, '▶ Écouter')),
     el('div', { class: 'form-row' }, el('label', {}, 'Remplissage de la fiche'), autoFill, el('span', { class: 'muted small' }, 'Par défaut : sur ordinateur, seule l\'adresse est notée automatiquement (vous tapez le reste, et l\'appelant vous laisse presque deux fois plus de temps avant de s\'impatienter) ; sur téléphone, tout est noté.')),
+    el('div', { class: 'form-row' }, el('label', {}, 'Sonnerie du téléphone (appel entrant)'), ringSel, el('button', { class: 'btn sm', onclick: () => previewRing(ringSel.value) }, '▶ Écouter')),
+    el('div', { class: 'form-row' }, el('label', {}, 'Sonnerie d\'alerte de la caserne (avant « Départ… »)'), casSel, el('button', { class: 'btn sm', onclick: () => previewCaserne(casSel.value) }, '▶ Écouter')),
     el('div', { class: 'form-row' }, el('label', {}, 'Volume des sons'), vol, el('button', { class: 'btn sm', onclick: () => { audioState.volume = +vol.value; beep.radio(); } }, '▶')),
     el('div', { class: 'form-row' }, el('label', {}, 'Détection des composants'), el('button', { class: 'btn sm', onclick: async () => { await refreshStatus(true); renderIndicators(); toast(`IA : ${aiState.ollama ? 'Ollama OK' : 'moteur intégré'} · Internet : ${aiState.online ? 'OK' : 'absent'}`, 'ok'); } }, '🔄 Relancer la détection')),
     el('div', { class: 'form-row' }, el('label', {}, `Version : ${versionLabel()}`),

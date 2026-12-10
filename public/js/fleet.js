@@ -23,12 +23,12 @@ function setStatus(v, status, note = '') {
   bus.emit('vehicle:update', v);
 }
 
-const QUIET = new Set(['fin', 'retour', 'dispo']);
+const QUIET = new Set(['fin', 'retour', 'dispo', 'recu']);
 export function radio(from, text, call, kind = 'info', extra = {}) {
   // les alertes de caserne et les réponses du centre ne sont pas des messages à acquitter ;
   // les fins et les retours non plus : ils sont seulement notés à la radio, sans signal
   // (on ne signale que les départs ; le reste s'entend si la voix radio est activée)
-  const info = ['alerte', 'cta', 'fin', 'retour', 'dispo'].includes(kind);
+  const info = ['alerte', 'cta', 'fin', 'retour', 'dispo', 'recu'].includes(kind);
   const msg = { id: `R${G.radio.length + 1}`, t: Date.now(), from, text, callId: call?.id || null, callNum: call?.num || '', kind, ack: info, quiet: QUIET.has(kind), ...extra };
   G.radio.push(msg);
   if (call && !info) { call.radioIds.push(msg.id); }
@@ -363,3 +363,33 @@ export function cancelVehicle(id) {
 }
 
 export const statusLabel = (s) => STATUS[s]?.label || s;
+
+// --------- Transmission de la fiche aux engins en route (complément d'information) ---------
+const ENROUTE = ['attente', 'route', 'lieux', 'intervention'];
+export const unitsToInform = (call) => call.engaged.map(vehicle).filter((v) => v && ENROUTE.includes(v.status) && v.callId === call.id);
+export function ficheSummary(call) {
+  const t = call.ticket, out = [];
+  const add = (label, v) => { if (v && String(v).trim()) out.push(`${label} : ${String(v).trim()}`); };
+  add('Motif', t.motif); add('Adresse', t.adresse || call.location?.label);
+  add('Étage', t.etage); add('Appartement', t.appartement); add('Digicode', t.digicode); add('Interphone', t.interphone); add('Repère', t.repere); add('Accès', t.acces);
+  add('Circonstances', t.circonstances);
+  add('Victimes', t.victimes); add('Âge', t.age); add('Sexe', t.sexe); add('Conscience', t.conscience); add('Respiration', t.respiration); add('Saignement', t.saignement);
+  add('Plaintes', t.douleur); add('Antécédents', t.antecedents); add('Traitements', t.traitements); add('Gestes en cours', t.gestes);
+  add('Danger', t.danger); add('Personnes menacées', t.menaces); add('Propagation', t.propagation); add('Gaz / électricité', t.energies); add('Véhicules impliqués', t.vehicules);
+  add('Faits', t.faitsEtat); add('Auteurs', t.auteurs); add('Signalement', t.auteurDesc); add('Arme', t.arme); add('Fuite', [t.fuiteMoyen, t.fuite].filter(Boolean).join(', ')); add('Véhicule auteur', t.vehAuteur);
+  add('Requérant en sécurité', t.securite); add('Otages', t.otages);
+  add('Risques', (t.risques || []).join(', ')); add('Infos', t.infos);
+  add('Requérant', [t.nom, call.caller?.phone].filter(Boolean).join(', '));
+  return out;
+}
+export function transmitFiche(call) {
+  const units = unitsToInform(call);
+  if (!units.length) return { units: [], lines: [] };
+  const lines = ficheSummary(call);
+  const again = !!call.ficheSent;
+  radio(`Centre ${G.poste}`, `${units.map((v) => v.id).join(', ')} : ${again ? 'mise à jour de la fiche' : 'complément d\'information'}. ${lines.join(' · ')}`, call, 'cta', { fiche: lines });
+  call.ficheSent = { at: Date.now(), units: units.map((v) => v.id), n: (call.ficheSent?.n || 0) + 1 };
+  units.forEach((v, i) => setTimeout(() => radio(v.id, `${v.id}, bien reçu ${again ? 'la mise à jour' : 'le complément d\'information'}.`, call, 'recu'), 2500 + i * 1800));
+  bus.emit('call:update', call);
+  return { units, lines };
+}
