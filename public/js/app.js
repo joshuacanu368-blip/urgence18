@@ -1,6 +1,6 @@
 // URGENCE 18 — interface : relie téléphonie, conversation, voix, localisation, carte, moyens, radio, notation.
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
-import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE } from './game.js';
+import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh } from './game.js';
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account } from './auth.js';
@@ -946,7 +946,7 @@ function showScenarios() {
     })()),
     el('div', { style: 'display:flex;gap:8px;margin-bottom:6px' },
       el('button', { class: 'btn primary', onclick: () => { hideModal(); startMode('libre'); $('#modeBadge').textContent = 'MODE LIBRE'; } }, '🌐 Passer en mode libre'),
-      el('button', { class: 'btn', onclick: () => { let pool = mine.filter((s) => s.difficulte <= g.unlock); if (!pool.length) pool = mine; launchScenario(pool[Math.floor(Math.random() * pool.length)].id); } }, '🎲 Scénario aléatoire')),
+      el('button', { class: 'btn', onclick: () => { let pool = mine.filter((s) => s.difficulte <= g.unlock); if (!pool.length) pool = mine; launchScenario(pickFresh(pool).id); } }, '🎲 Scénario aléatoire')),
     ...Object.entries(groups).map(([dom, list]) => el('div', {}, el('h3', {}, dom),
       el('div', { class: 'scen-grid' }, ...list.map((s) => {
         const lock = s.difficulte > g.unlock;

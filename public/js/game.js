@@ -40,11 +40,43 @@ function pickTemplate() {
   const others = visible.filter((s) => !forMe.includes(s));
   const base = G.mixCalls !== false && others.length && Math.random() < 0.35 ? others : forMe;
   const unlocked = base.filter((s) => s.difficulte <= G.unlockedDifficulty);
-  const pool = unlocked.length ? unlocked : base;
-  // évite de répéter les 3 derniers scénarios
-  const recent = G.calls.slice(-3).map((c) => c.tpl.id);
-  const fresh = pool.filter((s) => !recent.includes(s.id));
-  return pick(fresh.length ? fresh : pool);
+  return pickFresh(unlocked.length ? unlocked : base);
+}
+export function pickFresh(pool) {
+  // Jamais deux fois la même chose d'affilée : ni la même mission, ni le même motif (deux malaises, deux feux de cuisine…).
+  // On évite aussi les missions jouées récemment, et on préfère celles qu'on n'a pas vues depuis longtemps.
+  const log = recentLog(), last = log.at(-1);
+  const ids = log.map((r) => r.id);
+  const recentIds = ids.slice(-Math.min(10, Math.floor(pool.length * 0.6)));
+  const notLast = (s) => !last || (s.id !== last.id && s.motif !== last.motif);
+  let cand = pool.filter((s) => notLast(s) && !recentIds.includes(s.id));
+  if (!cand.length) cand = pool.filter(notLast);
+  if (!cand.length) cand = pool.filter((s) => s.id !== last?.id);
+  if (!cand.length) cand = pool;
+  const age = (s) => { const i = ids.lastIndexOf(s.id); return i < 0 ? ids.length + 15 : ids.length - i; };
+  const total = cand.reduce((a, s) => a + age(s), 0);
+  let r = Math.random() * total;
+  for (const s of cand) { r -= age(s); if (r <= 0) return s; }
+  return cand.at(-1);
+}
+
+// Historique des missions, gardé d'une partie à l'autre (aussi pour ne pas recommencer par la dernière mission jouée)
+const RECENT_KEY = 'u18-recent';
+function recentLog() { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } }
+function rememberMission(tpl, vid) {
+  if (tpl.hidden) return;
+  const log = recentLog(); log.push({ id: tpl.id, motif: tpl.motif, vid: vid || null, at: Date.now() });
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(log.slice(-40))); } catch { /* rien */ }
+}
+// Variante : même type d'appel, histoire différente ; jamais la même variante que les fois précédentes
+function withVariant(base) {
+  if (!base.variants?.length) return { tpl: base, vid: null };
+  const used = recentLog().filter((r) => r.id === base.id && r.vid).map((r) => r.vid);
+  const recent = used.slice(-(base.variants.length - 1));
+  let opts = base.variants.filter((v) => !recent.includes(v.vid));
+  if (!opts.length) opts = base.variants.filter((v) => v.vid !== used.at(-1));
+  const v = pick(opts.length ? opts : base.variants);
+  return { tpl: { ...base, ...v, facts: { ...base.facts, ...(v.facts || {}) } }, vid: v.vid };
 }
 
 async function chooseLocation(tpl, opts = {}) {
@@ -91,7 +123,8 @@ function buildDetails(tpl, loc, mode, call) {
 }
 
 export async function newCall(opts = {}) {
-  const tpl = opts.tplId ? byId[opts.tplId] : pickTemplate();
+  const { tpl, vid } = withVariant(opts.tplId ? byId[opts.tplId] : pickTemplate());
+  rememberMission(tpl, vid);
   const caller = makeCaller(pick(tpl.profils));
   const v = tpl.setup ? tpl.setup() : {};
   if (v.self) { const g = caller.gender; Object.assign(v, { g, il: g === 'f' ? 'elle' : 'il', Il: g === 'f' ? 'Elle' : 'Il', le: g === 'f' ? 'la' : 'le', e: g === 'f' ? 'e' : '' }); }
