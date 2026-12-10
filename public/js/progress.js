@@ -44,6 +44,10 @@ export function todaysChallenges() {
 }
 
 export let profile = null;
+// chaque compte opérateur a sa propre progression (clé par compte)
+let owner = null;
+const PKEY = () => (owner ? `u18-profile:${owner.id}` : 'u18-profile');
+const MKEY = () => (owner ? `u18-missions:${owner.id}` : 'u18-missions');
 
 function blank(name = 'Opérateur') {
   return {
@@ -53,16 +57,21 @@ function blank(name = 'Opérateur') {
   };
 }
 
-export async function loadProfile() {
-  try { const r = await api('/api/profile'); profile = r.profile || blank(); }
-  catch { profile = JSON.parse(localStorage.getItem('u18-profile') || 'null') || blank(); }
+export async function loadProfile(acc = null) {
+  owner = acc;
+  if (acc) profile = JSON.parse(localStorage.getItem(PKEY()) || 'null') || blank(acc.name);
+  else {
+    try { const r = await api('/api/profile'); profile = r.profile || blank(); }
+    catch { profile = JSON.parse(localStorage.getItem('u18-profile') || 'null') || blank(); }
+  }
+  if (acc) profile.name = acc.name;
   profile.stats ||= blank().stats; profile.settings ||= blank().settings; profile.challengesDone ||= {};
   return profile;
 }
 
 export async function saveProfile() {
-  localStorage.setItem('u18-profile', JSON.stringify(profile));
-  try { await api('/api/profile', { body: profile }); } catch {}
+  localStorage.setItem(PKEY(), JSON.stringify(profile));
+  if (!owner) try { await api('/api/profile', { body: profile }); } catch {}
 }
 
 export const grade = (xp = profile.xp) => [...GRADES].reverse().find((g) => xp >= g.xp);
@@ -89,19 +98,19 @@ export async function recordMission(m) {
   const after = grade();
   if (after.nom !== before.nom) news.gradeUp = after;
   await saveProfile();
-  try { await api('/api/missions', { body: m }); } catch {
-    const arr = JSON.parse(localStorage.getItem('u18-missions') || '[]'); arr.unshift({ ...m, date: new Date().toISOString() }); localStorage.setItem('u18-missions', JSON.stringify(arr.slice(0, 200)));
+  try { if (owner) throw 0; await api('/api/missions', { body: m }); } catch {
+    const arr = JSON.parse(localStorage.getItem(MKEY()) || '[]'); arr.unshift({ ...m, date: new Date().toISOString() }); localStorage.setItem(MKEY(), JSON.stringify(arr.slice(0, 200)));
   }
   bus.emit('profile', profile);
   return news;
 }
 
 export async function listMissions() {
-  try { return (await api('/api/missions?limit=200')).missions; } catch { return JSON.parse(localStorage.getItem('u18-missions') || '[]'); }
+  try { if (owner) throw 0; return (await api('/api/missions?limit=200')).missions; } catch { return JSON.parse(localStorage.getItem(MKEY()) || '[]'); }
 }
 
 export async function resetProgress() {
   try { await api('/api/reset', { body: {} }); } catch {}
-  localStorage.removeItem('u18-missions');
+  localStorage.removeItem(MKEY());
   profile = blank(profile?.name); await saveProfile(); bus.emit('profile', profile);
 }

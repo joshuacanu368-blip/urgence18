@@ -3,6 +3,7 @@ import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine,
 import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE } from './game.js';
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
+import { ensureLogin, logout, account } from './auth.js';
 import { autoFillState, FILL_MODES } from './autofill.js';
 import { radioVoice, stopRadioVoice, testRadioVoice } from './radiovoice.js';
 import { caserne, testCaserne } from './caserne.js';
@@ -35,7 +36,8 @@ async function boot() {
   M.initMap();
   initWorld();
   M.drawStations();
-  await P.loadProfile();
+  const acc = await ensureLogin(); // connexion (automatique si l'appareil est reconnu)
+  await P.loadProfile(acc);
   applyPurchases(); // engins achetés lors des parties précédentes
   renderMoney();
   applySettings();
@@ -998,6 +1000,9 @@ function showSettings() {
   showModal(el('div', {},
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '⚙ Paramètres'),
+    el('h3', {}, '👤 Compte'),
+    el('div', { class: 'form-row' }, el('label', {}, account ? `Connecté : ${account.name} (matricule ${account.matricule})` : 'Non connecté'),
+      el('button', { class: 'btn danger sm', onclick: () => { if (confirm('Se déconnecter ? Au prochain lancement, il faudra entrer votre nom et votre mot de passe.')) logout(); } }, 'Se déconnecter')),
     el('div', { class: 'form-row' }, el('label', {}, 'Vitesse de la simulation (trajets, interventions)'), speed),
     el('div', { class: 'form-row' }, el('label', {}, 'Rythme des appels (mode libre)'), pace),
     el('div', { class: 'form-row' }, el('label', {}, 'Recevoir des appels de tous les services'), mix, el('span', { class: 'muted small' }, 'Au 17, vous recevrez aussi des feux, des malaises… à transmettre au bon service, comme en vrai.')),

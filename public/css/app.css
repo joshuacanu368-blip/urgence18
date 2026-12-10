@@ -45,6 +45,20 @@ kbd { font: 700 10px var(--mono); color: #d9dde2; background: var(--panel3); bor
 .fiche-trans .ft-row { font-size: 12.5px; margin: 3px 0; color: var(--txt); } .fiche-trans .ft-row b { font: 600 11px var(--cond); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 .fiche-trans .ft-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 .ticket.blank fieldset { opacity: .55; }
+/* Écran de connexion */
+.login-screen { position: fixed; inset: 0; z-index: 6000; display: grid; place-items: center; padding: 16px; overflow: auto;
+  background: radial-gradient(ellipse at top, #1d1416 0%, #0c0d0f 60%), #0c0d0f; }
+.login-card { width: min(400px, 100%); display: flex; flex-direction: column; gap: 6px; padding: 20px 22px; background: var(--panel); border: 1px solid var(--line2); border-top: 3px solid var(--red); border-radius: 3px; box-shadow: 0 20px 50px #000c; }
+.login-card input[type=text], .login-card input[type=password] { background: #0e1012; border: 1px solid var(--line2); border-radius: 2px; padding: 9px 10px; font-size: 15px; outline: none; }
+.login-card input:focus { border-color: var(--amber); }
+.login-card label { font: 600 11.5px var(--cond); color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-top: 4px; }
+.login-card .lg-chk { text-transform: none; letter-spacing: 0; font: 13px var(--font); color: var(--txt); display: flex; gap: 6px; align-items: center; margin: 6px 0 2px; }
+.login-card .btn.big { margin-top: 6px; }
+.lg-brand { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.lg-brand b { font: 700 18px var(--cond); letter-spacing: 3px; } .lg-brand small { display: block; color: var(--dim); font: 11px var(--cond); letter-spacing: 1px; text-transform: uppercase; }
+.lg-tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.lg-known { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.lg-err { color: var(--red2); font-size: 13px; min-height: 18px; }
 /* Choix du type de fiche */
 .fiche-chooser { padding: 4px 0 8px; }
 .fc-title { font: 700 14px var(--cond); letter-spacing: .6px; text-transform: uppercase; color: #fff; margin-bottom: 2px; }
