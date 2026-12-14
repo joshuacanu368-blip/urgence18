@@ -183,6 +183,7 @@ export const EXAM_GAP = 5;
 export function examStatus() {
   const p = state(), next = P.nextGrade();
   const done = p.stats.missions - (p.exam.lastAt || 0);
+  if (p.admin) return { next, ready: !!next, left: 0, admin: true }; // mode administrateur : examens à la suite
   return { next, ready: !!next && done >= EXAM_GAP, left: Math.max(0, EXAM_GAP - done) };
 }
 export function examQuestions() {
@@ -299,7 +300,7 @@ export function showRewards() {
         el('p', {}, `Grade actuel : `, el('b', {}, P.grade().nom)),
         ex.next ? el('p', { class: 'small' }, `Prochain grade : ${ex.next.nom} — ${RESP[P.rank() + 1]}`) : el('p', { class: 'small' }, 'Vous avez atteint le plus haut grade. Bravo !'),
         ex.next ? el('button', { class: 'btn primary', disabled: !ex.ready || null, onclick: () => startExam() }, ex.ready ? '📝 Passer l\'examen (8 questions)' : `Encore ${ex.left} appel${ex.left > 1 ? 's' : ''} résolu${ex.left > 1 ? 's' : ''} avant de pouvoir le passer`) : null,
-        el('p', { class: 'muted small' }, `Il faut ${EXAM_GAP} appels résolus entre deux tentatives. Réussite : 6 bonnes réponses sur 8.`),
+        el('p', { class: 'muted small' }, ex.admin ? '🔑 Mode administrateur : vous pouvez passer les examens à la suite, sans appels entre deux. Il faut toujours 6 bonnes réponses sur 8.' : `Il faut ${EXAM_GAP} appels résolus entre deux tentatives. Réussite : 6 bonnes réponses sur 8.`),
         p.exam.history.length ? el('details', {}, el('summary', {}, 'Mes examens'), ...p.exam.history.slice(0, 8).map((h) => el('p', { class: 'small' }, `${new Date(h.at).toLocaleDateString('fr-FR')} — ${h.grade} : ${h.score}/${h.total} ${h.passed ? '✅ réussi' : '❌ raté'}`))) : null),
       section('🎡 Roue de la garde (une fois par jour)', wheelView(redraw)),
       section('🏅 Médailles',
@@ -323,11 +324,12 @@ function startExam() {
   const draw = () => {
     if (i >= qs.length) {
       const passed = finishExam(score, qs.length);
-      box.replaceChildren(el('h2', {}, passed ? '🎉 Examen réussi !' : '❌ Examen raté'),
+      box.replaceChildren(...[el('h2', {}, passed ? '🎉 Examen réussi !' : '❌ Examen raté'),
         el('p', {}, `${score}/${qs.length} bonnes réponses.`),
-        passed ? el('p', {}, `Vous êtes maintenant `, el('b', {}, next.nom), `. ${RESP[P.rank()]}`) : el('p', {}, `Il fallait 6 bonnes réponses. Vous pourrez le repasser après ${EXAM_GAP} appels résolus.`),
+        passed ? el('p', {}, `Vous êtes maintenant `, el('b', {}, next.nom), `. ${RESP[P.rank()]}`) : el('p', {}, state().admin ? 'Il fallait 6 bonnes réponses. Mode administrateur : vous pouvez le repasser tout de suite.' : `Il fallait 6 bonnes réponses. Vous pourrez le repasser après ${EXAM_GAP} appels résolus.`),
+        state().admin && examStatus().ready ? el('button', { class: 'btn primary', onclick: () => startExam() }, passed ? `📝 Examen suivant : ${P.nextGrade().nom}` : '📝 Repasser l\'examen') : null,
         passed ? el('button', { class: 'btn primary', onclick: () => printDiploma(P.rank()) }, '🎓 Imprimer mon diplôme') : null,
-        el('button', { class: 'btn', onclick: () => showRewards() }, 'Retour aux récompenses'));
+        el('button', { class: 'btn', onclick: () => showRewards() }, 'Retour aux récompenses')].filter(Boolean));
       if (passed) toast(`🎖 Promotion : ${next.nom} !`, 'ok', 7000);
       return;
     }

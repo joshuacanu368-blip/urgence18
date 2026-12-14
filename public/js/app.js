@@ -27,6 +27,7 @@ import { VEHICLE_TYPES, STATUS, baseType, POSTES, posteServices, scenarioPostes 
 import { FACT_LABELS, ADVICE_LABELS } from './dialogue.js';
 import { SOUND_LABELS } from './emotion.js';
 import { pwa, initPWA, checkForUpdate, installApp, versionLabel } from './pwa.js';
+import { isAdmin, enableAdmin, disableAdmin } from './admin.js';
 
 const selected = new Set();
 const evaluations = {}; // callId -> résultat
@@ -115,7 +116,7 @@ function renderProfile() {
   $('#opGrade').textContent = `${g.nom} · ${p.xp} XP`;
   $('#xpFill').style.width = `${Math.round(((p.xp % 150) / 150) * 100)}%`; // progression du niveau
   renderRewardBadges();
-  G.unlockedDifficulty = g.unlock;
+  G.unlockedDifficulty = isAdmin() ? 3 : g.unlock; // mode administrateur : toutes les missions dès le début
 }
 bus.on('profile', renderProfile);
 // Badges : saison, série « flamme », et point sur 🎁 quand la roue ou un colis attend
@@ -1004,7 +1005,7 @@ function showScenarios() {
   const content = el('div', {},
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '🎬 Missions'),
-    el('p', { class: 'muted' }, `Poste : ${POSTES[G.poste].label}. Grade actuel : ${g.nom}. Les scénarios de difficulté supérieure se débloquent en progressant.`),
+    el('p', { class: 'muted' }, `Poste : ${POSTES[G.poste].label}. Grade actuel : ${g.nom}. ${isAdmin() ? '🔑 Mode administrateur : toutes les missions sont débloquées.' : 'Les scénarios de difficulté supérieure se débloquent en progressant.'}`),
     el('div', { class: 'form-row' }, el('label', {}, 'Changer de poste'), (() => {
       const sel = el('select', {}, ...Object.entries(POSTES).map(([id, p]) => el('option', { value: id, selected: id === G.poste || null }, p.label)));
       sel.addEventListener('change', () => { P.profile.settings.poste = sel.value; P.saveProfile(); setPoste(sel.value); showScenarios(); });
@@ -1012,7 +1013,7 @@ function showScenarios() {
     })()),
     el('div', { style: 'display:flex;gap:8px;margin-bottom:6px' },
       el('button', { class: 'btn primary', onclick: () => { hideModal(); startMode('libre'); $('#modeBadge').textContent = 'MODE LIBRE'; } }, '🌐 Passer en mode libre'),
-      el('button', { class: 'btn', onclick: () => { let pool = mine.filter((s) => s.difficulte <= g.unlock); if (!pool.length) pool = mine; launchScenario(pickFresh(pool).id); } }, '🎲 Scénario aléatoire'),
+      el('button', { class: 'btn', onclick: () => { let pool = mine.filter((s) => s.difficulte <= G.unlockedDifficulty); if (!pool.length) pool = mine; launchScenario(pickFresh(pool).id); } }, '🎲 Scénario aléatoire'),
       el('button', { class: 'btn', title: 'Garde de nuit : carte de nuit, plus de feux, rixes, cambriolages et malaises nocturnes', onclick: () => { hideModal(); startMode('libre', { night: true }); $('#modeBadge').textContent = 'GARDE DE NUIT'; toast('🌙 Garde de nuit : les appels arrivent…', 'ok'); } }, '🌙 Garde de nuit')),
     el('p', { class: 'muted small' }, `${sea.icon} Saison : ${sea.label}. Les appels de saison arrivent plus souvent en mode libre.`),
     el('div', {}, el('h3', {}, '⭐ Missions spéciales (grands événements, toujours disponibles)'),
@@ -1021,7 +1022,7 @@ function showScenarios() {
       el('div', { class: 'scen-grid' }, ...rares.map((s) => card({ ...s, titre: `${s.emoji} ${s.titre}${P.profile.rare?.[s.id] ? ' ✔' : ''}` }, 'rare')))),
     ...Object.entries(groups).map(([dom, list]) => el('div', {}, el('h3', {}, dom),
       el('div', { class: 'scen-grid' }, ...list.map((s) => {
-        const lock = s.difficulte > g.unlock;
+        const lock = s.difficulte > G.unlockedDifficulty;
         return el('div', { class: `scen ${lock ? 'lock' : ''}`, onclick: () => { if (!lock || confirm('Ce scénario est prévu pour un grade plus élevé (plus difficile). Le lancer quand même ?')) launchScenario(s.id); }, title: lock ? 'Prévu pour un grade plus élevé : jouable quand même' : '' },
           el('h5', {}, `${lock ? '🔒 ' : ''}${s.titre}`),
           el('span', { class: `dom ${s.domaine.split(' ')[0]}` }, s.categorie), ' ', el('span', { class: 'diff' }, '★'.repeat(s.difficulte) + '☆'.repeat(3 - s.difficulte)),
@@ -1111,8 +1112,32 @@ function showSettings() {
       el('button', { class: 'btn sm', onclick: checkForUpdate }, '🔄 Rechercher une mise à jour'),
       pwa.installed ? el('span', { class: 'muted small' }, 'application installée') : el('button', { class: 'btn sm', onclick: installApp }, '📲 Installer l\'application')),
     el('div', { class: 'form-row' }, el('label', {}, 'Ancienne version du jeu'), el('a', { class: 'btn sm', href: '../', target: '_blank', rel: 'noopener' }, 'Ouvrir la version 1')),
+    adminRow(),
     el('div', { class: 'form-row' }, el('label', {}, 'Progression'), el('button', { class: 'btn danger sm', onclick: async () => { if (confirm('Effacer toute la progression (XP, succès, historique) ?')) { await P.resetProgress(); toast('Progression réinitialisée.', 'ok'); } } }, 'Réinitialiser')),
     el('div', { style: 'text-align:right;margin-top:12px' }, el('button', { class: 'btn primary', onclick: save }, 'Enregistrer'))));
+}
+
+// ⚙ Paramètres → Code administrateur : toutes les missions + examens de grade à la suite
+function adminRow() {
+  const row = el('div', { class: 'form-row admin-row' });
+  const draw = (msg = '') => {
+    if (isAdmin()) {
+      row.replaceChildren(el('label', {}, '🔑 Mode administrateur activé'),
+        el('span', { class: 'muted small' }, 'Toutes les missions sont débloquées ; les examens de grade se passent à la suite (dans 🎁 Récompenses), il faut toujours les réussir.'),
+        el('button', { class: 'btn sm', onclick: () => { disableAdmin(); toast('Mode administrateur désactivé.', 'ok'); draw(); } }, 'Désactiver'));
+      return;
+    }
+    const input = el('input', { type: 'password', placeholder: 'Code administrateur', autocomplete: 'off', maxlength: 40 });
+    const go = async () => {
+      if (!input.value.trim()) return;
+      if (await enableAdmin(input.value)) { toast('🔑 Mode administrateur activé : toutes les missions sont débloquées.', 'ok', 6000); draw(); }
+      else draw('Code incorrect.');
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    row.replaceChildren(el('label', {}, '🔑 Code administrateur'), input, el('button', { class: 'btn sm', onclick: go }, 'Valider'), msg ? el('span', { class: 'warn-txt small' }, msg) : null);
+  };
+  draw();
+  return row;
 }
 
 function showHelp() {
