@@ -40,16 +40,19 @@ jobs:
           BUILD="${GITHUB_SHA::12}"
           DATE="$(TZ=Europe/Paris date '+%d/%m/%Y %H:%M')"
           NOTES="$(printf '%s' "${MSG:-Mise à jour}" | head -n1 | cut -c1-120)"
-          sed -i "s/__BUILD__/${BUILD}/" public/sw.js
+          sed -i "s/__BUILD__/${BUILD}/" public/sw.js v3/sw.js
           node -e '
-            const fs = require("fs"); const f = "public/version.json";
-            const v = JSON.parse(fs.readFileSync(f, "utf8"));
-            Object.assign(v, { version: require("./package.json").version, build: process.argv[1], date: process.argv[2], notes: process.argv[3] });
-            fs.writeFileSync(f, JSON.stringify(v));
+            const fs = require("fs");
+            // v2 : numéro de package.json ; v3 : son propre numéro (dans v3/version.json)
+            for (const [f, own] of [["public/version.json", false], ["v3/version.json", true]]) {
+              const v = JSON.parse(fs.readFileSync(f, "utf8"));
+              Object.assign(v, { version: own ? v.version : require("./package.json").version, build: process.argv[1], date: process.argv[2], notes: process.argv[3] });
+              fs.writeFileSync(f, JSON.stringify(v));
+            }
           ' "$BUILD" "$DATE" "$NOTES"
-          cat public/version.json
+          cat public/version.json v3/version.json
 
-      # Version 1 à l'adresse principale, version 2 dans le dossier v2/
+      # Version 1 à l'adresse principale, version 2 dans v2/, version 3 dans v3/
       - name: Assembler le site
         run: node scripts/build-site.mjs
 

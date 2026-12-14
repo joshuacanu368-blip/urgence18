@@ -20,6 +20,18 @@ L'application installée s'ouvre en plein écran, fonctionne aussi sans connexio
 
 Note : en version en ligne, la progression est enregistrée dans le navigateur de chaque appareil (elle ne passe pas d'un appareil à l'autre).
 
+## Version 3 « Ma ville » (application séparée)
+
+Adresse : https://joshuacanu368-blip.github.io/urgence18/v3/ — elle s'installe comme une **application à part** (« URGENCE 18 V3 », icône avec la pastille jaune « V3 ») : elle ne remplace pas la v2 et ne partage pas sa progression (même compte, sauvegarde séparée).
+
+- Au premier lancement, on choisit **sa ville** (n'importe où en France). Le jeu va chercher, une seule fois, avec des données publiques et gratuites :
+  - les **vraies casernes de pompiers**, **commissariats** et **brigades de gendarmerie** autour (OpenStreetMap, service Overpass, avec Nominatim en secours si les serveurs sont saturés) ;
+  - les **hôpitaux avec urgences** : le **SMUR part de l'hôpital**, les victimes y sont transportées ;
+  - les **hélistations** des hôpitaux : l'**hélicoptère** est basé là (sinon au grand hôpital le plus proche) ;
+  - les **communes** du secteur (geo.api.gouv.fr) et ~200 **adresses réelles** pour les appels (Base Adresse Nationale), en ville et à la campagne.
+- La carte, les itinéraires, la recherche d'adresse et les missions se basent sur ce secteur. Les appels, victimes, engins et équipages restent fictifs.
+- ⚙ Réglages → 📍 Ma ville → « Changer de ville » ; les engins achetés suivent dans la nouvelle ville.
+- Code : dossier `v3/` (copie indépendante de la v2) ; secteur construit par `v3/js/region.js`, écran de choix `v3/js/citypicker.js`. Sauvegarde en ligne : table `u18_progress_v3` (`cloud/supabase-v3.sql`, à exécuter une fois dans Supabase).
 ## Lancer le jeu sur le PC (version locale)
 
 1. Double-cliquez sur **`Lancer URGENCE 18.bat`**.
@@ -132,6 +144,7 @@ urgence18/
 - **2.14.1** : nouveau code administrateur (l'ancien ne marche plus).
 - **2.15.0** : examens de grade refaits : 60 questions, 10 par examen, de plus en plus difficiles (surtout en secourisme : massage cardiaque, défibrillateur, étouffement, nourrisson, convulsions, garrot, PLS de la femme enceinte…). Aucune question n'est commune à deux examens ; seul un examen raté que l'on repasse peut reposer les mêmes. Les réponses sont mélangées à chaque fois et la difficulté s'affiche (★ sur 6).
 - **2.16.0** : calendrier de présence (🎁 Récompenses) : un cadeau par jour de garde dès le 1er appel terminé (200 €, joker, pause café, tour de roue, renfort express, double XP sur 3 appels, colis du chef). Grands paliers : jour 7 insigne, jour 14 appel insolite + 500 €, jour 21 engin offert (VSAV, VL ou ambulance), tous les 30 jours 1 500 € + insigne du mois, titres « Fidèle au poste » (30), « Pilier du CTA » (60), hélicoptère offert + « Légende du 112 » (100), « Gardien du CTA » + diplôme (365). Un jour manqué ne remet rien à zéro. Titre affiché à côté du nom, bons cadeaux dans la boutique.
+- **3.0.0 (V3 « Ma ville »)** : nouvelle application séparée à l'adresse /v3/ : choix de la ville, vraies casernes, police, gendarmerie, hôpitaux (SMUR) et hélistations d'OpenStreetMap, adresses réelles de la Base Adresse Nationale, carte centrée sur la ville, missions rendues valables partout en France, progression séparée de la v2, icône « V3 ».
 - **2.5** : les sigles sont épelés lettre par lettre (« èf, pé, té » pour FPT, au lieu de « PS ») ; nouvelle sonnerie d'alerte de caserne et nouvelle sonnerie de téléphone, avec 5 sonneries au choix pour chacune dans les Réglages (bouton Écouter) ; bouton « Transmettre la fiche aux engins en route » (fiche et onglet Interventions) : adresse, étage, digicode, état de la victime, dangers… envoyés par radio, les engins accusent réception.
 - **2.4** : écran de connexion (créer un compte opérateur ou se connecter) ; avec « Rester connecté », l'appareil est reconnu et la connexion devient automatique ; déconnexion dans Réglages → Compte. Les comptes et la progression de chacun sont enregistrés dans le navigateur de l'appareil (mot de passe jamais gardé en clair) ; le premier compte récupère la progression déjà jouée.
 - **2.3** : au décroché, on choisit le type de fiche (pompiers, police ou secours médical) et la fiche s'adapte (auteurs et fuite pour la police, bilan médical détaillé pour le secours, risques et propagation pour les pompiers) ; seuls les départs sont signalés (annonce en caserne), les fins et retours sont simplement notés à la radio, sans bip ni acquittement, et ne s'entendent que si la voix radio est activée ; bouton « Disposition » pour échanger les panneaux, tirer les séparateurs entre les colonnes et choisir une disposition toute prête (retenue dans le navigateur).

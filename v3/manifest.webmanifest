@@ -1,0 +1,37 @@
+{
+    "name":  "URGENCE 18 V3 — Ma ville",
+    "short_name":  "URGENCE 18 V3",
+    "description":  "Simulateur pédagogique et fictif d\u0027opérateur des secours, dans la ville de votre choix (casernes, police, hôpitaux réels d\u0027OpenStreetMap).",
+    "lang":  "fr",
+    "id":  "/urgence18/v3/",
+    "start_url":  "./",
+    "scope":  "./",
+    "display":  "standalone",
+    "orientation":  "any",
+    "background_color":  "#0a1020",
+    "theme_color":  "#0a1020",
+    "categories":  [
+                       "games",
+                       "education"
+                   ],
+    "icons":  [
+                  {
+                      "src":  "icons/icon-192.png",
+                      "sizes":  "192x192",
+                      "type":  "image/png",
+                      "purpose":  "any"
+                  },
+                  {
+                      "src":  "icons/icon-512.png",
+                      "sizes":  "512x512",
+                      "type":  "image/png",
+                      "purpose":  "any"
+                  },
+                  {
+                      "src":  "icons/maskable-512.png",
+                      "sizes":  "512x512",
+                      "type":  "image/png",
+                      "purpose":  "maskable"
+                  }
+              ]
+}
