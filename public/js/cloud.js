@@ -41,6 +41,7 @@ async function call(path, { method = 'GET', body, token, headers = {}, timeout =
   const txt = await r.text(); let data = null; try { data = txt ? JSON.parse(txt) : null; } catch {}
   if (!r.ok) {
     const m = `${data?.error_code || ''} ${data?.msg || data?.message || data?.error_description || data?.error || txt}`.toLowerCase();
+    if (/sending .*email|error sending|smtp|535|authentication failed/.test(m)) throw new CloudError('mailfail', 'L\'envoi de l\'email de vérification a échoué (problème du serveur d\'emails). Réessayez dans quelques minutes.');
     if (/database error saving new user|u18_pseudos/.test(m)) throw new CloudError('pseudotaken', 'Ce pseudo est déjà pris : choisissez-en un autre.');
     if (/email_not_confirmed|not confirmed/.test(m)) throw new CloudError('notconfirmed', 'Adresse email pas encore vérifiée.');
     if (/otp_expired|token has expired|invalid.*(otp|token)|otp/.test(m)) throw new CloudError('badcode', 'Code incorrect ou expiré. Vérifiez-le ou demandez un nouveau code.');

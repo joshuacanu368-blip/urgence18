@@ -135,6 +135,14 @@ test('email jamais vérifié : la connexion redemande le code', async () => {
   assert.equal(acc.name, 'Sam');
 });
 
+test('inscription refaite avec le même email et le même pseudo (email pas arrivé) : acceptée', async () => {
+  use(new Store());
+  await auth.signUp('lea@mail.fr', 'Léa', 'secret3', 'secret3');
+  const r = await auth.signUp('lea@mail.fr', 'Léa', 'secret3', 'secret3');
+  assert.equal(r.needCode, true);
+  const acc = await auth.confirmCode(lastCode('lea@mail.fr'));
+  assert.equal(acc.name, 'Léa');
+});
 test('mot de passe oublié : code par email puis nouveau mot de passe', async () => {
   use(devA);
   const r = await auth.forgotPassword('alex@mail.fr');

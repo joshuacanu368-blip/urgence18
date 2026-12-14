@@ -8,7 +8,7 @@
 import { el } from './util.js';
 import {
   cloudEnabled, linkCloud, forgetCloud, cloudLinked, cloudEmail, isLegacyEmail, cloudSignUp, cloudLogin,
-  emailForPseudo, pseudoFree, verifyCode, resendCode, sendRecovery, updateUser, legacyData, setPseudoKey, applyRemote,
+  emailForPseudo, claimPseudo, verifyCode, resendCode, sendRecovery, updateUser, legacyData, setPseudoKey, applyRemote,
 } from './cloud.js';
 
 const ACCOUNTS = 'u18-accounts', SESSION = 'u18-session';
@@ -86,8 +86,7 @@ export async function signUp(email, pseudo, pwd, pwd2, remember = true) {
   pseudo = pseudo.trim(); email = email.trim().toLowerCase();
   if (!cloudEnabled()) return localOnly(email, pseudo, pwd, remember);
   try {
-    if ((await pseudoFree(pseudo)) === false) throw new Error('Ce pseudo est déjà pris : choisissez-en un autre.');
-    const d = await cloudSignUp(email, pwd, pseudo);
+    const d = await cloudSignUp(email, pwd, pseudo); // un pseudo déjà pris est refusé par le serveur
     pending = { type: 'signup', email, pwd, pseudo, remember };
     if (d?.access_token) return { acc: await finish(d, pwd, pending) }; // le serveur n'exige pas de code
     return { needCode: true, email };
@@ -109,6 +108,7 @@ export async function confirmCode(code, newPwd, newPwd2) {
     let d = await verifyCode(pending.email, code, pending.type);
     if (pending.type === 'recovery') { await updateUser(d.access_token, { password: newPwd }); pending.pwd = newPwd; d = await cloudLogin(pending.email, newPwd); }
     const legacy = pending.legacy;
+    if (pending.type === 'signup' && pending.pseudo) await claimPseudo(d.access_token, d.user?.id, pending.pseudo); // pseudo à jour si l'inscription a été refaite
     const acc = await finish(d, pending.pwd, pending);
     if (legacy) applyRemote(acc, legacy); // la progression de l'ancien compte passe dans le nouveau
     return acc;
@@ -183,7 +183,6 @@ export async function addEmail(email, pseudo) {
       if (same(pseudo, pending.pseudo)) { await setPseudoKey(old, `ancien-${old.user.id}`); released = true; } // libère son pseudo
     }
     try {
-      if ((await pseudoFree(pseudo)) === false) throw Object.assign(new Error('Ce pseudo est déjà pris en ligne : choisissez-en un autre.'), { pseudoTaken: true });
       const d = await cloudSignUp(email, pending.pwd, pseudo);
       pending = { ...pending, type: 'signup', email, pseudo };
       if (pending.keep) pending.keep.name = pseudo;
