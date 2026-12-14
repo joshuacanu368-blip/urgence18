@@ -677,3 +677,14 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 /* Code de secours (v2.11) */
 .code-screen { z-index: 6100; }
 .recovery-code { font: 700 28px var(--mono, monospace); letter-spacing: 3px; text-align: center; padding: 14px 8px; margin: 6px 0; border: 2px dashed var(--amber, #e0a020); border-radius: 6px; background: #0e1012; color: #fff; user-select: all; word-break: break-all; }
+
+/* Calendrier de présence (v2.16) */
+.rewards > .rw-sec { margin-bottom: 12px; }
+.cal-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.cal-day { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; padding: 6px 4px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); min-width: 0; }
+.cal-day.today { border-color: var(--cyan, #2fc3e0); box-shadow: 0 0 0 1px var(--cyan, #2fc3e0) inset; }
+.cal-day.big { background: rgba(255, 170, 40, .12); border-color: rgba(255, 170, 40, .45); }
+.cal-ico { font-size: 22px; line-height: 1.2; }
+.cal-lbl { font-size: 11px; line-height: 1.2; opacity: .85; overflow-wrap: anywhere; }
+.cal-ins { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+@media (max-width: 600px) { .cal-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); } .cal-lbl { font-size: 10px; } }

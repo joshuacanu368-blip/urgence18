@@ -40,14 +40,19 @@ export function applyPurchases() {
   bus.emit('fleet:update');
 }
 
-export function buy(type, stationId) {
-  const price = PRICES[type];
-  if (!price) return null;
+// Bons cadeaux du calendrier de présence : « engin » (VSAV, VL ou ambulance) et « HELI » (hélicoptère)
+export const voucherFor = (type) => { const v = P.profile.vouchers || {}; return type === 'HELI' ? (v.HELI > 0 ? 'HELI' : null) : ['VSAV', 'VL', 'AMBU'].includes(type) && v.engin > 0 ? 'engin' : null; };
+export function buy(type, stationId, { free = false } = {}) {
+  const price = free ? 0 : PRICES[type];
+  const voucher = free ? voucherFor(type) : null;
+  if (free && !voucher) return null;
+  if (!free && !price) return null;
   if (money() < price) { toast(`Pas assez d'argent : il manque ${fmtMoney(price - money())}.`, 'warn'); return null; }
   const v = addToFleet(type, stationId);
   if (!v) return null;
   P.profile.money = money() - price;
-  (P.profile.purchases ||= []).push({ type, station: stationId, at: Date.now() });
+  if (voucher) P.profile.vouchers[voucher]--;
+  (P.profile.purchases ||= []).push({ type, station: stationId, at: Date.now(), ...(voucher ? { gift: true } : {}) });
   P.saveProfile();
   bus.emit('money', money());
   bus.emit('fleet:update');
@@ -71,6 +76,7 @@ export function shopView(onChange) {
     box.innerHTML = '';
     box.append(el('h2', {}, '🛒 Acheter des unités'),
       el('div', { class: 'shop-money' }, 'Budget du centre : ', el('b', {}, fmtMoney(money()))),
+      (P.profile.vouchers?.engin > 0 || P.profile.vouchers?.HELI > 0) ? el('p', { class: 'ok-txt' }, `🎁 Bon cadeau du calendrier : ${[P.profile.vouchers.engin > 0 ? 'un VSAV, un VL ou une ambulance offert' : '', P.profile.vouchers.HELI > 0 ? 'un hélicoptère offert' : ''].filter(Boolean).join(' et ')}. Choisissez la caserne puis « Prendre avec le bon cadeau ».`) : null,
       el('p', { class: 'muted small' }, 'Chaque affaire clôturée rapporte de l\'argent (plus la note est bonne, plus elle rapporte). Les engins achetés rejoignent la caserne choisie et restent pour les parties suivantes.'));
     for (const svc of Object.keys(SERVICES)) {
       const types = Object.keys(PRICES).filter((t) => serviceOf(t) === svc);
@@ -87,7 +93,11 @@ export function shopView(onChange) {
           el('button', { class: `btn sm ${can ? 'primary' : ''}`, disabled: can ? null : true, onclick: () => {
             const v = buy(t, sel.value);
             if (v) { toast(`✅ ${v.id} acheté et en service !`, 'ok'); onChange?.(); draw(); }
-          } }, `Acheter ${fmtMoney(PRICES[t])}`)));
+          } }, `Acheter ${fmtMoney(PRICES[t])}`),
+          voucherFor(t) ? el('button', { class: 'btn sm primary', title: 'Cadeau du calendrier de présence', onclick: () => {
+            const v = buy(t, sel.value, { free: true });
+            if (v) { toast(`🎁 ${v.id} offert et en service !`, 'ok'); onChange?.(); draw(); }
+          } }, '🎁 Prendre avec le bon cadeau') : null));
       }
       box.append(grid);
     }

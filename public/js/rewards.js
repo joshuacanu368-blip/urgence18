@@ -9,6 +9,7 @@ import { SEASONS, currentSeason } from './data/scenarios-extra.js';
 import { QUESTIONS } from './data/exams.js';
 import { FACT_LABELS } from './dialogue.js';
 import { account } from './auth.js';
+import * as CAL from './calendar.js';
 
 let ui = { showModal() {}, hideModal() {} };
 export const setUI = (x) => { ui = x; };
@@ -56,6 +57,11 @@ export async function init() {
     P.saveProfile();
   }
   syncGame();
+  // Rappel : cadeau du calendrier pas encore récupéré aujourd'hui
+  if (!CAL.claimedToday(p)) {
+    const n = CAL.pendingDay(p);
+    setTimeout(() => toast(`📅 Calendrier, jour ${n} : terminez 1 appel aujourd'hui pour recevoir ${CAL.dayGifts(n).map((g) => `${g.icon} ${g.label}`).join(' + ')}.`, 'ok', 8000), 2500);
+  }
 }
 
 // ---------- Série « flamme » ----------
@@ -105,7 +111,7 @@ export function spin() {
   return i;
 }
 export const todayBuffs = () => { const w = state().wheel; return w.day === day() ? w.results || [] : []; };
-export const xpMult = () => { const b = todayBuffs(); return (b.includes('double') ? 2 : 1) * (b.includes('folie') ? 1.5 : 1); };
+export const xpMult = () => { const b = todayBuffs(); return (b.includes('double') ? 2 : 1) * (b.includes('folie') ? 1.5 : 1) * CAL.boostMult(state()); }; // roue + double XP du calendrier
 export const dayPace = () => { const b = todayBuffs(); return b.includes('folie') ? 'soutenu' : b.includes('calme') ? 'calme' : null; };
 
 // ---------- Colis du chef ----------
@@ -173,6 +179,9 @@ export function afterMission(m) {
     if (t && !p.medals[`${m.domaine}:${t.id}`]) { p.medals[`${m.domaine}:${t.id}`] = Date.now(); news.push(`${t.icon} Médaille ${t.label} — ${m.domaine}`); }
   }
   const s = streakUpdate(p); if (s) news.push(s);
+  CAL.useBoost(p); // cet appel a profité du double XP du calendrier
+  const cal = CAL.claimDay(p); news.push(...cal); // cadeau du calendrier de présence (1 fois par jour)
+  if (cal.length) bus.emit('money', p.money);
   if (m.note >= 15 && (p.colisGuaranteed || chance(0.25))) { p.colisGuaranteed = false; p.parcels++; news.push('📦 Le chef vous a laissé un colis ! Ouvrez-le dans 🎁 Récompenses.'); }
   save();
   return news;
@@ -273,6 +282,46 @@ function wheelView(redraw) {
     el('ul', { class: 'muted small wheel-legend' }, ...WHEEL.map((s) => el('li', {}, `${s.icon} ${s.label} : ${s.desc}`)))));
 }
 
+// ---------- Calendrier de présence ----------
+export function printLoyalty() {
+  const p = state();
+  printDoc('Diplôme — Un an de garde', `<div class="small">URGENCE 18 · Centre de traitement de l'alerte (fictif)</div>
+    <h1>DIPLÔME D'HONNEUR</h1><h2>Un an de garde</h2><p>Il est attesté que</p><div class="name">${esc(p.name)}</div>
+    <p>matricule <b>${esc(account?.matricule || '—')}</b>, a assuré <b>${CAL.calState(p).n} jours de garde</b><br>et reçoit le titre de <b>${esc(CAL.TITLES.gardien)}</b> le ${fdate(p.titles.gardien || Date.now())}.</p>
+    <div class="sign"><span>Le chef de salle</span><span>Le directeur du centre</span></div>
+    <p class="small" style="margin-top:30px">Document de jeu, sans valeur officielle.</p>`);
+}
+function calendarView(redraw) {
+  const p = state(), c = CAL.calState(p), done = CAL.claimedToday(p), next = CAL.pendingDay(p);
+  const first = done ? c.n + 1 : next; // les 7 prochains cadeaux à venir
+  const days = Array.from({ length: 7 }, (_, k) => first + k);
+  const cell = (n) => {
+    const g = CAL.dayGifts(n), big = g.length > 1;
+    return el('div', { class: `cal-day ${big ? 'big' : ''} ${n === next && !done ? 'today' : ''}`, title: g.map((x) => x.label).join(' + ') },
+      el('small', {}, n === next && !done ? 'Aujourd\'hui' : `Jour ${n}`), el('span', { class: 'cal-ico' }, g.map((x) => x.icon).join('')),
+      el('small', { class: 'cal-lbl' }, big ? g.slice(1).map((x) => x.label).join(' + ') : g[0].label));
+  };
+  const nb = CAL.nextBig(done ? c.n : c.n);
+  const left = nb.day - c.n;
+  const owned = Object.keys(p.titles).filter((k) => CAL.TITLES[k]);
+  const titleSel = owned.length ? (() => {
+    const s = el('select', {}, el('option', { value: '' }, 'Aucun titre affiché'), ...owned.map((k) => el('option', { value: k, selected: p.title === k || null }, CAL.TITLES[k])));
+    s.addEventListener('change', () => { p.title = s.value || null; save(); bus.emit('profile', p); });
+    return el('div', { class: 'form-row' }, el('label', {}, '🏷 Titre affiché à côté du nom'), s);
+  })() : null;
+  const ins = Object.values(p.insignes);
+  const v = p.vouchers || {};
+  return section('📅 Calendrier de présence',
+    el('p', {}, done ? `✅ Cadeau du jour ${c.n} récupéré. Revenez demain pour le jour ${c.n + 1} !` : `🎁 Jour ${next} : terminez 1 appel aujourd'hui pour recevoir votre cadeau.`),
+    el('div', { class: 'cal-strip' }, ...days.map(cell)),
+    el('p', { class: 'small' }, `⏳ Encore ${left} jour${left > 1 ? 's' : ''} de garde avant le jour ${nb.day} : `, el('b', {}, nb.gifts.map((x) => `${x.icon} ${x.label}`).join(' + '))),
+    (v.engin || 0) + (v.HELI || 0) > 0 ? el('p', { class: 'small' }, `🎟 Bon${(v.engin || 0) + (v.HELI || 0) > 1 ? 's' : ''} cadeau à utiliser dans 🛒 Acheter des unités : `, el('b', {}, [v.engin ? `${v.engin} engin au choix (VSAV, VL ou ambulance)` : '', v.HELI ? `${v.HELI} hélicoptère` : ''].filter(Boolean).join(', '))) : null,
+    titleSel,
+    ins.length ? el('div', { class: 'cal-ins' }, ...ins.map((x) => el('span', { class: 'medal got', title: `Obtenu le ${new Date(x.at).toLocaleDateString('fr-FR')}` }, `🎖 ${x.label}`))) : null,
+    p.titles.gardien ? el('button', { class: 'btn sm', onclick: printLoyalty }, '📜 Imprimer le diplôme d\'un an de garde') : null,
+    el('p', { class: 'muted small' }, `Jours de garde : ${c.n}. Un jour manqué ne remet rien à zéro : le calendrier reprend là où vous en étiez.`));
+}
+
 export function showRewards() {
   const p = state();
   const redraw = () => showRewards();
@@ -284,6 +333,7 @@ export function showRewards() {
     el('button', { class: 'btn ghost close', onclick: ui.hideModal }, '✕'),
     el('h2', {}, '🎁 Récompenses'),
     el('p', { class: 'muted' }, `${sea.icon} Saison : ${sea.label} — les appels de saison arrivent plus souvent.`),
+    calendarView(redraw),
     el('div', { class: 'rw-grid' },
       section('🔥 Série de gardes',
         el('div', { class: 'flame' }, el('b', {}, `${flame}`), ` jour${flame > 1 ? 's' : ''} d'affilée`),
@@ -299,6 +349,7 @@ export function showRewards() {
           el('div', {}, el('b', {}, `☕ Pause café × ${p.items.cafe}`), el('small', { class: 'muted' }, 'Plus de nouveaux appels pendant 2 minutes.'),
             p.items.cafe > 0 ? el('button', { class: 'btn sm', disabled: !G.mode || G.cafeUntil || null, onclick: () => { if (useCafe()) { toast('☕ Pause café : pas de nouvel appel pendant 2 minutes.', 'ok'); redraw(); } } }, G.cafeUntil ? 'En cours…' : 'Prendre un café') : null),
           el('div', {}, el('b', {}, `🎡 Tour de roue bonus × ${p.items.spin}`)),
+          p.xpBoost > 0 ? el('div', {}, el('b', {}, `⭐ Double XP : encore ${p.xpBoost} appel${p.xpBoost > 1 ? 's' : ''}`), el('small', { class: 'muted' }, 'Cadeau du calendrier : l\'XP des prochains appels est doublée.')) : null,
           p.forceRare ? el('div', {}, el('b', {}, '✨ Appel insolite garanti'), el('small', { class: 'muted' }, 'Le prochain appel du mode libre sera insolite.')) : null)),
       section('🎓 Examen de grade',
         el('p', {}, `Grade actuel : `, el('b', {}, P.grade().nom)),

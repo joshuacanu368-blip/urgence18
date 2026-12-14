@@ -28,6 +28,7 @@ import { FACT_LABELS, ADVICE_LABELS } from './dialogue.js';
 import { SOUND_LABELS } from './emotion.js';
 import { pwa, initPWA, checkForUpdate, installApp, versionLabel } from './pwa.js';
 import { isAdmin, enableAdmin, disableAdmin } from './admin.js';
+import { TITLES } from './calendar.js';
 
 const selected = new Set();
 const evaluations = {}; // callId -> résultat
@@ -112,7 +113,7 @@ function renderIndicators() {
 
 function renderProfile() {
   const p = P.profile, g = P.grade(), n = P.nextGrade();
-  $('#opName').textContent = `${p.name} — niv. ${P.level()}`;
+  $('#opName').textContent = `${p.name}${p.title && TITLES[p.title] ? ` · ${TITLES[p.title]}` : ''} — niv. ${P.level()}`; // titre du calendrier de présence
   $('#opGrade').textContent = `${g.nom} · ${p.xp} XP`;
   $('#xpFill').style.width = `${Math.round(((p.xp % 150) / 150) * 100)}%`; // progression du niveau
   renderRewardBadges();
