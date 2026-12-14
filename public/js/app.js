@@ -3,7 +3,7 @@ import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine,
 import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack } from './game.js';
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
-import { ensureLogin, logout, account, linkAccount } from './auth.js';
+import { ensureLogin, logout, account } from './auth.js';
 import { cloudEnabled, cloudLinked, cloudState, pull, push } from './cloud.js';
 import * as R from './rewards.js';
 import { SEASONS, currentSeason } from './data/scenarios-extra.js';
@@ -450,19 +450,14 @@ function cloudRow() {
     if (cloudLinked(account)) {
       const when = cloudState.at ? ` (${new Date(cloudState.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})` : '';
       row.replaceChildren(el('label', {}, CLOUD_TXT[cloudState.status] + (cloudState.status === 'ok' ? when : '')),
-        el('span', { class: 'muted small' }, cloudState.status === 'error' ? cloudState.msg : 'Même nom et même mot de passe sur un autre appareil = même compte, même progression.'),
+        el('span', { class: 'muted small' }, cloudState.status === 'error' ? cloudState.msg : `Connectez-vous avec ${account.email || account.name} sur un autre appareil : même compte, même progression.`),
         el('button', { class: 'btn sm', onclick: async () => { await push(account); draw(); } }, 'Synchroniser maintenant'));
     } else {
-      const pwd = el('input', { type: 'password', placeholder: 'votre mot de passe', autocomplete: 'current-password', style: 'max-width:180px' });
       row.replaceChildren(el('label', {}, '☁️ Ce compte n\'est pas encore en ligne'),
-        el('span', { class: 'muted small' }, 'Entrez votre mot de passe pour l\'envoyer dans le cloud et le retrouver sur vos autres appareils.'), pwd,
-        el('button', { class: 'btn sm primary', onclick: async () => {
-          try { await linkAccount(pwd.value); await pull(account); await P.loadProfile(account); await push(account); bus.emit('profile', P.profile); draw(); toast('Compte mis en ligne.', 'ok'); }
-          catch (e) { draw(e.message); }
-        } }, 'Mettre en ligne'), msg ? el('div', { class: 'warn-txt small' }, msg) : null);
+        el('span', { class: 'muted small' }, account.email ? 'Reconnectez-vous (Se déconnecter, puis se connecter) pour le synchroniser.' : 'Ajoutez une adresse email pour retrouver ce compte sur vos autres appareils.'),
+        el('button', { class: 'btn sm primary', onclick: () => { sessionStorage.removeItem('u18-email-later'); logout(); } }, account.email ? 'Se reconnecter' : 'Ajouter mon email'));
     }
-  };
-  draw();
+  };  draw();
   return row;
 }
 function doCallBack(id) { unlockAudio(); if (callBack(id)) { autoMic(); if (isMobile()) setView('conv'); toast('Rappel en cours… l\'appel précédent est en attente.', 'ok'); } }
@@ -1089,7 +1084,7 @@ function showSettings() {
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '⚙ Paramètres'),
     el('h3', {}, '👤 Compte'),
-    el('div', { class: 'form-row' }, el('label', {}, account ? `Connecté : ${account.name} (matricule ${account.matricule})` : 'Non connecté'),
+    el('div', { class: 'form-row' }, el('label', {}, account ? `Connecté : ${account.name}${account.email ? ` (${account.email})` : ''} · matricule ${account.matricule}` : 'Non connecté'),
       el('button', { class: 'btn danger sm', onclick: () => { if (confirm('Se déconnecter ? Au prochain lancement, il faudra entrer votre nom et votre mot de passe.')) logout(); } }, 'Se déconnecter')),
     cloudRow(),
     el('div', { class: 'form-row' }, el('label', {}, 'Vitesse de la simulation (trajets, interventions)'), speed),

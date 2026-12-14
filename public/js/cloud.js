@@ -41,9 +41,15 @@ async function call(path, { method = 'GET', body, token, headers = {}, timeout =
   const txt = await r.text(); let data = null; try { data = txt ? JSON.parse(txt) : null; } catch {}
   if (!r.ok) {
     const m = `${data?.error_code || ''} ${data?.msg || data?.message || data?.error_description || data?.error || txt}`.toLowerCase();
-    if (/already|exists|registered/.test(m)) throw new CloudError('taken', 'Ce nom d\'opérateur est déjà utilisé.');
-    if (/invalid.*(credential|login|grant)|invalid_grant/.test(m)) throw new CloudError('badlogin', 'Nom ou mot de passe incorrect.');
-    throw new CloudError('error', `Erreur du cloud (${r.status}).`);
+    if (/database error saving new user|u18_pseudos/.test(m)) throw new CloudError('pseudotaken', 'Ce pseudo est déjà pris : choisissez-en un autre.');
+    if (/email_not_confirmed|not confirmed/.test(m)) throw new CloudError('notconfirmed', 'Adresse email pas encore vérifiée.');
+    if (/otp_expired|token has expired|invalid.*(otp|token)|otp/.test(m)) throw new CloudError('badcode', 'Code incorrect ou expiré. Vérifiez-le ou demandez un nouveau code.');
+    if (/rate.?limit|too many|over_email/.test(m)) throw new CloudError('ratelimit', 'Trop de demandes : patientez une minute avant de réessayer.');
+    if (/email_address_invalid|invalid.*email|validate email/.test(m)) throw new CloudError('bademail', 'Adresse email invalide.');
+    if (/weak_password|password should/.test(m)) throw new CloudError('weakpwd', 'Mot de passe trop faible : 6 caractères minimum.');
+    if (/already|exists|registered/.test(m)) throw new CloudError('taken', 'Cette adresse email a déjà un compte.');
+    if (/invalid.*(credential|login|grant)|invalid_grant/.test(m)) throw new CloudError('badlogin', 'Identifiant ou mot de passe incorrect.');
+    throw new CloudError('error', `Erreur du serveur (${r.status}). Réessayez dans un instant.`);
   }
   return data;
 }
@@ -76,6 +82,26 @@ export async function cloudSignIn(name, pwd, mode) {
   return await call('/auth/v1/token?grant_type=password', { method: 'POST', body });
 }
 export const linkCloud = (acc, d) => saveTok(acc, d);
+
+// ---------- Comptes avec email (v2.10) ----------
+// Inscription : email + pseudo + mot de passe, puis code à 6 chiffres reçu par email.
+// Connexion : email OU pseudo + mot de passe. Mot de passe oublié : code par email.
+export const isLegacyEmail = (e) => /@urgence18\.jeu$/i.test(e || '');
+export async function cloudSignUp(email, pwd, pseudo) {
+  const d = await call('/auth/v1/signup', { method: 'POST', body: { email: email.trim().toLowerCase(), password: cloudPwd(pwd), data: { pseudo, name: pseudo } } });
+  const u = d?.user || d;
+  // email déjà vérifié : le serveur ne dit rien (pour ne pas dévoiler les comptes) mais ne crée pas d'identité
+  if (u && Array.isArray(u.identities) && !u.identities.length) throw new CloudError('taken', 'Cette adresse email a déjà un compte : connectez-vous (ou « Mot de passe oublié »).');
+  return d; // contient access_token si le serveur ne demande pas de code
+}
+export const cloudLogin = (email, pwd) => call('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: email.trim().toLowerCase(), password: cloudPwd(pwd) } });
+export const emailForPseudo = (pseudo, pwd) => call('/rest/v1/rpc/u18_login_email', { method: 'POST', body: { p: pseudo.trim(), pwd: cloudPwd(pwd) } });
+export const pseudoFree = (pseudo) => call('/rest/v1/rpc/u18_pseudo_free', { method: 'POST', body: { p: pseudo.trim() } });
+export const verifyCode = (email, code, type) => call('/auth/v1/verify', { method: 'POST', body: { email: email.trim().toLowerCase(), token: String(code).replace(/\D/g, ''), type } });
+export const resendCode = (email, type) => (type === 'recovery' ? sendRecovery(email) : call('/auth/v1/resend', { method: 'POST', body: { email: email.trim().toLowerCase(), type } }));
+export const sendRecovery = (email) => call('/auth/v1/recover', { method: 'POST', body: { email: email.trim().toLowerCase() } });
+export const updateUser = (access, { email, password }) => call('/auth/v1/user', { method: 'PUT', token: access, body: { ...(email ? { email: email.trim().toLowerCase() } : {}), ...(password ? { password: cloudPwd(password) } : {}) } });
+export const claimPseudo = (access, uid, pseudo) => call('/rest/v1/u18_pseudos?on_conflict=user_id', { method: 'POST', token: access, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { user_id: uid, pseudo: pseudo.trim(), pseudo_key: pseudo.trim().toLowerCase() } }).catch(() => null);
 export const cloudLinked = (acc) => !!readTok(acc);
 
 // ---------- Données ----------

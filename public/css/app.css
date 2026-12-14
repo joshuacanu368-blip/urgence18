@@ -49,7 +49,7 @@ kbd { font: 700 10px var(--mono); color: #d9dde2; background: var(--panel3); bor
 .login-screen { position: fixed; inset: 0; z-index: 6000; display: grid; place-items: center; padding: 16px; overflow: auto;
   background: radial-gradient(ellipse at top, #1d1416 0%, #0c0d0f 60%), #0c0d0f; }
 .login-card { width: min(400px, 100%); display: flex; flex-direction: column; gap: 6px; padding: 20px 22px; background: var(--panel); border: 1px solid var(--line2); border-top: 3px solid var(--red); border-radius: 3px; box-shadow: 0 20px 50px #000c; }
-.login-card input[type=text], .login-card input[type=password] { background: #0e1012; border: 1px solid var(--line2); border-radius: 2px; padding: 9px 10px; font-size: 15px; outline: none; }
+.login-card input[type=text], .login-card input[type=password], .login-card input[type=email] { background: #0e1012; border: 1px solid var(--line2); border-radius: 2px; padding: 9px 10px; font-size: 15px; outline: none; }
 .login-card input:focus { border-color: var(--amber); }
 .login-card label { font: 600 11.5px var(--cond); color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-top: 4px; }
 .login-card .lg-chk { text-transform: none; letter-spacing: 0; font: 13px var(--font); color: var(--txt); display: flex; gap: 6px; align-items: center; margin: 6px 0 2px; }
@@ -650,3 +650,9 @@ body.season-printemps .leaflet-tile-pane { filter: saturate(1.15) hue-rotate(6de
 body.season-ete .leaflet-tile-pane { filter: saturate(1.1) sepia(.12) brightness(1.03); }
 body.season-automne .leaflet-tile-pane { filter: sepia(.28) saturate(1.1) hue-rotate(-12deg); }
 body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightness(.75) contrast(.9); }
+
+/* Connexion par email (v2.10) */
+.login-card h3 { margin: 6px 0 2px; }
+.lg-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.lg-link { align-self: center; margin-top: 4px; }
+.login-card input.lg-code { font-size: 26px; letter-spacing: 8px; text-align: center; font-family: monospace; }
