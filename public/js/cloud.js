@@ -101,7 +101,12 @@ export const verifyCode = (email, code, type) => call('/auth/v1/verify', { metho
 export const resendCode = (email, type) => (type === 'recovery' ? sendRecovery(email) : call('/auth/v1/resend', { method: 'POST', body: { email: email.trim().toLowerCase(), type } }));
 export const sendRecovery = (email) => call('/auth/v1/recover', { method: 'POST', body: { email: email.trim().toLowerCase() } });
 export const updateUser = (access, { email, password }) => call('/auth/v1/user', { method: 'PUT', token: access, body: { ...(email ? { email: email.trim().toLowerCase() } : {}), ...(password ? { password: cloudPwd(password) } : {}) } });
-export const claimPseudo = (access, uid, pseudo) => call('/rest/v1/u18_pseudos?on_conflict=user_id', { method: 'POST', token: access, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { user_id: uid, pseudo: pseudo.trim(), pseudo_key: pseudo.trim().toLowerCase() } }).catch(() => null);
+// Ancien compte en ligne : on lit sa progression, et on libère son pseudo pour le nouveau compte (avec vrai email)
+export async function legacyData(d) {
+  const rows = await call(`/rest/v1/u18_progress?select=data&user_id=eq.${d.user.id}`, { token: d.access_token });
+  return rows?.[0]?.data || null;
+}
+export const setPseudoKey = (d, key) => call(`/rest/v1/u18_pseudos?user_id=eq.${d.user.id}`, { method: 'PATCH', token: d.access_token, headers: { Prefer: 'return=minimal' }, body: { pseudo_key: key } });export const claimPseudo = (access, uid, pseudo) => call('/rest/v1/u18_pseudos?on_conflict=user_id', { method: 'POST', token: access, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { user_id: uid, pseudo: pseudo.trim(), pseudo_key: pseudo.trim().toLowerCase() } }).catch(() => null);
 export const cloudLinked = (acc) => !!readTok(acc);
 
 // ---------- Données ----------
@@ -125,7 +130,7 @@ export function mergeMissions(a = [], b = []) {
 }
 
 // Fusionne les données du cloud dans l'appareil ; renvoie true si quelque chose a changé
-function applyRemote(acc, remote) {
+export function applyRemote(acc, remote) {
   if (!remote) return false;
   const before = localStorage.getItem(PK(acc)) + localStorage.getItem(MK(acc));
   const prof = mergeProfiles(getJ(PK(acc), null), remote.profile);

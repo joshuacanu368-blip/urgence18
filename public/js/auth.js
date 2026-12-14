@@ -8,7 +8,7 @@
 import { el } from './util.js';
 import {
   cloudEnabled, linkCloud, forgetCloud, cloudLinked, cloudEmail, isLegacyEmail, cloudSignUp, cloudLogin,
-  emailForPseudo, pseudoFree, verifyCode, resendCode, sendRecovery, updateUser, claimPseudo,
+  emailForPseudo, pseudoFree, verifyCode, resendCode, sendRecovery, updateUser, legacyData, setPseudoKey, applyRemote,
 } from './cloud.js';
 
 const ACCOUNTS = 'u18-accounts', SESSION = 'u18-session';
@@ -103,15 +103,15 @@ async function localOnly(email, pseudo, pwd, remember) {
 // ---------- Code reçu par email ----------
 export async function confirmCode(code, newPwd, newPwd2) {
   if (!pending) throw new Error('Aucune vérification en cours.');
-  if (!/^\d{6,10}$/.test(String(code).replace(/\D/g, ''))) throw new Error('Entrez le code à 6 chiffres reçu par email.');
+  if (!/^\d{6,10}$/.test(String(code).replace(/\D/g, ''))) throw new Error('Entrez le code reçu par email (6 à 8 chiffres).');
   if (pending.type === 'recovery') checkPwd(newPwd, newPwd2);
   try {
     let d = await verifyCode(pending.email, code, pending.type);
     if (pending.type === 'recovery') { await updateUser(d.access_token, { password: newPwd }); pending.pwd = newPwd; d = await cloudLogin(pending.email, newPwd); }
-    if (!d?.access_token && pending.session) d = { ...pending.session, user: { ...pending.session.user, email: pending.email } };
-    if (pending.type === 'email_change') await claimPseudo(d.access_token, d.user?.id, pending.pseudo);
-    if (pending.type === 'email_change') d = { ...d, user: { ...d.user, email: pending.email } };
-    return await finish(d, pending.pwd, pending);
+    const legacy = pending.legacy;
+    const acc = await finish(d, pending.pwd, pending);
+    if (legacy) applyRemote(acc, legacy); // la progression de l'ancien compte passe dans le nouveau
+    return acc;
   } catch (e) { throw new Error(e.code === 'offline' ? offlineMsg : e.message); }
 }
 export async function resend() {
@@ -175,16 +175,22 @@ export async function addEmail(email, pseudo) {
   if (!pending) throw new Error('Reconnectez-vous d\'abord.');
   checkEmail(email); email = email.trim().toLowerCase();
   try {
-    if (pending.session) { // compte déjà en ligne : on change son adresse
-      await updateUser(pending.session.access_token, { email });
-      pending = { ...pending, type: 'email_change', email };
-    } else { // compte seulement sur l'appareil : on le crée en ligne
-      pseudo = (pseudo || pending.pseudo || '').trim(); checkPseudo(pseudo);
+    pseudo = (pseudo || pending.pseudo || '').trim(); checkPseudo(pseudo);
+    const old = pending.session; // ancien compte en ligne (sans vrai email)
+    let released = false;
+    if (old) {
+      pending.legacy = await legacyData(old).catch(() => null);
+      if (same(pseudo, pending.pseudo)) { await setPseudoKey(old, `ancien-${old.user.id}`); released = true; } // libère son pseudo
+    }
+    try {
       if ((await pseudoFree(pseudo)) === false) throw Object.assign(new Error('Ce pseudo est déjà pris en ligne : choisissez-en un autre.'), { pseudoTaken: true });
       const d = await cloudSignUp(email, pending.pwd, pseudo);
       pending = { ...pending, type: 'signup', email, pseudo };
       if (pending.keep) pending.keep.name = pseudo;
-      if (d?.access_token) return { acc: await finish(d, pending.pwd, pending) };
+      if (d?.access_token) { const legacy = pending.legacy; const acc = await finish(d, pending.pwd, pending); if (legacy) applyRemote(acc, legacy); return { acc }; }
+    } catch (e) {
+      if (released) await setPseudoKey(old, pending.pseudo.toLowerCase()).catch(() => null); // on rend le pseudo à l'ancien compte
+      throw e;
     }
     return { needCode: true, email };
   } catch (e) {
@@ -256,13 +262,13 @@ function showLogin(done, upgrade = null) {
       form = el('form', { class: 'login-card', onsubmit: run(() => signUp(email.value, pseudo.value, pwd.value, pwd2.value, remember)) }, brand, tabs,
         l1, email, l2, pseudo, l3, pwd, l4, pwd2, rememberRow, err,
         el('button', { type: 'submit', class: 'btn primary big' }, 'Créer mon compte'),
-        el('p', { class: 'muted small' }, cloudEnabled() ? 'Un code de vérification à 6 chiffres va être envoyé à votre adresse email.' : 'Le compte est enregistré sur cet appareil.'));
+        el('p', { class: 'muted small' }, cloudEnabled() ? 'Un code de vérification va être envoyé à votre adresse email.' : 'Le compte est enregistré sur cet appareil.'));
       setTimeout(() => email.focus(), 30);
     }
 
     if (view === 'code') {
       const st = pendingStep() || {};
-      const [l1, , code] = field('Code reçu par email', { type: 'text', id: 'lgCode', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, placeholder: '123456', class: 'lg-code' });
+      const [l1, , code] = field('Code reçu par email', { type: 'text', id: 'lgCode', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, placeholder: '12345678', class: 'lg-code' });
       const rec = st.type === 'recovery';
       const [l2, , np] = field('Nouveau mot de passe', { type: 'password', id: 'lgPwd', autocomplete: 'new-password', placeholder: '6 caractères minimum' });
       const [l3, , np2] = field('Confirmer le nouveau mot de passe', { type: 'password', id: 'lgPwd2', autocomplete: 'new-password' });
@@ -301,7 +307,7 @@ function showLogin(done, upgrade = null) {
       const st = pending || {};
       const [l1, , email] = field('Votre adresse email', { type: 'email', id: 'lgEmail', autocomplete: 'email', placeholder: 'vous@exemple.fr' });
       const [l2, , pseudo] = field('Pseudo', { type: 'text', id: 'lgPseudo', maxlength: 20, value: st.pseudo || '' });
-      const askPseudo = !st.session;
+      const askPseudo = true;
       form = el('form', { class: 'login-card', onsubmit: run(() => addEmail(email.value, pseudo.value)) }, brand,
         el('h3', {}, '✉️ Ajoutez votre adresse email'),
         el('p', {}, 'Votre compte n\'a pas encore d\'email. Ajoutez-en un : vous recevrez un code de vérification. Votre progression est gardée.'),

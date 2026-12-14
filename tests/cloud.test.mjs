@@ -67,7 +67,7 @@ globalThis.fetch = async (url, opt = {}) => {
     const id = pseudos.get(body.p.toLowerCase()); const [email, usr] = (id && byId(id)) || [];
     return json(200, usr && usr.password === body.pwd ? email : null);
   }
-  if (p === '/rest/v1/u18_pseudos') { if (!who) return json(401, {}); if (body.user_id !== who) return json(403, {}); pseudos.set(body.pseudo_key, who); return json(201, null); }
+  if (p === '/rest/v1/u18_pseudos' && method === 'PATCH') { if (!who) return json(401, {}); for (const [k, id] of [...pseudos]) if (id === who) pseudos.delete(k); pseudos.set(body.pseudo_key, who); return json(204, null); }
   if (p === '/rest/v1/u18_progress') {
     if (!who) return json(401, { message: 'JWT' });
     if (method === 'GET') { const want = u.searchParams.get('user_id').replace('eq.', ''); return json(200, want === who && rows.has(who) ? [rows.get(who)] : []); }
@@ -149,7 +149,7 @@ test('mot de passe oublié : code par email puis nouveau mot de passe', async ()
   await assert.rejects(auth.login('Alex', 'secret1'), /incorrect/);
 });
 
-test('ancien compte en ligne (pseudo seul) : ajoute son email, garde sa progression', async () => {
+test('ancien compte en ligne (pseudo seul) : ajoute son email, garde sa progression et son pseudo', async () => {
   // compte créé avec l'ancienne version : faux email fabriqué à partir du pseudo, déjà vérifié
   const old = cloud.cloudEmail('Vieux');
   users.set(old, { id: 'uid-old', password: 'u18·vieux1', meta: { name: 'Vieux' }, confirmed: true });
@@ -163,8 +163,8 @@ test('ancien compte en ligne (pseudo seul) : ajoute son email, garde sa progress
   const acc = await auth.confirmCode(lastCode('vieux@mail.fr'));
   assert.equal(acc.email, 'vieux@mail.fr'); assert.equal(acc.name, 'Vieux');
   assert.equal(acc.id, 'loc1'); // le compte de l'appareil est gardé
-  await cloud.pull(acc);
-  assert.equal(prof(acc).xp, 999);
+  assert.equal(prof(acc).xp, 999); // progression de l'ancien compte récupérée
+  assert.notEqual(acc.uid, 'uid-old');
   use(new Store());
   assert.ok((await auth.login('vieux@mail.fr', 'vieux1')).acc);
   assert.ok((await auth.login('Vieux', 'vieux1')).acc);
