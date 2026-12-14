@@ -1,5 +1,6 @@
 // Progression : expérience, niveaux, grades, succès, défis, statistiques, sauvegarde SQLite (via le serveur local).
 import { api, bus } from './util.js';
+import { schedulePush, push, cloudLinked } from './cloud.js';
 
 export const GRADES = [
   { xp: 0, nom: 'Opérateur stagiaire', unlock: 1 },
@@ -70,7 +71,9 @@ export async function loadProfile(acc = null) {
 }
 
 export async function saveProfile() {
+  profile.updatedAt = Date.now();
   localStorage.setItem(PKEY(), JSON.stringify(profile));
+  if (owner) schedulePush(owner); // copie dans le cloud (si activé)
   if (!owner) try { await api('/api/profile', { body: profile }); } catch {}
 }
 
@@ -113,4 +116,8 @@ export async function resetProgress() {
   try { await api('/api/reset', { body: {} }); } catch {}
   localStorage.removeItem(MKEY());
   profile = blank(profile?.name); await saveProfile(); bus.emit('profile', profile);
+  if (owner && cloudLinked(owner)) push(owner, { replace: true });
 }
+
+// Un autre appareil avait joué : on recharge la progression fusionnée
+bus.on('cloud:pulled', async (acc) => { if (owner && acc.id === owner.id) { await loadProfile(owner); bus.emit('profile', profile); } });
