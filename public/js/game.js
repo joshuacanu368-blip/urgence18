@@ -2,6 +2,7 @@
 import { bus, pick, chance, randInt, clamp, fill, sim } from './util.js';
 import { SCENARIOS, byId } from './data/scenarios.js';
 import { makeCaller, randomName } from './data/people.js';
+import { currentSeason } from './data/scenarios-extra.js';
 import { buildFleet, scenarioPostes, requiredFor, servicesOfKey, SERVICES, VEHICLE_TYPES } from './data/stations.js';
 import { answer, spontaneous, introLine } from './dialogue.js';
 import { rephrase } from './ai.js';
@@ -34,15 +35,33 @@ export function initWorld() {
 // ------------------------------------------------------------------
 // Appels de tous les services : au 17 on peut aussi recevoir un feu ou un malaise (il faut alors prévenir le bon service),
 // comme dans la réalité où les gens n'appellent pas toujours le bon numéro.
+// Poids d'une mission : plus fréquente à sa saison, et la nuit pour la garde de nuit
+function weight(s) {
+  let w = 1;
+  if (s.saisons) w *= s.saisons.includes(currentSeason()) ? 3 : 0.4;
+  if (G.night) w *= s.nuit ? 4 : 0.6;
+  return w;
+}
+// Appels insolites : rares (5 %), ou garantis (roue / colis du chef). On préfère ceux pas encore trouvés.
+function rarePick() {
+  const rares = SCENARIOS.filter((s) => s.rare && scenarioPostes(s).includes(G.poste));
+  if (!rares.length) return null;
+  const unseen = rares.filter((s) => !(G.rareFound || []).includes(s.id));
+  return pick(unseen.length ? unseen : rares);
+}
 function pickTemplate() {
-  const visible = SCENARIOS.filter((s) => !s.hidden);
+  if (G.forceRare || Math.random() < 0.05) {
+    const r = rarePick();
+    if (r) { if (G.forceRare) { G.forceRare = false; bus.emit('rare:used'); } return r; }
+  }
+  const visible = SCENARIOS.filter((s) => !s.hidden && !s.rare && !s.special);
   const forMe = visible.filter((s) => scenarioPostes(s).includes(G.poste));
   const others = visible.filter((s) => !forMe.includes(s));
   const base = G.mixCalls !== false && others.length && Math.random() < 0.35 ? others : forMe;
   const unlocked = base.filter((s) => s.difficulte <= G.unlockedDifficulty);
-  return pickFresh(unlocked.length ? unlocked : base);
+  return pickFresh(unlocked.length ? unlocked : base, weight);
 }
-export function pickFresh(pool) {
+export function pickFresh(pool, wf = () => 1) {
   // Jamais deux fois la même chose d'affilée : ni la même mission, ni le même motif (deux malaises, deux feux de cuisine…).
   // On évite aussi les missions jouées récemment, et on préfère celles qu'on n'a pas vues depuis longtemps.
   const log = recentLog(), last = log.at(-1);
@@ -54,9 +73,9 @@ export function pickFresh(pool) {
   if (!cand.length) cand = pool.filter((s) => s.id !== last?.id);
   if (!cand.length) cand = pool;
   const age = (s) => { const i = ids.lastIndexOf(s.id); return i < 0 ? ids.length + 15 : ids.length - i; };
-  const total = cand.reduce((a, s) => a + age(s), 0);
+  const total = cand.reduce((a, s) => a + age(s) * wf(s), 0);
   let r = Math.random() * total;
-  for (const s of cand) { r -= age(s); if (r <= 0) return s; }
+  for (const s of cand) { r -= age(s) * wf(s); if (r <= 0) return s; }
   return cand.at(-1);
 }
 
@@ -599,6 +618,8 @@ export function startMode(mode, opts = {}) {
   G.mode = mode;
   G.startedAt = Date.now();
   G.scenarioId = opts.tplId || null;
+  G.night = !!opts.night; // garde de nuit
+  bus.emit('night', G.night);
   if (mode === 'libre') G.nextCallAt = Date.now() + 2500;
   else setTimeout(() => newCall({ tplId: opts.tplId }), 1500);
   bus.emit('mode', mode);

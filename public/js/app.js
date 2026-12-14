@@ -5,6 +5,8 @@ import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account, linkAccount } from './auth.js';
 import { cloudEnabled, cloudLinked, cloudState, pull, push } from './cloud.js';
+import * as R from './rewards.js';
+import { SEASONS, currentSeason } from './data/scenarios-extra.js';
 import { autoFillState, FILL_MODES } from './autofill.js';
 import { radioVoice, stopRadioVoice, testRadioVoice } from './radiovoice.js';
 import { caserne, testCaserne } from './caserne.js';
@@ -40,6 +42,8 @@ async function boot() {
   const acc = await ensureLogin(); // connexion (automatique si l'appareil est reconnu)
   if (cloudEnabled() && cloudLinked(acc)) await pull(acc); // progression jouée sur un autre appareil
   await P.loadProfile(acc);
+  R.setUI({ showModal, hideModal }); await R.init(); // récompenses (roue, colis, série, examens…)
+  document.body.classList.add(`season-${currentSeason()}`);
   if (cloudEnabled() && cloudLinked(acc)) push(acc); // et inversement
   bus.on('cloud:retry', () => { if (account && cloudLinked(account)) push(account); });
   applyPurchases(); // engins achetés lors des parties précédentes
@@ -79,7 +83,7 @@ function applySettings() {
   G.patience = autoFillState.mode === 'tout' ? 1 : 1.8;
   radioVoice.enabled = s.radioVoice === true; // la voix radio s'active dans les réglages (bouton « Voix radio »)
   caserne.enabled = s.caserneVoice !== false;
-  setPace(s.pace || 'normal');
+  setPace(R.dayPace() || s.pace || 'normal'); // la roue peut imposer une garde tranquille ou de folie
   G.mixCalls = s.mixCalls !== false;
   updateRadioVoiceBtn();
   setPoste(s.poste || '112');
@@ -107,10 +111,22 @@ function renderProfile() {
   const p = P.profile, g = P.grade(), n = P.nextGrade();
   $('#opName').textContent = `${p.name} — niv. ${P.level()}`;
   $('#opGrade').textContent = `${g.nom} · ${p.xp} XP`;
-  $('#xpFill').style.width = n ? `${Math.round(((p.xp - g.xp) / (n.xp - g.xp)) * 100)}%` : '100%';
+  $('#xpFill').style.width = `${Math.round(((p.xp % 150) / 150) * 100)}%`; // progression du niveau
+  renderRewardBadges();
   G.unlockedDifficulty = g.unlock;
 }
 bus.on('profile', renderProfile);
+// Badges : saison, série « flamme », et point sur 🎁 quand la roue ou un colis attend
+function renderRewardBadges() {
+  if (!P.profile) return;
+  const sea = SEASONS[currentSeason()], f = R.streakNow();
+  $('#seasonBadge').textContent = `${sea.icon} ${sea.label}${G.night ? ' · 🌙 nuit' : ''}`;
+  $('#flameBadge').textContent = `🔥 ${f}`;
+  $('#flameBadge').title = `Série : ${f} jour(s) de garde d'affilée`;
+  $('#rewardsDot').classList.toggle('hidden', !(R.canSpin() || P.profile.parcels > 0 || R.examStatus().ready));
+}
+bus.on('rewards', () => { renderRewardBadges(); renderCallerBar(); });
+bus.on('night', (on) => { document.body.classList.toggle('night', on); renderRewardBadges(); });
 
 // Budget et achats d'unités
 function renderMoney() { /* boutique retirée (v2.7) */ }
@@ -247,6 +263,11 @@ function renderCallerBar() {
   $('#btnHangup').disabled = !['active', 'hold', 'calling'].includes(c.status);
   $('#btnHangup').textContent = c.status === 'calling' ? 'Annuler le rappel' : 'Raccrocher';
   $('#btnRecall').classList.toggle('hidden', !canCallBack(c));
+  const live = ['active', 'hold'].includes(c.status) && !c.closedAt, bag = P.profile?.items || {};
+  $('#btnJoker').classList.toggle('hidden', !live || !bag.joker);
+  $('#btnJoker').textContent = `💡 Joker (${bag.joker || 0})`;
+  $('#btnExpress').classList.toggle('hidden', !live || !bag.express || !!c.express);
+  $('#btnExpress').textContent = `🚒 Express (${bag.express || 0})`;
   $('#stressFill').style.width = `${Math.round(c.stress)}%`;
 }
 
@@ -761,8 +782,11 @@ async function onClosed(call) {
     const next = G.calls.find((c) => !c.closedAt && ['active', 'hold', 'ringing'].includes(c.status));
     select(next ? next.id : null);
   }
+  res.xp = Math.round(res.xp * R.xpMult()); // roue : double XP / garde de folie
   const news = await P.recordMission({ ...res, errors: res.errors });
   res.news = news;
+  res.extra = R.afterMission(res); // carnet, médailles, série, colis du chef
+  for (const x of res.extra) notify({ kind: 'ok', text: x });
   notify({ kind: 'ok', text: `Affaire ${call.num} clôturée : ${res.note}/20` });
   renderHistory(); renderCalls();
   evalQueue.push({ call, res });
@@ -788,6 +812,7 @@ function showEval(call, r) {
     r.bilan ? el('div', {}, el('h3', {}, '📻 Bilan des équipes'), el('p', {}, r.bilan)) : null,
     r.callBilan ? el('details', {}, el('summary', {}, `📋 Bilan de l'appel${r.bilanSentTo?.length ? ' (transmis)' : ' (non transmis)'}`), el('pre', { class: 'bilan' }, r.callBilan)) : null,
     el('div', { class: 'muted small' }, `Lieu réel : ${call.loc.label} (${call.locMode === 'road' ? 'appelant sur une route' : call.locMode === 'wrongcommune' ? 'appelant trompé de commune' : call.locMode === 'unknown' ? 'appelant ne connaissant pas l\'adresse' : call.locMode === 'isolated' ? 'zone isolée' : call.locMode === 'partial' ? 'adresse incomplète' : 'adresse complète'}).`),
+    r.extra?.length ? el('div', { class: 'brief', style: 'margin-top:10px' }, ...r.extra.map((x) => el('div', {}, x))) : null,
     r.news?.gradeUp ? el('div', { class: 'brief', style: 'margin-top:10px' }, `🎖 Promotion : vous êtes désormais ${r.news.gradeUp.nom} ! De nouveaux scénarios sont débloqués.`) : null,
     ...(r.news?.achievements || []).map((a) => el('div', { class: 'brief', style: 'margin-top:6px' }, `🏆 Succès débloqué : ${a.nom} — ${a.desc}`)),
     ...(r.news?.challenges || []).map((c) => el('div', { class: 'brief', style: 'margin-top:6px' }, `🎯 Défi du jour réussi : ${c.nom} (+100 XP)`)),
@@ -968,8 +993,14 @@ function showStart() {
 function showScenarios() {
   const g = P.grade();
   const groups = {};
-  const mine = SCENARIOS.filter((s) => !s.hidden && scenarioPostes(s).includes(G.poste));
+  const all = SCENARIOS.filter((s) => !s.hidden && scenarioPostes(s).includes(G.poste));
+  const mine = all.filter((s) => !s.rare && !s.special);
   for (const s of mine) (groups[s.domaine] ||= []).push(s);
+  const sea = SEASONS[currentSeason()];
+  const card = (s, extra = '') => el('div', { class: `scen ${extra}`, onclick: () => launchScenario(s.id) },
+    el('h5', {}, s.titre), el('span', { class: `dom ${s.domaine.split(' ')[0]}` }, s.categorie), ' ', el('span', { class: 'diff' }, '★'.repeat(s.difficulte) + '☆'.repeat(3 - s.difficulte)), el('p', {}, s.brief));
+  const specials = SCENARIOS.filter((s) => s.special && !s.hidden);
+  const rares = SCENARIOS.filter((s) => s.rare);
   const content = el('div', {},
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '🎬 Missions'),
@@ -981,7 +1012,13 @@ function showScenarios() {
     })()),
     el('div', { style: 'display:flex;gap:8px;margin-bottom:6px' },
       el('button', { class: 'btn primary', onclick: () => { hideModal(); startMode('libre'); $('#modeBadge').textContent = 'MODE LIBRE'; } }, '🌐 Passer en mode libre'),
-      el('button', { class: 'btn', onclick: () => { let pool = mine.filter((s) => s.difficulte <= g.unlock); if (!pool.length) pool = mine; launchScenario(pickFresh(pool).id); } }, '🎲 Scénario aléatoire')),
+      el('button', { class: 'btn', onclick: () => { let pool = mine.filter((s) => s.difficulte <= g.unlock); if (!pool.length) pool = mine; launchScenario(pickFresh(pool).id); } }, '🎲 Scénario aléatoire'),
+      el('button', { class: 'btn', title: 'Garde de nuit : carte de nuit, plus de feux, rixes, cambriolages et malaises nocturnes', onclick: () => { hideModal(); startMode('libre', { night: true }); $('#modeBadge').textContent = 'GARDE DE NUIT'; toast('🌙 Garde de nuit : les appels arrivent…', 'ok'); } }, '🌙 Garde de nuit')),
+    el('p', { class: 'muted small' }, `${sea.icon} Saison : ${sea.label}. Les appels de saison arrivent plus souvent en mode libre.`),
+    el('div', {}, el('h3', {}, '⭐ Missions spéciales (grands événements, toujours disponibles)'),
+      el('div', { class: 'scen-grid' }, ...specials.map((s) => card(s, 'special')))),
+    el('div', {}, el('h3', {}, `✨ Appels insolites (${rares.filter((s) => P.profile.rare?.[s.id]).length}/${rares.length} dans le carnet)`),
+      el('div', { class: 'scen-grid' }, ...rares.map((s) => card({ ...s, titre: `${s.emoji} ${s.titre}${P.profile.rare?.[s.id] ? ' ✔' : ''}` }, 'rare')))),
     ...Object.entries(groups).map(([dom, list]) => el('div', {}, el('h3', {}, dom),
       el('div', { class: 'scen-grid' }, ...list.map((s) => {
         const lock = s.difficulte > g.unlock;
@@ -1161,6 +1198,9 @@ function bindUI() {
   $('#btnHold').addEventListener('click', () => { const c = activeCall(); if (!c) return; c.status === 'hold' ? resume(c.id) : hold(c.id); });
   $('#btnHangup').addEventListener('click', () => { const c = activeCall(); if (c) hangup(c.id); });
   $('#btnRecall').addEventListener('click', () => { const c = activeCall(); if (c) doCallBack(c.id); });
+  $('#btnJoker').addEventListener('click', () => { const m = R.useJoker(activeCall()); if (m) toast(m, 'ok', 8000); renderCallerBar(); });
+  $('#btnExpress').addEventListener('click', () => { if (R.useExpress(activeCall())) toast('🚒 Renfort express : les engins que vous engagerez sur cet appel partiront tout de suite.', 'ok', 7000); renderCallerBar(); });
+  $('#btnRewards').addEventListener('click', () => R.showRewards());
   $('#locForm').addEventListener('submit', (e) => { e.preventDefault(); $('#locQuery').dataset.auto = '0'; runSearch($('#locQuery').value); });
   $('#locQuery').addEventListener('input', () => { $('#locQuery').dataset.auto = '0'; });
   $('#typeFilter').addEventListener('change', renderFleet);

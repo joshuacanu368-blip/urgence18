@@ -90,7 +90,7 @@ export function mergeProfiles(a, b) {
   const base = nb > na || (nb === na && (b.updatedAt || 0) > (a.updatedAt || 0)) ? b : a;
   const other = base === a ? b : a;
   const union = (x = {}, y = {}) => { const o = { ...y, ...x }; for (const k in y) if (x[k]) o[k] = Math.min(x[k], y[k]); return o; };
-  return { ...base, achievements: union(base.achievements, other.achievements), challengesDone: union(base.challengesDone, other.challengesDone), updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0) };
+  return { ...base, achievements: union(base.achievements, other.achievements), challengesDone: union(base.challengesDone, other.challengesDone), rare: union(base.rare, other.rare), medals: union(base.medals, other.medals), diplomas: union(base.diplomas, other.diplomas), rank: Math.max(base.rank ?? 0, other.rank ?? 0), updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0) };
 }
 export function mergeMissions(a = [], b = []) {
   const seen = new Map();

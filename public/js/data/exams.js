@@ -1,0 +1,43 @@
+// Questions des examens de grade (niveau 1 : bases, 2 : intermédiaire, 3 : avancé).
+// Une bonne réponse par question (index dans « r »). Contenu pédagogique général, fictif pour le reste.
+export const QUESTIONS = [
+  // ---------- Niveau 1 ----------
+  { n: 1, q: 'Quelle est la toute première information à obtenir lors d\'un appel ?', r: ['Le nom de l\'appelant', 'L\'adresse exacte de l\'événement', 'L\'âge de la victime', 'La marque de la voiture'], ok: 1 },
+  { n: 1, q: 'Quel est le numéro d\'urgence européen, valable partout en Europe ?', r: ['15', '17', '112', '114'], ok: 2 },
+  { n: 1, q: 'Le 15 correspond à…', r: ['La police', 'Le SAMU', 'Les pompiers', 'Les urgences pour personnes sourdes'], ok: 1 },
+  { n: 1, q: 'Le 17 correspond à…', r: ['La police / gendarmerie', 'Le SAMU', 'Les pompiers', 'Le centre antipoison'], ok: 0 },
+  { n: 1, q: 'Que veut dire VSAV ?', r: ['Véhicule de secours et d\'assistance aux victimes', 'Voiture spéciale d\'accès aux villes', 'Véhicule de soutien anti-vol', 'Véhicule sanitaire avec vérin'], ok: 0 },
+  { n: 1, q: 'Une personne ne répond pas mais respire. Quelle position conseiller ?', r: ['Assise', 'Debout', 'Position latérale de sécurité (PLS)', 'Sur le ventre, bras écartés'], ok: 2 },
+  { n: 1, q: 'Feu d\'huile dans une casserole : que faut-il dire ?', r: ['Jeter un verre d\'eau dessus', 'Couvrir avec un couvercle et couper le feu', 'Souffler dessus', 'Porter la casserole dehors'], ok: 1 },
+  { n: 1, q: 'Pourquoi demander un numéro de rappel ?', r: ['Pour la facture', 'Pour pouvoir recontacter l\'appelant si besoin', 'Pour l\'envoyer à la presse', 'Ce n\'est pas utile'], ok: 1 },
+  { n: 1, q: 'Une personne âgée est tombée et a mal à la hanche. Que conseiller ?', r: ['La relever tout de suite', 'Ne pas la bouger, la couvrir', 'Lui donner à boire', 'La faire marcher'], ok: 1 },
+  { n: 1, q: 'Un FPT sert surtout à…', r: ['Transporter des blessés', 'Éteindre les incendies', 'Couper les arbres', 'Faire la circulation'], ok: 1 },
+  { n: 1, q: 'Face à un appelant paniqué, il faut d\'abord…', r: ['Raccrocher', 'Crier plus fort que lui', 'Le rassurer et poser des questions simples', 'Lui passer un collègue'], ok: 2 },
+  { n: 1, q: 'Quelqu\'un voit une personne se noyer. Que lui dire ?', r: ['Sauter tout de suite', 'Ne pas se mettre à l\'eau, lancer un objet qui flotte', 'Partir chercher de l\'aide en voiture', 'Filmer la scène'], ok: 1 },
+  // ---------- Niveau 2 ----------
+  { n: 2, q: 'Arrêt cardiaque : rythme des compressions thoraciques chez l\'adulte ?', r: ['30 par minute', '60 par minute', '100 à 120 par minute', '200 par minute'], ok: 2 },
+  { n: 2, q: 'Maux de tête et nausées chez toute une famille, chaudière allumée : on pense à…', r: ['Une gastro', 'Une intoxication au monoxyde de carbone', 'Une allergie', 'Une insolation'], ok: 1 },
+  { n: 2, q: 'Monoxyde de carbone suspecté : premier conseil ?', r: ['Fermer les fenêtres', 'Aérer et sortir du logement', 'Monter le chauffage', 'Aller se coucher'], ok: 1 },
+  { n: 2, q: 'Accouchement imminent : quelles questions sont essentielles ?', r: ['Le prénom du bébé', 'Le terme, les contractions, la poche des eaux', 'La couleur de la chambre', 'Le groupe sanguin du père'], ok: 1 },
+  { n: 2, q: 'Hémorragie importante : que faire faire au témoin ?', r: ['Mettre de la glace', 'Appuyer fort sur la plaie avec un linge propre', 'Laver la plaie à l\'eau', 'Faire boire la victime'], ok: 1 },
+  { n: 2, q: 'Feu d\'appartement, cage d\'escalier enfumée : que conseiller ?', r: ['Descendre vite par l\'escalier', 'Rester chez soi, porte fermée, linges mouillés en bas', 'Prendre l\'ascenseur', 'Ouvrir toutes les portes'], ok: 1 },
+  { n: 2, q: 'Que signifie « engager les moyens » ?', r: ['Les acheter', 'Les envoyer sur l\'intervention', 'Les réparer', 'Les ranger à la caserne'], ok: 1 },
+  { n: 2, q: 'Un appelant ne connaît pas l\'adresse, sur une route de campagne. Que faire ?', r: ['Abandonner', 'Demander des repères, le sens de circulation et utiliser la géolocalisation', 'Envoyer les secours au hasard', 'Lui demander de rappeler plus tard'], ok: 1 },
+  { n: 2, q: 'Une victime d\'accident de moto a mal au dos. Conseil ?', r: ['Retirer son casque tout de suite', 'Ne pas la bouger, ne pas retirer le casque', 'La faire asseoir', 'La mettre debout'], ok: 1 },
+  { n: 2, q: 'Le SMUR, c\'est…', r: ['Une équipe médicale avec un médecin', 'Un camion de pompiers', 'Une voiture de police', 'Un service de dépannage'], ok: 0 },
+  { n: 2, q: 'Fuite de gaz dans une maison : que ne faut-il surtout pas faire ?', r: ['Sortir', 'Allumer ou éteindre la lumière', 'Fermer le gaz au compteur', 'Prévenir les voisins'], ok: 1 },
+  { n: 2, q: 'Un appel arrive au 18 pour un cambriolage en cours. Que faire ?', r: ['Raccrocher', 'Informer la police (17) et lui transmettre', 'Envoyer un FPT', 'Dire de rappeler demain'], ok: 1 },
+  // ---------- Niveau 3 ----------
+  { n: 3, q: 'Signes d\'un AVC à repérer au téléphone ?', r: ['Fièvre et toux', 'Visage qui tombe, bras faible, troubles de la parole', 'Démangeaisons', 'Mal aux dents'], ok: 1 },
+  { n: 3, q: 'AVC : pourquoi demander l\'heure du début des signes ?', r: ['Pour le rapport', 'Parce que certains traitements dépendent du délai', 'Ce n\'est pas utile', 'Pour prévenir la famille'], ok: 1 },
+  { n: 3, q: 'Nombreuses victimes : quel plan est déclenché ?', r: ['Plan vigipirate', 'Plan NOVI (nombreuses victimes)', 'Plan vacances', 'Plan canicule'], ok: 1 },
+  { n: 3, q: 'Le plan ORSEC sert à…', r: ['Organiser les secours lors d\'une catastrophe', 'Organiser les vacances', 'Gérer la circulation', 'Recruter des pompiers'], ok: 0 },
+  { n: 3, q: 'Attaque armée : premier conseil à une personne cachée ?', r: ['Sortir pour voir', 'Rester cachée, téléphone en silencieux', 'Appeler ses amis', 'Crier pour se faire entendre'], ok: 1 },
+  { n: 3, q: 'Réaction allergique grave avec gonflement du visage : la personne a un stylo d\'adrénaline. Conseil ?', r: ['Attendre les secours sans rien faire', 'L\'utiliser comme prévu par son médecin', 'Lui donner à manger', 'La faire courir'], ok: 1 },
+  { n: 3, q: 'Feu de forêt poussé par le vent vers des maisons : conseil aux habitants ?', r: ['Partir en voiture au milieu des fumées', 'Rester confinés dans la maison, portes et volets fermés', 'Aller voir le feu', 'Ouvrir les fenêtres'], ok: 1 },
+  { n: 3, q: 'Coup de chaleur chez une personne âgée : que faire ?', r: ['La couvrir', 'La rafraîchir, la mettre au frais', 'Lui donner un café', 'La faire marcher dehors'], ok: 1 },
+  { n: 3, q: 'Plusieurs appels pour le même événement : que faire ?', r: ['Engager des moyens pour chaque appel', 'Les rattacher à la même affaire et compléter les informations', 'Ignorer les suivants', 'Raccrocher à tous'], ok: 1 },
+  { n: 3, q: 'Un engin n\'est pas le plus proche disponible. Conséquence ?', r: ['Aucune', 'Les secours arrivent plus tard', 'Il arrive plus vite', 'C\'est obligatoire'], ok: 1 },
+  { n: 3, q: 'Une voiture emportée par une crue, conducteur sur le toit. Quel moyen est adapté ?', r: ['Une échelle', 'Une équipe de sauvetage aquatique (ou un hélicoptère)', 'Un véhicule léger', 'Une dépanneuse'], ok: 1 },
+  { n: 3, q: 'Pourquoi transmettre la fiche aux engins en route ?', r: ['Pour décorer', 'Pour qu\'ils sachent ce qui les attend avant d\'arriver', 'C\'est interdit', 'Pour remplir la radio'], ok: 1 },
+];

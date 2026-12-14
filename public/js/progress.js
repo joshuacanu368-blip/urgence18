@@ -67,6 +67,7 @@ export async function loadProfile(acc = null) {
   }
   if (acc) profile.name = acc.name;
   profile.stats ||= blank().stats; profile.settings ||= blank().settings; profile.challengesDone ||= {};
+  rank();
   return profile;
 }
 
@@ -77,13 +78,18 @@ export async function saveProfile() {
   if (!owner) try { await api('/api/profile', { body: profile }); } catch {}
 }
 
-export const grade = (xp = profile.xp) => [...GRADES].reverse().find((g) => xp >= g.xp);
-export const nextGrade = (xp = profile.xp) => GRADES.find((g) => g.xp > xp) || null;
+// Grade : depuis la v2.9, on monte en passant un examen (Récompenses → Examen de grade).
+// Les anciens profils gardent le grade qu'ils avaient gagné avec l'XP.
+export function rank() {
+  if (profile.rank == null) profile.rank = GRADES.reduce((r, g, i) => (profile.xp >= g.xp ? i : r), 0);
+  return profile.rank;
+}
+export const grade = () => GRADES[rank()];
+export const nextGrade = () => GRADES[rank() + 1] || null;
 export const level = (xp = profile.xp) => Math.floor(xp / 150) + 1;
 
 // Enregistre une mission évaluée et retourne les nouveautés (succès, défis, grade)
 export async function recordMission(m) {
-  const before = grade();
   const news = { achievements: [], challenges: [], gradeUp: null, xp: m.xp };
   const s = profile.stats;
   s.missions++; s.sumNote += m.note; s.best = Math.max(s.best, m.note);
@@ -98,8 +104,6 @@ export async function recordMission(m) {
     const key = `${day}:${c.id}`;
     if (!profile.challengesDone[key] && c.test(m)) { profile.challengesDone[key] = Date.now(); news.challenges.push(c); profile.xp += 100; news.xp += 100; }
   }
-  const after = grade();
-  if (after.nom !== before.nom) news.gradeUp = after;
   await saveProfile();
   try { if (owner) throw 0; await api('/api/missions', { body: m }); } catch {
     const arr = JSON.parse(localStorage.getItem(MKEY()) || '[]'); arr.unshift({ ...m, date: new Date().toISOString() }); localStorage.setItem(MKEY(), JSON.stringify(arr.slice(0, 200)));

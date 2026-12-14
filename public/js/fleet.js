@@ -148,7 +148,7 @@ export function engage(call, ids, opts = {}) {
     setStatus(v, 'attente', `Alerté pour ${call.num}`);
     const st = station(v.station);
     st?.history.push({ t: Date.now(), text: `${v.id} engagé sur ${call.num}` });
-    const prepSim = v.type === 'SMUR' ? 60 : 45 + Math.random() * 45;
+    const prepSim = call.express ? 5 : v.type === 'SMUR' ? 60 : 45 + Math.random() * 45; // « renfort express » : départ immédiat
     v.timer = { at: Date.now() + realMs(prepSim), fn: () => depart(v, call) };
     done.push(id);
   }

@@ -11,7 +11,7 @@ export const QUALIF = {
     'Domicile': ['Malaise', 'Chute / accident domestique', 'Perte de connaissance', 'Difficultés respiratoires',
       'Accouchement imminent', 'Intoxication au monoxyde de carbone', 'Détresse psychologique'],
     'Voie publique': ['Accident de circulation', 'Malaise sur la voie publique', 'Chute sur la voie publique'],
-    'Lieux publics': ['Malaise dans un lieu public', 'Blessé dans un lieu public', 'Détresse psychologique'],
+    'Lieux publics': ['Malaise dans un lieu public', 'Blessé dans un lieu public', 'Détresse psychologique', 'Accouchement imminent'],
     'Milieu aquatique': ['Personne en difficulté dans l\'eau', 'Noyade'],
     'Milieu naturel / isolé': ['Personne blessée en milieu isolé', 'Malaise en lieu isolé'],
     'Travail': ['Accident du travail'],
