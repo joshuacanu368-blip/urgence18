@@ -3,7 +3,7 @@ import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine,
 import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack } from './game.js';
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
-import { ensureLogin, logout, account } from './auth.js';
+import { ensureLogin, logout, account, renewCode, ensureCode, showCode } from './auth.js';
 import { cloudEnabled, cloudLinked, cloudState, pull, push } from './cloud.js';
 import * as R from './rewards.js';
 import { SEASONS, currentSeason } from './data/scenarios-extra.js';
@@ -47,6 +47,7 @@ async function boot() {
   R.setUI({ showModal, hideModal }); await R.init(); // récompenses (roue, colis, série, examens…)
   document.body.classList.add(`season-${currentSeason()}`);
   if (cloudEnabled() && cloudLinked(acc)) push(acc); // et inversement
+  ensureCode(acc).then((c) => c && showCode(c, { intro: 'Nouveau : votre compte a maintenant un code de secours. Notez-le : il sert à choisir un nouveau mot de passe si vous oubliez le vôtre.' }));
   bus.on('cloud:retry', () => { if (account && cloudLinked(account)) push(account); });
   applyPurchases(); // engins achetés lors des parties précédentes
   renderMoney();
@@ -451,14 +452,17 @@ function cloudRow() {
     if (cloudLinked(account)) {
       const when = cloudState.at ? ` (${new Date(cloudState.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})` : '';
       row.replaceChildren(el('label', {}, CLOUD_TXT[cloudState.status] + (cloudState.status === 'ok' ? when : '')),
-        el('span', { class: 'muted small' }, cloudState.status === 'error' ? cloudState.msg : `Connectez-vous avec ${account.email || account.name} sur un autre appareil : même compte, même progression.`),
-        el('button', { class: 'btn sm', onclick: async () => { await push(account); draw(); } }, 'Synchroniser maintenant'));
+        el('span', { class: 'muted small' }, cloudState.status === 'error' ? cloudState.msg : `Connectez-vous avec le pseudo « ${account.name} » sur un autre appareil : même compte, même progression.`),
+        el('button', { class: 'btn sm', onclick: async () => { await push(account); draw(); } }, 'Synchroniser maintenant'),
+        el('button', { class: 'btn sm', title: 'Crée un nouveau code de secours (l\'ancien ne marchera plus)', onclick: async () => {
+          if (!confirm('Créer un nouveau code de secours ? L\'ancien ne marchera plus.')) return;
+          try { await showCode(await renewCode(), { title: '🔑 Votre nouveau code de secours' }); } catch (e) { draw(e.message); }
+        } }, '🔑 Nouveau code de secours'), msg ? el('div', { class: 'warn-txt small' }, msg) : null);
     } else {
       row.replaceChildren(el('label', {}, '☁️ Ce compte n\'est pas encore en ligne'),
-        el('span', { class: 'muted small' }, account.email ? 'Reconnectez-vous (Se déconnecter, puis se connecter) pour le synchroniser.' : 'Ajoutez une adresse email pour retrouver ce compte sur vos autres appareils.'),
-        el('button', { class: 'btn sm primary', onclick: () => { sessionStorage.removeItem('u18-email-later'); logout(); } }, account.email ? 'Se reconnecter' : 'Ajouter mon email'));
-    }
-  };  draw();
+        el('span', { class: 'muted small' }, 'Reconnectez-vous (Se déconnecter, puis se connecter) pour le mettre en ligne et le retrouver sur vos autres appareils.'),
+        el('button', { class: 'btn sm primary', onclick: () => logout() }, 'Se reconnecter'));
+    }  };  draw();
   return row;
 }
 function doCallBack(id) { unlockAudio(); if (callBack(id)) { autoMic(); if (isMobile()) setView('conv'); toast('Rappel en cours… l\'appel précédent est en attente.', 'ok'); } }

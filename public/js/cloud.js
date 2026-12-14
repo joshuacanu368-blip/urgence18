@@ -63,6 +63,7 @@ function saveTok(acc, d) {
   localStorage.setItem(TKEY(acc), JSON.stringify(t)); return t;
 }
 export const forgetCloud = (acc) => acc && localStorage.removeItem(TKEY(acc));
+export const accessToken = (acc) => token(acc);
 async function token(acc) {
   const t = readTok(acc);
   if (!t) return null;
@@ -88,8 +89,8 @@ export const linkCloud = (acc, d) => saveTok(acc, d);
 // Inscription : email + pseudo + mot de passe, puis code à 6 chiffres reçu par email.
 // Connexion : email OU pseudo + mot de passe. Mot de passe oublié : code par email.
 export const isLegacyEmail = (e) => /@urgence18\.jeu$/i.test(e || '');
-export async function cloudSignUp(email, pwd, pseudo) {
-  const d = await call('/auth/v1/signup', { method: 'POST', body: { email: email.trim().toLowerCase(), password: cloudPwd(pwd), data: { pseudo, name: pseudo } } });
+export async function cloudSignUp(email, pwd, pseudo, contact = '') {
+  const d = await call('/auth/v1/signup', { method: 'POST', body: { email: email.trim().toLowerCase(), password: cloudPwd(pwd), data: { pseudo, name: pseudo, ...(contact ? { contact: contact.trim().toLowerCase() } : {}) } } });
   const u = d?.user || d;
   // email déjà vérifié : le serveur ne dit rien (pour ne pas dévoiler les comptes) mais ne crée pas d'identité
   if (u && Array.isArray(u.identities) && !u.identities.length) throw new CloudError('taken', 'Cette adresse email a déjà un compte : connectez-vous (ou « Mot de passe oublié »).');
@@ -107,7 +108,10 @@ export async function legacyData(d) {
   const rows = await call(`/rest/v1/u18_progress?select=data&user_id=eq.${d.user.id}`, { token: d.access_token });
   return rows?.[0]?.data || null;
 }
-export const setPseudoKey = (d, key) => call(`/rest/v1/u18_pseudos?user_id=eq.${d.user.id}`, { method: 'PATCH', token: d.access_token, headers: { Prefer: 'return=minimal' }, body: { pseudo_key: key } });export const claimPseudo = (access, uid, pseudo) => call('/rest/v1/u18_pseudos?on_conflict=user_id', { method: 'POST', token: access, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { user_id: uid, pseudo: pseudo.trim(), pseudo_key: pseudo.trim().toLowerCase() } }).catch(() => null);
+export const setPseudoKey = (d, key) => call(`/rest/v1/u18_pseudos?user_id=eq.${d.user.id}`, { method: 'PATCH', token: d.access_token, headers: { Prefer: 'return=minimal' }, body: { pseudo_key: key } });// ---------- Codes de secours (v2.11) : mot de passe oublié sans email ----------
+export const setRecovery = (access, code) => call('/rest/v1/rpc/u18_set_recovery', { method: 'POST', token: access, body: { code } });
+export const hasRecovery = (access) => call('/rest/v1/rpc/u18_has_recovery', { method: 'POST', token: access, body: {} });
+export const resetWithCode = (id, code, pwd, newCode) => call('/rest/v1/rpc/u18_reset_password', { method: 'POST', timeout: 12000, body: { p: id.trim(), code, newpwd: cloudPwd(pwd), newcode: newCode } });export const claimPseudo = (access, uid, pseudo) => call('/rest/v1/u18_pseudos?on_conflict=user_id', { method: 'POST', token: access, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { user_id: uid, pseudo: pseudo.trim(), pseudo_key: pseudo.trim().toLowerCase() } }).catch(() => null);
 export const cloudLinked = (acc) => !!readTok(acc);
 
 // ---------- Données ----------
