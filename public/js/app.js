@@ -39,6 +39,8 @@ async function boot() {
   M.initMap();
   initWorld();
   M.drawStations();
+  // mises à jour vérifiées dès l'écran de connexion (sinon un téléphone déconnecté garde l'ancienne version)
+  initPWA({ isBusy: () => G.calls.some((c) => !c.closedAt) || G.vehicles.some((v) => !['dispo', 'indispo', 'selection'].includes(v.status)) });
   const acc = await ensureLogin(); // connexion (automatique si l'appareil est reconnu)
   if (cloudEnabled() && cloudLinked(acc)) await pull(acc); // progression jouée sur un autre appareil
   await P.loadProfile(acc);
@@ -53,7 +55,6 @@ async function boot() {
   fillTypeFilter();
   renderFleet(); renderStations();
   bindUI();
-  initPWA({ isBusy: () => G.calls.some((c) => !c.closedAt) || G.vehicles.some((v) => !['dispo', 'indispo', 'selection'].includes(v.status)) });
   renderChips();
   renderInfo();
   if (isMobile()) $('#infoStrip').open = false; // téléphone : la conversation garde la place, les infos s'ouvrent d'un appui

@@ -50,6 +50,7 @@ export function updateInstallUI() {
 
 async function showUpdate() {
   pwa.updateReady = true;
+  if (document.getElementById('loginScreen')) { applyUpdate(); return; } // écran de connexion : rien en cours, on passe tout de suite à la nouvelle version
   try {
     const v = await (await fetch('version.json?n=' + Date.now(), { cache: 'no-store' })).json();
     $('#updateNotes').textContent = v.notes ? `— ${v.notes}` : '';

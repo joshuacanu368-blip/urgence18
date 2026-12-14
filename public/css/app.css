@@ -656,3 +656,20 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 .lg-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .lg-link { align-self: center; margin-top: 4px; }
 .login-card input.lg-code { font-size: 26px; letter-spacing: 8px; text-align: center; font-family: monospace; }
+
+/* Téléphone (v2.10.1) : barre du haut sans chevauchement */
+.update-bar { z-index: 6500; } /* visible aussi par-dessus l'écran de connexion */
+@media (max-width: 900px) {
+  #seasonBadge, #btnLayout { display: none; }
+  .badge.flame { padding: 2px 5px; font-size: 12px; flex: none; }
+  .top-mid { flex: 1 1 auto; overflow: hidden; }
+  .top-right { flex: none; }
+  .clock { flex: none; }
+}
+@media (max-width: 430px) {
+  #topbar { gap: 4px; padding: 0 4px; }
+  .top-mid { gap: 4px; }
+  .clock { font-size: 13px; letter-spacing: 0; }
+  .top-right .btn { padding: 8px 6px; }
+}
+@media (max-width: 360px) { #posteBadge { display: none; } }
