@@ -186,11 +186,15 @@ export function examStatus() {
   if (p.admin) return { next, ready: !!next, left: 0, admin: true }; // mode administrateur : examens à la suite
   return { next, ready: !!next && done >= EXAM_GAP, left: Math.max(0, EXAM_GAP - done) };
 }
-export function examQuestions() {
-  const target = P.rank() + 1, lvl = target <= 2 ? 1 : target <= 4 ? 2 : 3;
+// Chaque examen a ses propres questions (niveau = grade visé, de plus en plus dur) : jamais une question
+// d'un autre examen. Les réponses sont mélangées à chaque fois (la bonne n'est pas toujours au même endroit).
+export function examQuestions(target = P.rank() + 1) {
   const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
-  const main = shuffle(QUESTIONS.filter((q) => q.n === lvl)), other = shuffle(QUESTIONS.filter((q) => q.n < lvl));
-  return shuffle([...main.slice(0, lvl === 1 ? 8 : 5), ...other.slice(0, lvl === 1 ? 0 : 3)]).slice(0, 8);
+  const lvl = Math.min(Math.max(target, 1), Math.max(...QUESTIONS.map((q) => q.n)));
+  return shuffle(QUESTIONS.filter((q) => q.n === lvl)).slice(0, 8).map((q) => {
+    const order = shuffle(q.r.map((_, k) => k));
+    return { ...q, r: order.map((k) => q.r[k]), ok: order.indexOf(q.ok) };
+  });
 }
 export function finishExam(score, total) {
   const p = state(), next = P.nextGrade();
@@ -334,7 +338,7 @@ function startExam() {
       return;
     }
     const q = qs[i];
-    box.replaceChildren(el('h2', {}, `📝 Examen : ${next.nom}`), el('p', { class: 'muted' }, `Question ${i + 1} / ${qs.length}`), el('h3', {}, q.q),
+    box.replaceChildren(el('h2', {}, `📝 Examen : ${next.nom}`), el('p', { class: 'muted' }, `Question ${i + 1} / ${qs.length} · difficulté ${'★'.repeat(qs[i].n)}${'☆'.repeat(6 - qs[i].n)}`), el('h3', {}, q.q),
       el('div', { class: 'exam-ans' }, ...q.r.map((a, k) => el('button', { class: 'btn', onclick: (e) => {
         const good = k === q.ok; if (good) score++;
         for (const b of box.querySelectorAll('.exam-ans button')) b.disabled = true;
