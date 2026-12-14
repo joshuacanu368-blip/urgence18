@@ -16,16 +16,18 @@ const ADVICE = [
   ['stay_inside', /(restez (chez vous|a l'interieur|dans (votre|l') ?appartement|enferme|dedans|confine|dans la maison|a l'abri chez vous)|ne sortez (pas|surtout pas)|ne quittez pas (votre|l') ?(appartement|logement|maison)|confinez|calfeutrez vous)/],
   ['no_go_water', /(n'allez pas dans l'eau|ne (sautez|plongez|descendez|allez|rentrez|entrez|mettez) (pas|surtout pas|jamais)|ne vous mettez pas (a l'eau|en danger)|restez sur (la berge|le bord|le chemin)|n'y allez pas|ne prenez (pas|aucun) (de )?risques?|ne touchez pas l'eau|qu'il ne saute pas|empechez (le|la|les) de (sauter|descendre|y aller))/],
   ['no_water', /(pas d'eau|ne (jetez|mettez|versez) (pas|surtout pas|jamais) (d'|de l')eau|jamais d'eau|surtout pas d'eau|sans eau)/],
-  ['no_approach', /(n'approchez pas|ne vous approchez (pas|surtout pas)|ne touchez (pas|surtout pas|a rien|jamais)|n'y touchez pas|empechez (les gens|quiconque|personne)|que personne ne (s'approche|touche)|interdisez)/],
-  ['no_move', /(ne (le|la|les|lui) (bougez|deplacez|mobilisez|relevez|touchez|levez|sortez) (pas|surtout pas)|ne bougez pas (la victime|le blesse)|ne pas (le|la) (bouger|deplacer|relever)|laissez (le|la)( bien)? (allonge|allongee|comme|par terre|au sol|ou)|qu'(il|elle) ne bouge pas|ne pas bouger|surtout pas bouger|evitez de (le|la) (bouger|deplacer)|ne (le|la) faites pas (bouger|lever|relever)|qu'(il|elle) reste allonge|qu'(il|elle) ne se releve pas|ne l'aidez pas a se relever)/],
+  ['no_approach', /(ne (le |la |l')?(retirez|enlevez|arrachez|retire|enleve) (pas|surtout pas|rien)|n'(enlevez|arrachez) (pas|rien)|n'approchez pas|ne vous approchez (pas|surtout pas)|ne touchez (pas|surtout pas|a rien|jamais)|n'y touchez pas|empechez (les gens|quiconque|personne)|que personne ne (s'approche|touche)|interdisez)/],
+  ['no_move', /(tenez (lui )?(sa |la )tete|maintenez (sa |la )tete|ne (le|la|les|lui) (bougez|deplacez|mobilisez|relevez|touchez|levez|sortez) (pas|surtout pas)|ne bougez pas (la victime|le blesse)|ne pas (le|la) (bouger|deplacer|relever)|laissez (le|la)( bien)? (allonge|allongee|comme|par terre|au sol|ou)|qu'(il|elle) ne bouge pas|ne pas bouger|surtout pas bouger|evitez de (le|la) (bouger|deplacer)|ne (le|la) faites pas (bouger|lever|relever)|qu'(il|elle) reste allonge|qu'(il|elle) ne se releve pas|ne l'aidez pas a se relever)/],
+  ['stay_still', /(ne bougez (pas|plus|surtout pas)(?! (la|le|les|lui|de la cachette|de votre cachette)\b)|restez (allonge|allongee|immobile|tranquille|assis|assise)\b)/],
+  ['cool', /(rincez|refroidissez|eau (froide|fraiche|tiede)|sous l'eau|sous le robinet|arrosez la brulure|faites couler de l'eau)/],
   ['no_food', /(ne (lui )?donnez (rien|pas) a (boire|manger)|rien a (boire|manger)|ne pas (boire|manger)|pas a boire)/],
   ['no_smoke', /(ne fumez pas|pas de cigarette|n'allumez (rien|pas)|pas d'etincelle|pas de flamme)/],
   ['no_force', /(ne forcez pas|n'essayez pas d'ouvrir|ne (tentez|essayez) pas de (sortir|forcer|ouvrir)|n'ouvrez pas les portes|restez dans (la cabine|l'ascenseur)|ne sortez pas de l'ascenseur)/],
   ['pls', /(\bpls\b|position laterale|sur le cote|tournez (le|la) sur le cote|basculez (le|la))/],
-  ['cpr', /(massage cardiaque|massez|masser|compressions? thoraciques?|appuyez (fort )?(au milieu de|sur) (la )?(poitrine|thorax|sternum)|reanimation|defibrillateur|\bdae\b|30 compressions|comptez avec moi|mains l'une sur l'autre)/],
+  ['cpr', /(massage cardiaque|commencez (le |la |les )?(massage|reanimation|compressions)|\bmassage\b|massez|masser|compressions? thoraciques?|appuyez (fort )?(au milieu de|sur) (la )?(poitrine|thorax|sternum)|reanimation|defibrillateur|\bdae\b|30 compressions|comptez avec moi|mains l'une sur l'autre)/],
   ['towel', /(serviettes? (propres?|seches?)|linges? propres?|draps? propres?|preparez (des )?(serviettes|linges)|sechez le bebe|bebe contre (sa|la) mere|peau contre peau|ne tirez pas sur le bebe)/],
   ['compress', /(appuyez (fort |tres fort )?sur (la|sa) (plaie|blessure|coupure)|comprimez|point de compression|appuyez fort|ne relachez pas|linge propre sur la plaie|tissu propre)/],
-  ['breath_check', /(regardez s'(il|elle) respire|verifiez (qu'(il|elle)|s'il|si elle) respire|regardez (son ventre|sa poitrine)|verifiez sa respiration|ecoutez sa respiration|approchez votre joue)/],
+  ['breath_check', /(regardez s'(il|elle) respire|(oreille|joue) (pres de|contre|au dessus de) (sa|la) bouche|verifiez (qu'(il|elle)|s'il|si elle) respire|regardez (son ventre|sa poitrine)|verifiez sa respiration|ecoutez sa respiration|approchez votre joue)/],
   ['secure', /(eloignez|reculez|mettez vous (en securite|a l'abri|a l'ecart)|restez (a l'ecart|a distance|loin|en retrait)|ne restez pas (a cote|pres|la)|faites reculer|ecartez (vous|les gens)|mettez les gens a l'abri|mettez vous en securite)/],
   ['door', /(fermez (bien )?(la|les|toutes les) portes?|refermez|fermer la porte|porte fermee)/],
   ['evacuate', /(fuyez|enfuyez vous|courez|echappez vous|sauvez vous|partez (vite|loin|de la)|sortez|evacuez|evacuer|quittez (le|la|les|votre)|faites sortir|sortir (de|tout le monde|dehors)|allez dehors|tout le monde dehors|allez a l'exterieur)/],
@@ -39,8 +41,8 @@ const ADVICE = [
   ['warm', /(couvrez|couverture|au chaud|rechauffez|plaid|manteau)/],
   ['signal', /(triangle|warning|feux de detresse|gilet|balis|protegez la zone|faites ralentir|signalez l'accident)/],
   ['stay_line', /(restez en ligne|ne raccrochez pas|gardez le telephone|je reste avec vous|restez avec moi|je reste en ligne|restez au telephone|ne coupez pas)/],
-  ['help_coming', /((je|nous|on) (vous )?(envoie|envoyons|envoyer|ai envoye|avons envoye|fais partir|ai engage|declenche)|j'ai (envoye|engage|declenche|fait partir)|les (pompiers|secours|policiers|gendarmes|ambulanciers|medecins|equipes|collegues|renforts) (arrivent|viennent|sont en route|vont arriver|sont partis|sont prevenus|sont en chemin|sont la dans)|secours (arrivent|sont en route|sont partis|vont arriver|sont prevenus|sont engages|sont en chemin)|on (vous )?envoie|j'envoie|nous envoyons|on arrive|pompiers arrivent|une equipe|ambulance|en route|ils arrivent|j'engage|on engage|ils sont partis|ils sont en chemin|on vient|on va venir|quelqu'un arrive)/],
-  ['open_access', /(ouvrez (la porte|le portail|l'acces|aux secours)|deverrouillez|allumez (la lumiere|les lumieres|l'eclairage)|quelqu'un (en bas|dehors|devant|pour (guider|accueillir|ouvrir))|accueillir les secours|guidez les secours|attendez les secours (devant|en bas|dehors)|faites signe aux secours|descendez ouvrir|enfermez (le chien|les animaux)|attachez le chien|preparez (les|ses) (medicaments|ordonnances|papiers))/],
+  ['help_coming', /((je|nous|on) (vous )?(envoie|envoyons|envoyer|ai envoye|avons envoye|fais partir|ai engage|declenche)|j'ai (envoye|engage|declenche|fait partir)|les (pompiers|secours|policiers|gendarmes|ambulanciers|medecins|equipes|collegues|renforts) (arrivent|viennent|sont en route|vont arriver|sont partis|sont prevenus|sont en chemin|sont la dans)|secours (arrivent|sont en route|sont partis|vont arriver|sont prevenus|sont engages|sont en chemin)|on (vous )?envoie|j'envoie|nous envoyons|on arrive|pompiers arrivent|une equipe|ambulance|en route|ils arrivent|j'engage|on engage|ils sont partis|ils sont en chemin|on vient|on va venir|quelqu'un arrive|(seront|sont|serons) la dans|arrivent dans|dans (\d+|quelques|cinq|dix|deux|trois) minutes)/],
+  ['open_access', /(ouvrez (la porte|le portail|l'acces|aux secours)|deverrouillez|allumez (la lumiere|les lumieres|l'eclairage)|quelqu'un (en bas|dehors|devant|pour (guider|accueillir|ouvrir))|accueillir les secours|attendez les (pompiers|secours|ambulanciers|policiers|gendarmes)|guidez les secours|attendez les secours (devant|en bas|dehors)|faites signe aux secours|descendez ouvrir|enfermez (le chien|les animaux)|attachez le chien|preparez (les|ses) (medicaments|ordonnances|papiers))/],
   ['calm_talk', /(parlez (lui|avec lui|avec elle)|restez (pres|a cote|avec|aupres) (de )?(lui|elle)|ne (le|la) laissez pas( tout)? seule?|ne partez pas|gardez le contact|rassurez (le|la)|soyez a ses cotes|tenez lui la main|parlez lui|qu'(il|elle) ne reste pas seule?|restez calme avec (lui|elle))/],
   ['throw_float', /(jetez (lui )?(quelque chose|une bouee|un objet|une corde)|bouee|qui flotte|une corde|tendez (une|un) (branche|baton|corde)|objet flottant)/],
   ['keep_eye', /(ne (le|la) quittez pas des yeux|gardez (le|la) en vue|gardez un oeil|surveillez|reperez (ou|l'endroit)|ne (le|la) perdez pas de vue|observez|notez ou)/],
@@ -48,7 +50,7 @@ const ADVICE = [
 
 const SOCIAL = [
   ['hold', /(ne quittez pas|patientez|un instant|une seconde|je vous mets en attente|deux secondes|ne bougez pas je reviens)/],
-  ['reassure', /(calmez|du calme|respirez (calmement|doucement|profondement|lentement)|doucement|je suis la|ca va aller|ne vous inquietez pas|on s'occupe|je vous aide|on va vous aider|je comprends|restez calme|gardez votre calme|vous faites (tres )?bien|c'est tres bien|tres bien|bravo|vous avez bien fait|vous vous en sortez bien)/],
+  ['reassure', /(calmez|du calme|respirez (calmement|doucement|profondement|lentement)|doucement|je suis la|ca va aller|ne vous inquietez pas|on s'occupe|je vous aide|on va vous aider|je comprends|restez calme|gardez votre calme|vous faites (tres )?bien|c'est tres bien|tres bien|bravo|vous avez bien fait|vous vous en sortez bien|tout va bien se passer|ca va bien se passer|ca va bien aller|pas de panique|on est la|\brespirez\b)/],
   ['repeat', /(repetez|pas compris|vous pouvez repeter|je n'ai pas entendu|parlez plus fort|articulez|redites|redire)/],
   ['end', /(au revoir|je vais raccrocher|je raccroche|on va raccrocher|vous pouvez raccrocher|bonne (journee|soiree))/],
   ['thanks', /\bmerci\b/],
@@ -81,17 +83,17 @@ const QUESTIONS = [
   ['gender', /(homme ou (une )?femme|femme ou (un )?homme|c'est un homme|c'est une femme|un garcon ou une fille|une fille ou un garcon|de quel sexe|le sexe)/],
   ['vname', /(son nom|comment (il|elle) s'appelle|nom de la victime|il s'appelle comment|elle s'appelle comment)/],
   ['name', /(votre nom|comment vous vous appelez|vous vous appelez comment|qui est a l'appareil|c'est de la part|nom de famille|vous etes qui|qui etes vous|votre prenom|qui je vous prie)/],
-  ['who', /(qui est la victime|de (votre|ta) famille|un proche|un voisin|une voisine|votre (mari|femme|epouse|compagne|compagnon|pere|mere|fils|fille|enfant|frere|soeur|grand pere|grand mere|ami|amie|collegue)|c'est qui|qui est ce|c'est votre|vous (le|la) connaissez|lien avec|qui est concerne|de qui s'agit)/],
+  ['who', /(qui est la victime|de la famille|un parent|vous etes sa|vous etes son|de (votre|ta) famille|un proche|un voisin|une voisine|votre (mari|femme|epouse|compagne|compagnon|pere|mere|fils|fille|enfant|frere|soeur|grand pere|grand mere|ami|amie|collegue)|c'est qui|qui est ce|c'est votre|vous (le|la) connaissez|lien avec|qui est concerne|de qui s'agit)/],
   ['age', /(adulte ou (un )?enfant|enfant ou (un )?adulte|c'est un (enfant|bebe|nourrisson|ado|adolescent|adulte)|personne agee|(il|elle) est (vieux|vieille|jeune|age|agee)|quel age|son age|age a t (il|elle)|age de la victime|(il|elle) a quel age|combien d'annees|\bans\b)/],
-  ['conscious', /(conscien|repond|reagit|(il|elle) (vous )?parle|vous parle|ouvre les yeux|reveille|connaissance|evanoui|vous entend|les yeux ouverts)/],
-  ['breathing', /(respir|souffl|poitrine se souleve|ventre se souleve|ventre bouge)/],
+  ['conscious', /(conscien|dans les pommes|dans les vapes|tombe dans les|vous m'entendez|tu m'entends|(il|elle) bouge|bouge (encore|toujours|un peu)|repond|reagit|(il|elle) (vous )?parle|vous parle|ouvre les yeux|reveille|connaissance|evanoui|vous entend|les yeux ouverts)/],
+  ['breathing', /(respir(?!ez)|souffl|poitrine se souleve|ventre se souleve|ventre bouge)/],
   ['bleeding', /(saign|\bsang\b|hemorrag|plaie|coupure)/],
-  ['pain', /(vous avez mal|avez vous mal|vous etes blesse|etes vous blesse|vous n'etes pas blesse|vous vous etes fait mal|(il|elle) est blesse|blessee? (ou|a|au)|blessures?\b|douleur|(il|elle) a mal|mal (ou|a quel|au|a la|aux)|ou a t (il|elle) mal|souffre|se plaint|ou est ce qu'(il|elle) a mal)/],
-  ['history', /(antecedent|coeur|tension|cholesterol|\bavc\b|infarctus|operee?|chirurgi|hospitalis|problemes? de sante|soucis? de sante|des maladies|(il|elle) est (cardiaque|diabetique|asthmatique|epileptique|malade)|traitement|medicament|maladie|malade du|diabet|cardiaque|probleme de sante|suivi pour|allergi|asthm|epilep|pathologie)/],
+  ['pain', /(vous avez mal|s'est fait mal|se sont fait mal|s'est blesse|quelqu'un (est|de) blesse|personne (est|de) blesse|vous allez bien|ca va vous|avez vous mal|vous etes blesse|etes vous blesse|vous n'etes pas blesse|vous vous etes fait mal|(il|elle) est blesse|blessee? (ou|a|au)|blessures?\b|douleur|(il|elle) a mal|mal (ou|a quel|au|a la|aux)|ou a t (il|elle) mal|souffre|se plaint|ou est ce qu'(il|elle) a mal)/],
+  ['history', /(antecedent|deja eu (ca|ce|cela|un|une)|deja arrive|premiere fois|deja fait (ca|un|une)|coeur|tension|cholesterol|\bavc\b|infarctus|operee?|chirurgi|hospitalis|problemes? de sante|soucis? de sante|des maladies|(il|elle) est (cardiaque|diabetique|asthmatique|epileptique|malade)|traitement|medicament|maladie|malade du|diabet|cardiaque|probleme de sante|suivi pour|allergi|asthm|epilep|pathologie)/],
   ['fall', /(est tombe|chute|glisse|comment (il|elle) est tombe)/],
   ['trapped', /(coince|incarcer|bloque dans|peut sortir|peuvent sortir|sortir (du|de la) (vehicule|voiture)|portiere|prisonnier)/],
   ['stairs', /(escalier|cage d'escalier)/],
-  ['inside', /(quelqu'un (a l'interieur|dedans|dans le|dans la|de bloque)|personne (a l'interieur|dedans)|des gens (dedans|a l'interieur)|occupants?|tout le monde est sorti|tout le monde (a|est) evacue|reste (du monde|quelqu'un)|il y a du monde|encore dedans|des personnes (dedans|a l'interieur|dans))/],
+  ['inside', /((les gens|tout le monde|ils) (sont|est) (tous )?sortis?|quelqu'un (a l'interieur|dedans|dans le|dans la|de bloque)|personne (a l'interieur|dedans)|des gens (dedans|a l'interieur)|occupants?|tout le monde est sorti|tout le monde (a|est) evacue|reste (du monde|quelqu'un)|il y a du monde|encore dedans|des personnes (dedans|a l'interieur|dans))/],
   ['spread', /(propag|s'etend|etendu|taille du feu|ampleur|progresse|menac|maisons? (a cote|proche)|habitations?|ca se rapproche|a cote d'autres)/],
   ['smoke', /(fumee|enfume|odeur)/],
   ['fire', /(qu'est ce qui brule|qui brule|ce qui brule|des flammes|\bfeu\b|flamme|brule|incendie)/],
@@ -103,25 +105,25 @@ const QUESTIONS = [
   ['symptoms', /(symptome|fievre|temperature|(il|elle) est (tout )?(chaud|chaude|brulant|brulante|froid|froide|glace)|frissons?|tremble|mal a la tete|maux de tete|nausee|vomi|vertige|etourdi|comment vous sentez|comment vous vous sentez)/],
   ['heating', /(chauffage|chaudiere|chauffe eau|poele|brasero|groupe electrogene|appareil de chauffage|appareil)/],
   ['animal', /(animaux|animal|quel animal|chien|chat|cheval|vache)/],
-  ['with', /(vous etes avec|etes vous avec|a cote de (lui|elle)|(il|elle) est seule?|vous etes (pres|aupres) de)/],
-  ['danger', /(s'est fait du mal|a fait quelque chose|en danger|a pris quelque chose|des medicaments|blesse(e)? lui meme)/],
+  ['with', /(quelqu'un avec vous|vous etes avec|etes vous avec|a cote de (lui|elle)|(il|elle) est seule?|vous etes (pres|aupres) de)/],
+  ['danger', /(a (mange|avale|bu|ingere) (quelque chose|quoi|un|une|des)|a fait quelque chose|en danger|a pris quelque chose|des medicaments|blesse(e)? lui meme)/],
   ['alcohol', /(alcool|\bbu\b|drogue|consomme)/],
   ['health', /(malaise|malade|tout le monde va bien|(il|elle) va bien|ca va (tout le monde|les personnes)|etat de sante|personnes? fragiles?|enceinte)/],
   ['alarm', /(alarme|bouton d'appel|ascensoriste|societe de maintenance)/],
   ['color', /(couleur|levres|teint|pale|bleu|(il|elle) est (tout )?(blanc|blanche|gris|grise)|transpir|sueur|moite)/],
   ['treatment', /(pompe|ventoline|inhalateur|il a pris|elle a pris)/],
-  ['safe', /(en securite|a l'abri|vous etes loin|a quelle distance|bas cote|vous etes ou par rapport)/],
+  ['safe', /(vous etes dehors|vous etes sorti|en securite|a l'abri|vous etes loin|a quelle distance|bas cote|vous etes ou par rapport)/],
   ['signs', /(panneau|repere|qu'est ce que vous voyez|vous voyez quoi|que voyez vous|autour de vous|a cote de quoi|pres de quoi|devant quoi|magasin|enseigne|reconnaissable|batiment proche|plaque)/],
   ['street', /(nom de la rue|quelle rue|quelle avenue|nom de la voie|quel chemin|quel boulevard|nom de la place|dans quelle rue|quelle route|nom de la route|numero de la route|quelle departementale)/],
   ['road', /(direction|dans quel sens|vous alliez|vous venez d'ou|vous veniez|allez vers|en venant de|sortie de|rond point|\bborne\b|kilometre|nationale|departementale|autoroute)/],
-  ['floor', /(etage|appartement|\bappart|numero de porte|quelle porte|quel batiment|batiment [a-z]\b|niveau)/],
+  ['floor', /(quelle piece|\bpiece\b|etage|appartement|\bappart|numero de porte|quelle porte|quel batiment|batiment [a-z]\b|niveau)/],
   ['access', /(digicode|code d'acces|code de la porte|code porte|\bcode\b|interphone|acces|portail|comment (on )?(entre|rentre|accede)|nom sur l'interphone|sonnette)/],
   ['building', /(maison|immeuble|pavillon|type de batiment|quel genre de batiment|combien d'etages)/],
   ['commune', /(commune|quelle ville|la ville|village|localite|dans quelle ville|quel endroit de|ville)/],
   ['number', /(numero|quel numero|a quel numero|le numero)/],
   ['where', /(adresse|(vous )?(m'|nous )?appelez d'ou|vous appelez d'ou|ou se trouve|ou se situe|ou ca se trouve|ou il se trouve|ou elle se trouve|vous habitez|habitez ou|vous residez|chez vous c'est ou|vous etes ou exactement|ou etes vous|ou vous etes|vous etes ou|ou ca se passe|ou se passe|ou est ce que (vous|ca|c'est)|ou exactement|quel endroit|localisation|ou vous trouvez|vous trouvez ou|ou vous situez|ou est la victime|ou est (il|elle)|lieu|vous etes a quel endroit|c'est ou|ou ca|ou c'est|vous etes chez)/],
-  ['evolution', /(s'aggrave|aggrave|empire|(c'est|ca va) (pire|mieux)|s'ameliore|ca change|et la|et maintenant|comment (il|elle|ca) va|ca evolue|toujours pareil|ca s'arrange|ca empire|quelle est la situation|il se passe quoi|du nouveau|ou en est|vous en etes ou|la situation|ca donne quoi)/],
-  ['what', /(quelle est (votre|l') ?urgence|votre urgence|quelle urgence|pour quelle urgence|dites moi tout|s'est passe quoi|il se passe quoi|vous (m'|nous )?appelez pour quoi|appelez pour (quoi|quelle)|c'est pour quoi|que se passe|qui vous arrive|ce qui vous arrive|qu'est ce qui (lui|vous) arrive|pour quelle raison|pourquoi vous (nous )?appelez|comment (c'est|ca s'est|c'est) (arrive|passe)|comment ca (est )?arrive|ce qui est arrive|qu'est ce qui s'est passe|qu'est ce qui se passe|qu'est ce qu'il se passe|qu'est ce qu'il y a|quel est le probleme|que s'est il passe|qu'y a t il|racontez|expliquez|dites moi ce qui|je vous ecoute|pourquoi vous appelez|c'est pour quoi|quel est le souci|qu'est ce qui arrive|ce qui s'est passe|motif|c'est quoi le probleme|qu'est ce qui ne va pas|il se passe quoi|que puis je|en quoi puis je|qu'est ce que je peux faire pour vous|que vous arrive|quoi exactement|a quel sujet)/],
+  ['evolution', /(comment va (la victime|le blesse|la personne|votre|le monsieur|la dame|l'enfant|le bebe)|aggrave|empire|(c'est|ca va) (pire|mieux)|s'ameliore|ca change|et la|et maintenant|comment (il|elle|ca) va|ca evolue|toujours pareil|ca s'arrange|ca empire|quelle est la situation|il se passe quoi|du nouveau|ou en est|vous en etes ou|la situation|ca donne quoi)/],
+  ['what', /(qu'est ce qu'(il|elle) a\b|(il|elle) a quoi|c'est grave|accident de quoi|quel (genre|type) d'accident|(ca )?s'est passe comment|comment ca s'est passe|quelle est (votre|l') ?urgence|votre urgence|quelle urgence|pour quelle urgence|dites moi tout|s'est passe quoi|il se passe quoi|vous (m'|nous )?appelez pour quoi|appelez pour (quoi|quelle)|c'est pour quoi|que se passe|qui vous arrive|ce qui vous arrive|qu'est ce qui (lui|vous) arrive|pour quelle raison|pourquoi vous (nous )?appelez|comment (c'est|ca s'est|c'est) (arrive|passe)|comment ca (est )?arrive|ce qui est arrive|qu'est ce qui s'est passe|qu'est ce qui se passe|qu'est ce qu'il se passe|qu'est ce qu'il y a|quel est le probleme|que s'est il passe|qu'y a t il|racontez|expliquez|dites moi ce qui|je vous ecoute|pourquoi vous appelez|c'est pour quoi|quel est le souci|qu'est ce qui arrive|ce qui s'est passe|motif|c'est quoi le probleme|qu'est ce qui ne va pas|il se passe quoi|que puis je|en quoi puis je|qu'est ce que je peux faire pour vous|que vous arrive|quoi exactement|a quel sujet)/],
 ];
 
 const ALIASES = { treatment: ['history'], heating: ['appliance'], appliance: ['heating'], animal: ['animals'], animals: ['animal'], stairs: ['smoke'], cables: ['hazards'],  health: ['conscious'], current: ['what'], visible: ['evolution'], with: ['what'] };
@@ -158,7 +160,7 @@ export const ADVICE_LABELS = {
   hide: 'Rester caché / se barricader', silence: 'Téléphone en silencieux, parler à voix basse', no_confront: 'Ne pas intervenir / ne pas poursuivre l\'auteur',
 };
 // Conseils équivalents (dire l'un compte pour l'autre)
-const ADVICE_EQUIV = { hide: ['stay_inside'], stay_inside: ['hide'] };
+const ADVICE_EQUIV = { hide: ['stay_inside'], stay_inside: ['hide'], stay_still: ['no_move'] };
 
 const ADVICE_ACK = {
   secure: ['D\'accord, je recule.', 'OK, je m\'éloigne.', 'D\'accord, je fais reculer les gens.'],
@@ -182,6 +184,7 @@ const ADVICE_ACK = {
   calm_talk: ['D\'accord, je reste avec {le}.', 'Oui, je ne {le} laisse pas.'], no_go_water: ['D\'accord, je reste sur le bord.', 'OK, personne n\'y va.'],
   throw_float: ['D\'accord, je cherche quelque chose qui flotte.'], keep_eye: ['D\'accord, je ne le quitte pas des yeux.'],
   no_smoke: ['D\'accord.'], no_force: ['D\'accord, on attend.'],
+  stay_still: ['D\'accord, je ne bouge pas.', 'Oui, je reste comme ça, je bouge pas.'], cool: ['D\'accord, je passe sous l\'eau froide.', 'OK, je fais couler de l\'eau fraîche dessus.'],
   hide: ['D\'accord… je bouge pas d\'ici.', 'Oui… j\'ai bloqué la porte.', 'D\'accord… je reste là, je bouge pas.'],
   silence: ['D\'accord… j\'ai coupé le son.', 'Oui… je parle tout bas.', 'D\'accord… je fais pas de bruit.'],
   no_confront: ['D\'accord, je fais rien.', 'Oui, oui, je bouge pas.', 'D\'accord, je les laisse.'],
@@ -208,14 +211,15 @@ function factByWords(text, c) {
 const CONTEXT_ALT = { pain: ['symptoms'], can_talk: ['safe'], gender: ['who'], suspect: ['conscious', 'evolution'], symptoms: ['pain'], history: ['treatment'], who: ['vname'], safe: ['evolution'], with: ['who'], health: ['conscious', 'evolution'] };
 const DONT_KNOW = ['Je ne sais pas.', 'Je ne sais pas, je suis désolé.', 'Aucune idée.', 'Ça, je ne sais pas.'];
 
-// Découpe en propositions et détecte les intentions
+// La dictée vocale perd souvent les apostrophes (« qu est ce qui se passe », « c est où », « s il respire ») : on les remet.
+export const elide = (s) => String(s).replace(/\b(qu|c|s|l|d|j|n|m|jusqu) (?=[aeiouyh])/g, "$1'").replace(/\bquest ce\b/g, "qu'est ce").replace(/\bquelqu un\b/g, "quelqu'un").replace(/\baujourd hui\b/g, "aujourd'hui");// Découpe en propositions et détecte les intentions
 export function detectIntents(text) {
   // Découpage en propositions sur le texte d'origine (pour garder les "?")
   const pieces = String(text).split(/(?<=[.?!;])\s*|\s+(?=(?:et|mais|puis|ensuite)\s)/i).filter((p) => p && p.trim());
   const found = { advice: [], social: [], questions: [] };
   const add = (arr, id) => { if (!arr.includes(id)) arr.push(id); };
   for (const piece of pieces) {
-    let cl = ' ' + norm(piece) + ' ';
+    let cl = ' ' + elide(norm(piece)) + ' ';
     const isQuestion = /\?\s*$/.test(piece) || /(est ce que|est ce qu'|pouvez vous|vous pouvez|savez vous|vous savez|^\s*(qui|que|quoi|ou|quand|comment|combien|quel|quelle|quels|quelles)\b)/.test(cl);
     // conseils (formes négatives en tête de liste, elles "consomment" le texte)
     let advFound = false;

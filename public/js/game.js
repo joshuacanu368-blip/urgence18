@@ -584,11 +584,14 @@ bus.on('call:onscene', ({ call, v }) => {
         : pick([`Ça y est, ${who} sont là ! Ils arrivent !`, `Ils sont là ! Je vois ${who} !`, `Les secours viennent d'arriver, merci ! Je vais leur ouvrir.`]);
   setTimeout(() => { if (onLine(call)) callerSays(call, line, { emotion: { relieved: !wrong, annoyed: wrong } }); }, Math.min(ms, 3500));
 });
+const remainingM = (v) => (v.route?.total || 0) * Math.max(0, 1 - v.move.elapsed / v.move.simDuration);
 // Sirène qui approche : quelques secondes avant l'arrivée, l'appelant l'entend
 bus.on('tick', (now) => {
   for (const call of G.calls) {
     if (call.flags.sirenHeard || call.onSceneAt || !onLine(call) || !call.engaged.length) continue;
-    const v = call.engaged.map(fleet.vehicle).find((x) => x?.status === 'route' && x.eta && x.eta - now < 14000 && x.eta - now > 4000);
+    // seulement quand l'engin est vraiment tout près sur la carte (et pas juste « dans 14 s » en vitesse rapide)
+    const v = call.engaged.map(fleet.vehicle).find((x) => x?.status === 'route' && x.eta && x.move && x.eta - now < 12000 && x.eta - now > 2500
+      && remainingM(x) <= (x.type === 'HELI' ? 1500 : 600));
     if (!v) continue;
     call.flags.sirenHeard = true;
     arrivalNoise(v, 0.35);

@@ -215,7 +215,15 @@ function radioNoise(dur, level, at = 0) {
 const vol = () => (audioState.muted ? 0 : Math.min(1, 0.3 + (audioState.volume ?? 0.5)));
 // « kshhh » quand l'alternat s'ouvre ou se ferme (renvoie sa durée en ms)
 export function squelch(long = false) { return radioNoise(long ? 0.22 : 0.13, 0.5 * vol()); }
-export function stopRadio() { for (const n of radioNodes) { try { n.stop(); } catch {} } radioNodes = []; }
+// Un seul message à la fois dans les haut-parleurs : la radio et l'alerte de caserne passent chacune leur tour
+// (avant, l'annonce « Départ VTU 1 » pouvait être couverte par un message radio lu au même moment).
+let airQ = Promise.resolve();
+export function onAir(fn) {
+  const run = () => Promise.race([Promise.resolve().then(fn), new Promise((r) => setTimeout(r, 60000))]);
+  const p = airQ.then(run, run);
+  airQ = p.catch(() => {});
+  return p;
+}export function stopRadio() { for (const n of radioNodes) { try { n.stop(); } catch {} } radioNodes = []; }
 export function playRadio(r, seg) {
   return new Promise((resolve) => {
     const c = ac();

@@ -3,7 +3,7 @@
 // Les messages attendent que l'appelant ait fini sa phrase, pour ne pas parler en même temps que lui.
 import { bus } from './util.js';
 import { G } from './game.js';
-import { neuralReady, synthSegment, playRadio, squelch, stopRadio, radioVoiceFor } from './neural.js';
+import { neuralReady, synthSegment, playRadio, squelch, stopRadio, radioVoiceFor, onAir } from './neural.js';
 import { parseVocal, voiceState } from './voice.js';
 import { audioState, dispatchTones } from './audio.js';
 
@@ -82,7 +82,8 @@ async function pump() {
       while (G.paused && radioVoice.enabled) await wait(400);
       queue.shift();
       if (Date.now() - m.t > maxAge(m) || !radioVoice.enabled || audioState.muted) continue;
-      await say(m, token);
+      const my = token;
+      await onAir(() => say(m, my));
       await wait(450);
     }
   } finally { busy = false; }

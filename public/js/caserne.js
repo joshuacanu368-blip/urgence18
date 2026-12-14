@@ -3,7 +3,7 @@
 // son propre son (sonorisation de la remise des engins), son propre bandeau à l'écran.
 import { bus, el } from './util.js';
 import { audioState, stationChime } from './audio.js';
-import { neuralReady, synthSegment, playHall, radioVoiceFor } from './neural.js';
+import { neuralReady, synthSegment, playHall, radioVoiceFor, onAir } from './neural.js';
 import { parseVocal, voiceState } from './voice.js';
 import { speakable } from './radiovoice.js';
 
@@ -27,8 +27,8 @@ async function pump() {
   try {
     while (queue.length) {
       const a = queue.shift();
-      if (Date.now() - a.t > 120000) continue;
-      await announce(a);
+      if (Date.now() - a.t > 300000) continue; // une alerte n'est jamais perdue (sauf vraiment très vieille)
+      await onAir(() => announce(a));
       await wait(400);
     }
   } finally { busy = false; }
@@ -50,11 +50,11 @@ async function announce(a) {
     const segs = parseVocal(text).filter((s) => s.kind === 'say');
     job = Promise.all(segs.map((s) => synthSegment(s, p, 30, {}))).catch(() => null);
   }
-  // si l'appelant parle, on laisse passer quelques secondes (la caserne est ailleurs, elle n'attend pas longtemps)
-  for (let w = 0; voiceState.speaking && w < 4000; w += 200) await wait(200);
+  // si l'appelant parle, on attend qu'il ait fini sa phrase (sinon on n'entend pas les départs)
+  for (let w = 0; voiceState.speaking && w < 15000; w += 200) await wait(200);
   await wait(stationChime());
   if (!caserne.enabled) return;
-  const parts = job && (await Promise.race([job, wait(15000).then(() => null)]));
+  const parts = job && (await Promise.race([job, wait(25000).then(() => null)]));
   if (parts) {
     for (const r of parts) { await playHall(r); await wait(120); }
     caserne.last = { text, engine: 'neural', at: Date.now() };
@@ -85,7 +85,7 @@ function showBanner(a) {
     el('div', { class: 'cb-mot' }, `${a.renfort ? 'Renfort — ' : ''}${a.motif}${a.lieu ? ` · ${a.lieu}` : ''}`));
   box.prepend(b);
   while (box.children.length > 3) box.lastChild.remove();
-  setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 600); }, 9000);
+  setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 600); }, 15000);
 }
 
 export function testCaserne() {
