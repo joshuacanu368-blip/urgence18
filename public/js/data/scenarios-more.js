@@ -60,7 +60,7 @@ export const SCENARIOS_MORE = [
   },
   {
     id: 'vipere', titre: 'Morsure de vipère', domaine: 'Secours à personne', categorie: 'Milieu naturel / isolé', motif: 'Malaise en lieu isolé',
-    difficulte: 2, lieu: 'isole', profils: ['panique', 'femme', 'homme', 'calme'],
+    difficulte: 1, lieu: 'isole', profils: ['panique', 'femme', 'homme', 'calme'],
     brief: 'Morsure de serpent loin de tout. Allonger la victime, ne pas inciser ni aspirer, ne pas faire marcher. Hélicoptère et VSAV.',
     setup: () => adulte(0.5, 8, 70),
     variants: [
@@ -105,7 +105,7 @@ export const SCENARIOS_MORE = [
   },
   {
     id: 'camargue-taureau', titre: 'Blessé dans une manade de Camargue', domaine: 'Secours à personne', categorie: 'Milieu naturel / isolé', motif: 'Personne blessée en milieu isolé',
-    difficulte: 2, lieu: 'isole', profils: ['homme', 'femme', 'panique', 'calme'],
+    difficulte: 1, lieu: 'isole', profils: ['homme', 'femme', 'panique', 'calme'],
     brief: 'Blessé au milieu des marais, accès difficile par la route. Écarter les animaux, ne pas bouger la victime, GPS. Hélicoptère et VSAV.',
     setup: () => adulte(0.7, 18, 70),
     variants: [
@@ -197,7 +197,7 @@ export const SCENARIOS_MORE = [
   },
   {
     id: 'coup-chaleur', titre: 'Coup de chaleur loin de tout', domaine: 'Secours à personne', categorie: 'Milieu naturel / isolé', motif: 'Malaise en lieu isolé',
-    difficulte: 2, lieu: 'isole', profils: ['homme', 'femme', 'panique', 'calme'],
+    difficulte: 1, lieu: 'isole', profils: ['homme', 'femme', 'panique', 'calme'],
     brief: 'Malaise par la chaleur en pleine nature. Mettre à l\'ombre, rafraîchir, allonger. Si la personne ne répond plus bien : hélicoptère et VSAV.',
     setup: () => adulte(0.6, 18, 70),
     variants: [
