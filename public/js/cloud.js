@@ -6,7 +6,7 @@ import { CLOUD } from './cloud-config.js';
 import { bus } from './util.js';
 
 const cfg = () => {
-  try { const t = JSON.parse(sessionStorage.getItem('u18-cloud-test')); if (t?.url) return t; } catch {} // essais en local uniquement
+  try { const t = JSON.parse(sessionStorage.getItem('u18-cloud-test')); if (t) return t.url ? t : { url: '', key: '' }; } catch {} // essais uniquement
   return CLOUD;
 };
 export const cloudEnabled = () => !!(cfg().url && cfg().key);

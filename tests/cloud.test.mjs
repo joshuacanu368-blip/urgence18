@@ -118,7 +118,7 @@ test('fusion : on garde la partie la plus avancée', () => {
 });
 
 test('sans configuration : le cloud est désactivé (le jeu reste 100 % local)', async () => {
-  sessionStorage.removeItem('u18-cloud-test');
+  sessionStorage.setItem('u18-cloud-test', JSON.stringify({ off: true })); // comme un site sans cloud configuré
   assert.equal(cloud.cloudEnabled(), false);
   use(new Store());
   const acc = await auth.createAccount('Local', 'abcd');
