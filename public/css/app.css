@@ -608,3 +608,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; } .tbl th
   .top-right .btn { padding: 8px 8px; }
   .ring-bar .rb-long { display: none; }
 }
+
+/* Bulle d'un véhicule sur la carte : temps avant l'arrivée */
+.veh-pop .veh-eta { margin-top: 4px; padding: 4px 6px; border-radius: 4px; background: rgba(47,140,255,.12); }
+.veh-pop .veh-eta b { font-size: 1.1em; }
+

@@ -1,6 +1,6 @@
 // Cartographie Leaflet : fonds OSM / IGN (gratuits, sans clé), casernes, véhicules animés,
 // interventions, itinéraires, secteurs, mesure de distance.
-import { bus, haversine, fmtDist, esc } from './util.js';
+import { bus, haversine, fmtDist, esc, fmtDuration } from './util.js';
 import { STATUS } from './data/stations.js';
 import { G } from './game.js';
 
@@ -57,16 +57,34 @@ function vIcon(v) {
   const c = STATUS[v.status]?.color || '#888';
   return L.divIcon({ className: '', html: `<div class="vmark ${v.status}" style="background:${c}">${v.type}</div>`, iconSize: [26, 18], iconAnchor: [13, 9] });
 }
+// Temps restant avant que le véhicule arrive à destination (sur les lieux, ou à la caserne au retour)
+function vEta(v) {
+  if (!v.move || !v.eta) return null;
+  return Math.max(0, Math.round((v.eta - Date.now()) / 1000));
+}
+const vLabel = (v) => { const s = vEta(v); return `${v.id} — ${STATUS[v.status].label}${s != null ? ` · arrivée dans ${fmtDuration(s)}` : ''}`; };
+function vPopup(v) {
+  const s = vEta(v);
+  const call = v.callId ? G.calls.find((c) => c.id === v.callId) : null;
+  const dest = v.status === 'retour' ? 'à la caserne' : call ? `sur ${esc(call.location?.commune || call.num)}` : '';
+  const left = v.route?.total && v.move ? Math.max(0, v.route.total * (1 - v.move.elapsed / v.move.simDuration)) : null;
+  return `<b>${esc(v.id)}</b><br><span style="color:${STATUS[v.status].color}">●</span> ${esc(STATUS[v.status].label)}`
+    + (s != null ? `<div class="veh-eta">⏱ Arrivée ${dest} dans <b>${fmtDuration(s)}</b>${left != null ? `<br><small>${fmtDist(left)} restants</small>` : ''}</div>` : '<div class="veh-eta">Pas en déplacement</div>');
+}
 export function updateVehicle(v) {
   const home = ['dispo', 'indispo', 'selection', 'attente'].includes(v.status);
   if (home) { if (vMarkers[v.id]) { map.removeLayer(vMarkers[v.id]); delete vMarkers[v.id]; } return; }
   if (!vMarkers[v.id]) {
-    vMarkers[v.id] = L.marker(v.pos, { icon: vIcon(v), zIndexOffset: 500 }).addTo(map).bindTooltip(() => `${v.id} — ${STATUS[v.status].label}`);
+    vMarkers[v.id] = L.marker(v.pos, { icon: vIcon(v), zIndexOffset: 500 }).addTo(map)
+      .bindTooltip(() => vLabel(v)).bindPopup(() => vPopup(v), { autoPan: false, className: 'veh-pop' });
     vMarkers[v.id]._st = v.status;
   }
   const m = vMarkers[v.id];
   m.setLatLng(v.pos);
   if (m._st !== v.status) { m.setIcon(vIcon(v)); m._st = v.status; }
+  // temps avant l'arrivée, mis à jour en direct tant que la bulle est ouverte
+  if (m.isPopupOpen()) m.setPopupContent(vPopup(v));
+  if (m.isTooltipOpen()) m.setTooltipContent(vLabel(v));
 }
 export function updateRoute(v) {
   if (vRoutes[v.id]) { map.removeLayer(vRoutes[v.id]); delete vRoutes[v.id]; }
