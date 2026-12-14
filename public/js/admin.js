@@ -5,7 +5,7 @@
 import { bus } from './util.js';
 import * as P from './progress.js';
 
-const HASH = 'a3b682bd25c982c896ea0276d1cf6964f61360c1a3b75c3f8c5499b6485c1bed';
+const HASH = '42890c37721499384b7ae91cfd61c8154a795759fce0b3cf224f99469f1be28e';
 async function sha256(s) {
   if (!crypto?.subtle) return '';
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));

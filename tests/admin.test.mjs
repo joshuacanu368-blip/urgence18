@@ -9,9 +9,10 @@ const { checkAdminCode } = await import('../public/js/admin.js');
 const { mergeProfiles } = await import('../public/js/cloud.js');
 
 test('le code administrateur : bon code accepté (majuscules / espaces indifférents), mauvais refusé', async () => {
-  assert.equal(await checkAdminCode('CODIS-18-ADMIN'), true);
-  assert.equal(await checkAdminCode('  codis-18-admin '), true);
-  assert.equal(await checkAdminCode('CODIS-18'), false);
+  assert.equal(await checkAdminCode('091010'), true);
+  assert.equal(await checkAdminCode(' 09 10 10 '), true);
+  assert.equal(await checkAdminCode('CODIS-18-ADMIN'), false);
+  assert.equal(await checkAdminCode('91010'), false);
   assert.equal(await checkAdminCode(''), false);
 });
 
