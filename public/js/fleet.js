@@ -222,6 +222,16 @@ function findRealPlace(call, how) {
 }
 bus.on('call:location', (call) => { if (call.flags.wrongPlace && !call.flags.foundPlace) findRealPlace(call, 'operator'); });
 
+// Victime grave loin de l'hôpital (route de campagne, lieu isolé, eau) : l'équipe demande souvent l'hélicoptère du SMUR
+function autoHeli(call) {
+  const tpl = call.tpl;
+  const already = (tpl.events || []).some((e) => e.renfort?.HELI) || tpl.moyens?.required?.HELI;
+  const medical = ['Secours à personne', 'Aide médicale urgente'].includes(tpl.domaine);
+  if (already || !medical || (tpl.gravite || 0) < 4 || !['route', 'isole', 'eau'].includes(tpl.lieu) || Math.random() > 0.6) return [];
+  return [{ id: 'heli-auto', onScene: true, delay: 30, when: (c) => !c.hasType('HELI'), renfort: { HELI: 1 },
+    radio: pick(['Victime grave, hôpital éloigné : demandons l\'hélicoptère du SMUR pour l\'évacuation.', 'Bilan préoccupant, demandons l\'Hélismur, une zone de poser est possible dans le champ à côté.']) }];
+}
+
 function startScene(v, call) {
   const tpl = call.tpl;
   call.sceneEndAt = Date.now() + realMs(tpl.duree || 1200);
@@ -229,7 +239,7 @@ function startScene(v, call) {
   // Bilan
   call.sceneTimers = [
     { at: Date.now() + realMs(150), fn: () => bilan(v, call) },
-    ...(tpl.events || []).filter((e) => e.onScene).map((e) => ({ at: Date.now() + realMs(150 + (e.delay || 30) * 2), fn: () => sceneEvent(e, v, call) })),
+    ...[...(tpl.events || []), ...autoHeli(call)].filter((e) => e.onScene).map((e) => ({ at: Date.now() + realMs(150 + (e.delay || 30) * 2), fn: () => sceneEvent(e, v, call) })),
     { at: call.sceneEndAt, fn: () => endScene(call) },
   ];
 }

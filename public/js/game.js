@@ -3,7 +3,7 @@ import { bus, pick, chance, randInt, clamp, fill, sim } from './util.js';
 import { SCENARIOS, byId } from './data/scenarios.js';
 import { makeCaller, randomName } from './data/people.js';
 import { currentSeason } from './data/scenarios-extra.js';
-import { buildFleet, scenarioPostes, requiredFor, servicesOfKey, SERVICES, VEHICLE_TYPES } from './data/stations.js';
+import { buildFleet, scenarioPostes, requiredFor, servicesOfKey, SERVICES, VEHICLE_TYPES, posteServices } from './data/stations.js';
 import { answer, spontaneous, introLine } from './dialogue.js';
 import { rephrase } from './ai.js';
 import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
@@ -36,10 +36,13 @@ export function initWorld() {
 // Appels de tous les services : au 17 on peut aussi recevoir un feu ou un malaise (il faut alors prévenir le bon service),
 // comme dans la réalité où les gens n'appellent pas toujours le bon numéro.
 // Poids d'une mission : plus fréquente à sa saison, et la nuit pour la garde de nuit
+const usesHeli = (s) => !!(s.moyens?.required?.HELI || s.moyens?.optional?.HELI || (s.events || []).some((e) => e.renfort?.HELI));
 function weight(s) {
   let w = 1;
   if (s.saisons) w *= s.saisons.includes(currentSeason()) ? 3 : 0.4;
   if (G.night) w *= s.nuit ? 4 : 0.6;
+  // l'hélicoptère sort plus souvent : les missions où il sert reviennent plus souvent (si ce poste peut l'engager)
+  if (usesHeli(s) && posteServices(G.poste).includes('samu')) w *= 2.5;
   return w;
 }
 // Appels insolites : rares (5 %), ou garantis (roue / colis du chef). On préfère ceux pas encore trouvés.

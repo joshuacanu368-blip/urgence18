@@ -5,6 +5,7 @@ import { pick, randInt, chance } from '../util.js';
 import { SCENARIOS_CRISE } from './scenarios-crise.js';
 import { RARE, SEASONAL, SPECIAL, SEASON_TAGS, NIGHT_TAGS } from './scenarios-extra.js';
 import { SCENARIOS_PLUS, EXTRA_VARIANTS } from './scenarios-plus.js';
+import { SCENARIOS_MORE } from './scenarios-more.js';
 
 const rel = (g) => (g === 'f' ? pick(['ma femme', 'ma mère', 'ma voisine', 'ma grand-mère', 'ma sœur']) : pick(['mon mari', 'mon père', 'mon voisin', 'mon grand-père', 'mon frère']));
 const pron = (g) => (g === 'f' ? { il: 'elle', Il: 'Elle', le: 'la', e: 'e' } : { il: 'il', Il: 'Il', le: 'le', e: '' });
@@ -524,7 +525,7 @@ export const SCENARIOS = [
   },
 ];
 
-SCENARIOS.push(...SCENARIOS_PLUS, ...SCENARIOS_CRISE, ...RARE, ...SEASONAL, ...SPECIAL); // police / gendarmerie, SAMU, crises, insolites, saisons, spéciales
+SCENARIOS.push(...SCENARIOS_PLUS, ...SCENARIOS_MORE, ...SCENARIOS_CRISE, ...RARE, ...SEASONAL, ...SPECIAL); // police / gendarmerie, SAMU, crises, insolites, saisons, spéciales
 export const byId = Object.fromEntries(SCENARIOS.map((s) => [s.id, s]));
 for (const [id, vs] of Object.entries(EXTRA_VARIANTS)) if (byId[id]) byId[id].variants = vs;
 for (const [id, ss] of Object.entries(SEASON_TAGS)) if (byId[id]) byId[id].saisons = ss;
