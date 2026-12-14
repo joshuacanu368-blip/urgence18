@@ -14,14 +14,19 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // On écrit le nom de chaque lettre, séparé par une virgule : « èf, pé, té, » → trois lettres nettes.
 const LETTRE = { A: 'a', B: 'bé', C: 'cé', D: 'dé', E: 'eu', F: 'èf', G: 'jé', H: 'ache', I: 'i', J: 'ji', K: 'ka', L: 'èl', M: 'èm', N: 'ène', O: 'o', P: 'pé', Q: 'ku', R: 'ère', S: 'èss', T: 'té', U: 'u', V: 'vé', W: 'double vé', X: 'ixe', Y: 'i grec', Z: 'zède' };
 export const spell = (w) => `${w.split('').map((c) => LETTRE[c] || c).join(', ')},`;
+// Engins : VRAIE épellation, une lettre à la fois avec une petite pause entre chaque (« Vé. Èsse. A. Vé. »).
+// Chaque lettre est un petit morceau de phrase à elle seule : la voix dit bien le son de la lettre, sans les coller.
+const NOM_LETTRE = { A: 'A', B: 'Bé', C: 'Cé', D: 'Dé', E: 'Eu', F: 'Èffe', G: 'Jé', H: 'Ache', I: 'I', J: 'Ji', K: 'Ka', L: 'Èle', M: 'Ème', N: 'Ène', O: 'O', P: 'Pé', Q: 'Ku', R: 'Ère', S: 'Èsse', T: 'Té', U: 'U', V: 'Vé', W: 'Double vé', X: 'Ixe', Y: 'I grec', Z: 'Zède' };
+export const spellVehicle = (w) => `. ${w.split('').map((c) => NOM_LETTRE[c] || c).join('. ')}.`;
+const VEHICULES = new Set(['VSAV', 'FPT', 'FPTL', 'FPTSR', 'EPA', 'EPSA', 'CCF', 'CCFM', 'CCGC', 'VSR', 'VL', 'VLHR', 'VLI', 'VTU', 'VPI', 'VID', 'VLM', 'EPC', 'CEMC', 'VSS', 'VLR', 'PC']);
+const isVehicle = (w) => VEHICULES.has(w) || !!G?.vehicles?.some((v) => v.type === w);
 const SAY = { SMUR: 'smur', SAMU: 'samu', AMBU: 'ambulance', HELI: 'hélico', BAC: 'bac', GEND: 'gendarmerie', PSIG: 'psig', RAID: 'raid', CODIS: 'codis', OK: 'OK' };
 export function speakable(text) {
   return String(text)
     .replace(/\b(\d{4})-(\d{6})\b/g, (m, a, b) => `${+b.slice(-3)}`) // n° d'affaire : on ne lit que la fin
-    .replace(/\b[A-Z]{2,5}\b/g, (w) => SAY[w] || (w.length <= 4 || w === 'VSAV' ? spell(w) : w))
-    .replace(/,\s*([.,;:!?])/g, '$1').replace(/\.\.+/g, '.').replace(/\s+/g, ' ').trim();
-}
-// Indicatif lisible : « VSAV 1 ARL » -> « V.S.A.V. 1 d'Arles »
+    .replace(/\b[A-Z]{2,5}\b/g, (w) => SAY[w] || (isVehicle(w) ? spellVehicle(w) : w.length <= 4 ? spell(w) : w))
+    .replace(/,\s*([.,;:!?])/g, '$1').replace(/\s+\./g, '.').replace(/([:;])\./g, '$1').replace(/\.\.+/g, '.').replace(/^\.\s*/, '').replace(/\s+/g, ' ').trim();
+}// Indicatif lisible : « VSAV 1 ARL » -> « V.S.A.V. 1 d'Arles »
 export function callsign(from) {
   const v = G.vehicles.find((x) => x.id === from);
   if (!v) return speakable(from);
@@ -127,7 +132,7 @@ async function say(m, my) {
     for (const { r, seg } of parts) {
       if (my !== token) return;
       await playRadio(r, seg);
-      await wait(70);
+      await wait(seg.text.length <= 12 ? 170 : 70); // lettres épelées : petite pause entre chaque
     }
     if (!alerte) squelch();
     radioVoice.last = { text, engine: 'neural', at: Date.now() };

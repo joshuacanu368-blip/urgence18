@@ -48,7 +48,7 @@ async function announce(a) {
   if (caserne.enabled && neuralReady()) {
     const p = persona(a);
     const segs = parseVocal(text).filter((s) => s.kind === 'say');
-    job = Promise.all(segs.map((s) => synthSegment(s, p, 30, {}))).catch(() => null);
+    job = Promise.all(segs.map((s) => synthSegment(s, p, 30, {}).then((r) => (r ? { ...r, short: s.text.length <= 12 } : r)))).catch(() => null);
   }
   // si l'appelant parle, on attend qu'il ait fini sa phrase (sinon on n'entend pas les départs)
   for (let w = 0; voiceState.speaking && w < 15000; w += 200) await wait(200);
@@ -56,7 +56,7 @@ async function announce(a) {
   if (!caserne.enabled) return;
   const parts = job && (await Promise.race([job, wait(25000).then(() => null)]));
   if (parts) {
-    for (const r of parts) { await playHall(r); await wait(120); }
+    for (const r of parts) { await playHall(r); await wait(r.short ? 200 : 120); }
     caserne.last = { text, engine: 'neural', at: Date.now() };
     return;
   }
