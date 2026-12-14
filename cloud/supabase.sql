@@ -8,6 +8,10 @@ create table if not exists public.u18_progress (
   updated_at timestamptz not null default now()
 );
 
+-- Accès par l'API pour les opérateurs connectés seulement (les visiteurs anonymes n'ont aucun accès)
+revoke all on public.u18_progress from anon;
+grant select, insert, update on public.u18_progress to authenticated;
+
 -- Sécurité : chaque opérateur ne peut lire et modifier QUE sa propre progression.
 alter table public.u18_progress enable row level security;
 
