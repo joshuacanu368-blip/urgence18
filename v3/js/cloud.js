@@ -122,13 +122,15 @@ const getJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 // et on additionne les succès, les défis et l'historique des missions des deux côtés.
 // mode administrateur : le dernier choix (activé / désactivé) gagne, quel que soit l'appareil
 const adminOf = (a, b) => { const w = (b.adminAt || 0) > (a.adminAt || 0) ? b : a; return w.adminAt ? { admin: !!w.admin, adminAt: w.adminAt } : {}; };
+// calendrier de présence : on garde le plus avancé (et les titres, insignes, bons cadeaux des deux côtés)
+const calOf = (a, b) => { const w = (b.cal?.n || 0) > (a.cal?.n || 0) ? b : a; return w.cal ? { cal: w.cal, titles: { ...b.titles, ...a.titles }, insignes: { ...b.insignes, ...a.insignes }, vouchers: { ...(w.vouchers || {}) } } : {}; };
 export function mergeProfiles(a, b) {
   if (!a) return b; if (!b) return a;
   const na = a.stats?.missions || 0, nb = b.stats?.missions || 0;
   const base = nb > na || (nb === na && (b.updatedAt || 0) > (a.updatedAt || 0)) ? b : a;
   const other = base === a ? b : a;
   const union = (x = {}, y = {}) => { const o = { ...y, ...x }; for (const k in y) if (x[k]) o[k] = Math.min(x[k], y[k]); return o; };
-  return { ...base, achievements: union(base.achievements, other.achievements), challengesDone: union(base.challengesDone, other.challengesDone), rare: union(base.rare, other.rare), medals: union(base.medals, other.medals), diplomas: union(base.diplomas, other.diplomas), rank: Math.max(base.rank ?? 0, other.rank ?? 0), ...adminOf(a, b), updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0) };
+  return { ...base, achievements: union(base.achievements, other.achievements), challengesDone: union(base.challengesDone, other.challengesDone), rare: union(base.rare, other.rare), medals: union(base.medals, other.medals), diplomas: union(base.diplomas, other.diplomas), ...calOf(a, b), rank: Math.max(base.rank ?? 0, other.rank ?? 0), ...adminOf(a, b), updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0) };
 }
 export function mergeMissions(a = [], b = []) {
   const seen = new Map();

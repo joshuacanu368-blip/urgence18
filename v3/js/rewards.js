@@ -60,7 +60,7 @@ export async function init() {
   // Rappel : cadeau du calendrier pas encore récupéré aujourd'hui
   if (!CAL.claimedToday(p)) {
     const n = CAL.pendingDay(p);
-    setTimeout(() => toast(`📅 Calendrier, jour ${n} : terminez 1 appel aujourd'hui pour recevoir ${CAL.dayGifts(n).map((g) => `${g.icon} ${g.label}`).join(' + ')}.`, 'ok', 8000), 2500);
+    setTimeout(() => toast(`📅 Cadeau du jour ${n} disponible (${CAL.dayGifts(n).map((g) => `${g.icon} ${g.label}`).join(' + ')}) : cliquez sur 🎁 en haut, puis « Récupérer mon cadeau ».`, 'ok', 9000), 2500);
   }
 }
 
@@ -291,8 +291,16 @@ export function printLoyalty() {
     <div class="sign"><span>Le chef de salle</span><span>Le directeur du centre</span></div>
     <p class="small" style="margin-top:30px">Document de jeu, sans valeur officielle.</p>`);
 }
-function calendarView(redraw) {
-  const p = state(), c = CAL.calState(p), done = CAL.claimedToday(p), next = CAL.pendingDay(p);
+// Bouton « Récupérer mon cadeau » (V3) : le cadeau se prend d'un clic, plus besoin de finir un appel.
+export function claimGift(redraw) {
+  const p = state(), msgs = CAL.claimDay(p);
+  if (!msgs.length) return false;
+  save(); bus.emit('money', p.money);
+  for (const m of msgs) toast(m, 'ok', 7000);
+  redraw?.();
+  return true;
+}
+function calendarView(redraw) {  const p = state(), c = CAL.calState(p), done = CAL.claimedToday(p), next = CAL.pendingDay(p);
   const first = done ? c.n + 1 : next; // les 7 prochains cadeaux à venir
   const days = Array.from({ length: 7 }, (_, k) => first + k);
   const cell = (n) => {
@@ -312,7 +320,8 @@ function calendarView(redraw) {
   const ins = Object.values(p.insignes);
   const v = p.vouchers || {};
   return section('📅 Calendrier de présence',
-    el('p', {}, done ? `✅ Cadeau du jour ${c.n} récupéré. Revenez demain pour le jour ${c.n + 1} !` : `🎁 Jour ${next} : terminez 1 appel aujourd'hui pour recevoir votre cadeau.`),
+    done ? el('p', {}, `✅ Cadeau du jour ${c.n} récupéré. Revenez demain pour le jour ${c.n + 1} !`)
+      : el('div', { class: 'cal-claim' }, el('button', { class: 'btn primary', onclick: () => claimGift(redraw) }, `🎁 Récupérer mon cadeau du jour ${next}`), el('span', { class: 'small' }, `  ${CAL.dayGifts(next).map((x) => `${x.icon} ${x.label}`).join(' + ')}`)),
     el('div', { class: 'cal-strip' }, ...days.map(cell)),
     el('p', { class: 'small' }, `⏳ Encore ${left} jour${left > 1 ? 's' : ''} de garde avant le jour ${nb.day} : `, el('b', {}, nb.gifts.map((x) => `${x.icon} ${x.label}`).join(' + '))),
     (v.engin || 0) + (v.HELI || 0) > 0 ? el('p', { class: 'small' }, `🎟 Bon${(v.engin || 0) + (v.HELI || 0) > 1 ? 's' : ''} cadeau à utiliser dans 🛒 Acheter des unités : `, el('b', {}, [v.engin ? `${v.engin} engin au choix (VSAV, VL ou ambulance)` : '', v.HELI ? `${v.HELI} hélicoptère` : ''].filter(Boolean).join(', '))) : null,

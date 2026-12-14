@@ -701,3 +701,5 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 .city-sum { margin: 6px 0 10px; padding-left: 18px; line-height: 1.5; font-size: 14px; }
 .city-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .city-box .tiny { font-size: 11px; margin-top: 14px; }
+/* V3 : bouton du cadeau du calendrier */
+.cal-claim{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px}

@@ -2,7 +2,7 @@
 // mémoire de l'appel, stress, révélation progressive des informations et réactions naturelles.
 // Fonctionne sans Internet ; si Ollama est présent, ai.js reformule la réponse avec un vrai modèle de langue.
 import { norm, pick, chance, fill, clamp } from './util.js';
-import { stylize } from './data/people.js';
+import { stylize, randomName } from './data/people.js';
 
 // ------------------------------------------------------------------
 // 1. Intentions
@@ -81,7 +81,7 @@ const QUESTIONS = [
   ['wind', /(\bvent\b|mistral)/],
   ['count', /(vous etes combien|combien vous etes|combien etes vous|quelqu'un d'autre|d'autres gens|vous etes seule?|(il|elle) est seule? (dans|a)|combien (de (victimes|blesses|personnes|gens)|y a|il y a|etes|sont|de personnes)|nombre de|plusieurs (victimes|personnes|blesses)|d'autres (blesses|victimes|personnes)|une seule personne|qu'une personne|y a t il des blesses|il y a des blesses|des blesses)/],
   ['gender', /(homme ou (une )?femme|femme ou (un )?homme|c'est un homme|c'est une femme|un garcon ou une fille|une fille ou un garcon|de quel sexe|le sexe)/],
-  ['vname', /(son nom|comment (il|elle) s'appelle|nom de la victime|il s'appelle comment|elle s'appelle comment)/],
+  ['vname', /(son nom|son prenom|comment (il|elle) s'appelle|comment s'appelle|nom de la victime|il s'appelle comment|elle s'appelle comment)/],
   ['name', /(votre nom|comment vous vous appelez|vous vous appelez comment|qui est a l'appareil|c'est de la part|nom de famille|vous etes qui|qui etes vous|votre prenom|qui je vous prie)/],
   ['who', /(qui est la victime|de la famille|un parent|vous etes sa|vous etes son|de (votre|ta) famille|un proche|un voisin|une voisine|votre (mari|femme|epouse|compagne|compagnon|pere|mere|fils|fille|enfant|frere|soeur|grand pere|grand mere|ami|amie|collegue)|c'est qui|qui est ce|c'est votre|vous (le|la) connaissez|lien avec|qui est concerne|de qui s'agit)/],
   ['age', /(adulte ou (un )?enfant|enfant ou (un )?adulte|c'est un (enfant|bebe|nourrisson|ado|adolescent|adulte)|personne agee|(il|elle) est (vieux|vieille|jeune|age|agee)|quel age|son age|age a t (il|elle)|age de la victime|(il|elle) a quel age|combien d'annees|\bans\b)/],
@@ -425,6 +425,38 @@ function factValue(key, c) {
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+// ------------------------------------------------------------------
+// Cohérence (V3) : si l'appelant a déjà dit qui est la victime (« mon mari », « ma fille »…),
+// il ne peut plus répondre ensuite « je ne connais pas la personne ».
+// ------------------------------------------------------------------
+const REL_RE = /\b(mon|ma) (mari|femme|épouse|epouse|compagne|compagnon|conjoint|conjointe|père|pere|mère|mere|papa|maman|fils|fille|bébé|bebe|enfant|petit|petite|frère|frere|sœur|soeur|grand-père|grand-mère|grand père|grand mère|papi|papy|mamie|oncle|tante|neveu|nièce|niece|cousin|cousine|copain|copine|ami|amie|voisin|voisine|collègue|collegue|patron|patronne|beau-père|belle-mère|locataire|résident|résidente|patient|patiente)\b/i;
+const FEM = /^(femme|épouse|epouse|compagne|conjointe|mère|mere|maman|fille|petite|sœur|soeur|grand-mère|grand mère|mamie|tante|nièce|niece|cousine|copine|amie|voisine|patronne|belle-mère|résidente|patiente)$/i;
+const FAMILY = /^(mari|femme|épouse|epouse|compagne|compagnon|conjoint|conjointe|père|pere|mère|mere|papa|maman|fils|fille|bébé|bebe|enfant|petit|petite|frère|frere|sœur|soeur|grand|papi|papy|mamie|oncle|tante|neveu|nièce|niece|cousin|cousine|beau|belle)/i;
+export function relationOf(c) {
+  if (c.v?.relation) return c.v.relation;
+  const said = (c.transcript || []).filter((m) => m.who === 'caller').map((m) => m.text);
+  for (const s of said) {
+    const m = s.match(REL_RE);
+    if (m) { const word = m[2].toLowerCase(); return (c.v.relation = { text: `${m[1].toLowerCase()} ${word}`, word, fem: FEM.test(word), family: FAMILY.test(word) }); }
+  }
+  return null;
+}
+const DONT_KNOW_VICTIM = /(connais pas|ne sais pas qui|aucune idée de qui|jamais vu)/i;
+function coherent(key, val, c) {
+  if (!DONT_KNOW_VICTIM.test(val)) return val;
+  const r = relationOf(c);
+  if (!r) return val;
+  const Il = r.fem ? 'Elle' : 'Il', il = r.fem ? 'elle' : 'il';
+  if (key === 'who') return `C'est ${r.text}.`;
+  if (key === 'vname') {
+    c.v.victimeNom ||= r.family ? `${randomName(r.fem ? 'f' : 'm').split(' ')[0]} ${c.caller.nom}` : randomName(r.fem ? 'f' : 'm');
+    return `${Il} s'appelle ${c.v.victimeNom}.`;
+  }
+  if (key === 'history') return r.family ? pick([`${Il} n'a pas de gros problème de santé… un peu de tension, c'est tout.`, `Non, rien de particulier, ${il} n'est pas malade d'habitude.`, `${Il} prend juste un traitement pour la tension.`])
+    : `Je ne sais pas trop, c'est ${r.text}… je crois qu'${il} n'a rien de particulier.`;
+  return `C'est ${r.text}, je vous l'ai dit !`;
+}
+
 export function answer(c, text) {
   const intents = detectIntents(text);
   const parts = [];
@@ -498,7 +530,7 @@ export function answer(c, text) {
     if (val == null) { const hit = factByWords(text, c); if (hit) { val = hit.val; key = hit.key; } }
     if (val == null) for (const alt of CONTEXT_ALT[key] || []) { val = factValue(alt, c); if (val != null) { key = alt; break; } }
     if (val == null) { parts.push(pick(DONT_KNOW)); continue; }
-    val = fill(val, c.v);
+    val = coherent(key, fill(val, c.v), c);
     c.askedAt ||= {};
     const recentAsk = !LOC_KEYS.has(key) && Date.now() - (c.askedAt[key] || 0) < 90000;
     c.askedAt[key] = Date.now();
