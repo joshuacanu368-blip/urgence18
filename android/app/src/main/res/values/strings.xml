@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">URGENCE 18</string>
+    <string name="launch_url">https://joshuacanu368-blip.github.io/urgence18/v2/</string>
+    <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://joshuacanu368-blip.github.io\" } }]</string>
+</resources>

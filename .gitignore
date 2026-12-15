@@ -6,3 +6,4 @@ config.local.json
 .env
 *.log
 _site/
+*.apk

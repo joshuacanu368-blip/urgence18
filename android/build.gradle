@@ -1,0 +1,5 @@
+// Application Android URGENCE 18 : ouvre le jeu en ligne en plein écran dans Chrome (Trusted Web Activity).
+// Le micro, les voix, le cloud et les mises à jour fonctionnent comme sur le site.
+plugins {
+    id 'com.android.application' version '8.10.1' apply false
+}
