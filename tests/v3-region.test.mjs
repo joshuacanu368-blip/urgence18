@@ -65,8 +65,8 @@ test('lecture CSV (guillemets, virgules) et identifiants courts', () => {
 
 test('répertoire d\'adresses : seulement des coordonnées exactes, campagne repérée', () => {
   const pts = [{ lat: 45, lon: 5, town: true }, { lat: 45.1, lon: 5.1, town: false }, { lat: 45.2, lon: 5.2, town: true }];
-  const row = (label, lat, lon, dist, type = 'housenumber') => ({ result_label: label, result_latitude: lat, result_longitude: lon, result_distance: dist, result_type: type, result_housenumber: '3', result_street: 'Rue Haute', result_postcode: '99000', result_city: 'Villeneuve', result_citycode: '99999' });
-  const g = buildGazetteer(pts, [row('3 Rue Haute 99000 Villeneuve', 45, 5, 10), row('Chemin du Bois 99000 Villeneuve', 45.1, 5.1, 400, 'street'), { result_label: 'sans coordonnées', result_latitude: '' }], communes, {});
+  const row = (label, lat, lon, dist, type = 'housenumber', street = 'Rue Haute') => ({ result_label: label, result_latitude: lat, result_longitude: lon, result_distance: dist, result_type: type, result_housenumber: '3', result_street: street, result_postcode: '99000', result_city: 'Villeneuve', result_citycode: '99999' });
+  const g = buildGazetteer(pts, [row('3 Rue Haute 99000 Villeneuve', 45, 5, 10), row('Chemin du Bois 99000 Villeneuve', 45.1, 5.1, 400, 'street', 'Chemin du Bois'), { result_label: 'sans coordonnées', result_latitude: '' }], communes, {});
   assert.equal(g.length, 2);
   const rural = g.find((a) => a.rural);
   assert.ok(rural && rural.type === 'street' && rural.provenance !== rural.direction);
