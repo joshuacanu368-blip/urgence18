@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>URGENCE 18 — Télécharger l'appli Android</title>
+  <meta name="theme-color" content="#0a1020">
+  <link rel="icon" href="../v2/icons/icon-192.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0a1020; color: #e8ecf4; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    main { max-width: 520px; width: 100%; background: #121a2e; border: 1px solid #24304d; border-top: 4px solid #e03a3a; border-radius: 14px; padding: 26px 24px; }
+    .head { display: flex; align-items: center; gap: 14px; }
+    .head img { width: 64px; height: 64px; border-radius: 14px; }
+    h1 { font-size: 24px; margin: 0; letter-spacing: 1px; }
+    .sub { color: #9aa7c2; font-size: 14px; margin-top: 2px; }
+    .btn { display: block; width: 100%; text-align: center; background: #f0a020; color: #111; font-weight: 700; font-size: 18px; padding: 15px; border-radius: 10px; text-decoration: none; margin: 22px 0 8px; }
+    .btn:active { transform: scale(.98); }
+    .muted { color: #9aa7c2; font-size: 14px; }
+    .status { min-height: 1.4em; color: #7fd18b; font-size: 15px; margin: 6px 0 0; }
+    ol { padding-left: 22px; line-height: 1.6; }
+    .box { background: #0d1424; border: 1px solid #24304d; border-radius: 10px; padding: 12px 14px; margin-top: 16px; font-size: 14px; }
+    .ios { display: none; }
+    a.link { color: #f0a020; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <img src="../v2/icons/icon-192.png" alt="">
+    <div><h1>URGENCE 18</h1><div class="sub">Simulateur pédagogique et fictif de régulation des secours</div></div>
+  </div>
+
+  <div id="android">
+    <a class="btn" id="dl" href="URGENCE18.apk" download>📲 Télécharger l'appli Android</a>
+    <p class="status" id="status"></p>
+    <p class="muted" id="ver">&nbsp;</p>
+    <h3>Installer</h3>
+    <ol>
+      <li>Le téléchargement démarre tout seul (sinon, appuyez sur le bouton orange).</li>
+      <li>Ouvrez le fichier <b>URGENCE18.apk</b> (notification ou dossier Téléchargements).</li>
+      <li>La première fois, Android demande d'<b>autoriser l'installation d'applis inconnues</b> pour votre navigateur : acceptez.</li>
+      <li>Appuyez sur <b>Installer</b>, puis ouvrez <b>URGENCE 18</b> et connectez-vous avec votre compte.</li>
+    </ol>
+    <div class="box">
+      🔄 <b>Mises à jour</b> : le jeu se met à jour tout seul dans l'appli. Quand une nouvelle version de l'appli elle-même sort,
+      un message « Nouvelle version de l'appli Android » apparaît dans le jeu : il ramène ici, on télécharge et on installe
+      par-dessus l'ancienne (la progression et le compte sont gardés).
+    </div>
+  </div>
+
+  <div class="ios box" id="ios">
+    🍏 L'appli Android ne s'installe pas sur iPhone. Sur iPhone, ouvrez
+    <a class="link" href="../v2/">le jeu en ligne</a>, puis bouton Partager ⬆ → « Sur l'écran d'accueil ».
+  </div>
+
+  <p class="muted" style="margin-top:18px">Vous pouvez aussi jouer directement dans le navigateur : <a class="link" href="../v2/">ouvrir le jeu en ligne</a>.<br>
+  Jeu gratuit, fictif et pédagogique : en cas d'urgence réelle, composez le 18 ou le 112.</p>
+</main>
+<script>
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (ios) { document.getElementById('android').style.display = 'none'; document.getElementById('ios').style.display = 'block'; }
+  fetch('apk.json?n=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => {
+    document.getElementById('ver').textContent = `Version ${v.versionName} de l'appli · ${v.size} · ${v.date}`;
+  }).catch(() => {});
+  // Téléchargement automatique à l'arrivée sur la page (une fois par visite)
+  if (!ios && !sessionStorage.getItem('apk-auto')) {
+    sessionStorage.setItem('apk-auto', '1');
+    setTimeout(() => {
+      document.getElementById('dl').click();
+      document.getElementById('status').textContent = '⬇ Téléchargement lancé…';
+    }, 1200);
+  }
+</script>
+</body>
+</html>

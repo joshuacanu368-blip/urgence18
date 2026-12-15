@@ -688,3 +688,5 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 .cal-lbl { font-size: 11px; line-height: 1.2; opacity: .85; overflow-wrap: anywhere; }
 .cal-ins { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 @media (max-width: 600px) { .cal-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); } .cal-lbl { font-size: 10px; } }
+/* Appli Android : nouvelle APK disponible */
+.apk-bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9000;background:#16213a;border:1px solid #f0a020;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 6px 20px #0008;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:94vw}

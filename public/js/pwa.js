@@ -21,6 +21,7 @@ export async function initPWA(opts = {}) {
   document.addEventListener('click', (e) => { if (e.target.closest('button.pwa-install, .pwa-install button')) installApp(); });
   updateInstallUI();
 
+  checkApk(); // appli Android : nouvelle version de l'APK à télécharger ?
   $('#btnUpdate')?.addEventListener('click', applyUpdate);
   $('#btnUpdateLater')?.addEventListener('click', () => $('#updateBar').classList.add('hidden'));
 
@@ -91,4 +92,29 @@ export function versionLabel() {
   if (!pwa.version) return 'inconnue';
   const dev = !pwa.build || pwa.build.startsWith('__');
   return `${pwa.version}${dev ? ' (développement local)' : ` · ${pwa.build.slice(0, 7)}`}${pwa.date && !pwa.date.startsWith('__') ? ` · ${pwa.date}` : ''}`;
+}
+
+// ---------- Appli Android (APK) ----------
+// L'appli ouvre le jeu avec « ?apk=N » (N = numéro de version de l'APK). Le jeu lui-même se met à jour
+// tout seul (c'est le site) ; si une nouvelle APK est publiée sur la page de téléchargement (../app/),
+// on propose de la télécharger : elle s'installe par-dessus l'ancienne, sans rien perdre.
+export const APK_PAGE = '../app/';
+export async function checkApk() {
+  const q = new URLSearchParams(location.search).get('apk');
+  if (q && /^\d+$/.test(q)) localStorage.setItem('u18-apk', q);
+  const mine = Number(localStorage.getItem('u18-apk') || 0);
+  if (!mine) return null; // pas dans l'appli Android
+  try {
+    const last = await (await fetch(`${APK_PAGE}apk.json?n=${Date.now()}`, { cache: 'no-store' })).json();
+    if (Number(last.versionCode) > mine) {
+      setTimeout(() => {
+        const bar = document.createElement('div');
+        bar.className = 'apk-bar';
+        bar.innerHTML = `📲 Nouvelle version de l'appli Android (${last.versionName}). <a class="btn sm primary" href="${APK_PAGE}">Télécharger</a> <button class="btn sm ghost" type="button">Plus tard</button>`;
+        bar.querySelector('button').onclick = () => bar.remove();
+        document.body.append(bar);
+      }, 3000);
+    }
+    return { mine, last: Number(last.versionCode) };
+  } catch { return null; }
 }
