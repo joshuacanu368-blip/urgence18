@@ -2,7 +2,8 @@
 import { bus, haversine, fill, sim, pick, fmtDist, api } from './util.js';
 import { VEHICLE_TYPES, HOSPITALS, STATUS, baseType, requiredFor, coverage, needLabel, serviceOf, posteServices } from './data/stations.js';
 import { G, addLine, maybeFinish } from './game.js';
-import { beep } from './audio.js';
+import { beep, audioState } from './audio.js';
+import { channelOfMessage } from './channels.js';
 
 export const vehicle = (id) => G.vehicles.find((v) => v.id === id);
 export const station = (id) => G.stations.find((s) => s.id === id);
@@ -23,16 +24,17 @@ function setStatus(v, status, note = '') {
   bus.emit('vehicle:update', v);
 }
 
-const QUIET = new Set(['fin', 'retour', 'dispo', 'recu']);
+const QUIET = new Set(['fin', 'retour', 'dispo', 'recu', 'causerie']);
 export function radio(from, text, call, kind = 'info', extra = {}) {
   // les alertes de caserne et les réponses du centre ne sont pas des messages à acquitter ;
   // les fins et les retours non plus : ils sont seulement notés à la radio, sans signal
   // (on ne signale que les départs ; le reste s'entend si la voix radio est activée)
-  const info = ['alerte', 'cta', 'fin', 'retour', 'dispo', 'recu'].includes(kind);
+  const info = ['alerte', 'cta', ...QUIET].includes(kind);
   const msg = { id: `R${G.radio.length + 1}`, t: Date.now(), from, text, callId: call?.id || null, callNum: call?.num || '', kind, ack: info, quiet: QUIET.has(kind), ...extra };
+  msg.ch ||= channelOfMessage(from, call); // canal radio (voir channels.js)
   G.radio.push(msg);
   if (call && !info) { call.radioIds.push(msg.id); }
-  if (!['alerte', ...QUIET].includes(kind)) beep.radio();
+  if (!['alerte', ...QUIET].includes(kind) && !msg.mine && !audioState.radioOnPhone) beep.radio(); // téléphone connecté : c'est lui qui sonne
   bus.emit('radio', msg);
   return msg;
 }

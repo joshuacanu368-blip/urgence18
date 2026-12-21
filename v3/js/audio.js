@@ -1,7 +1,7 @@
 // Sons synthétisés localement (Web Audio) : sonnerie française, bips radio, alertes. Aucun fichier externe.
 let ctx;
 const ac = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
-export const audioState = { volume: 0.5, muted: false, ringSound: 'console', caserneSound: 'alarme' };
+export const audioState = { volume: 0.5, muted: false, ringSound: 'console', caserneSound: 'alarme', radioOnPhone: false };
 
 function tone(freqs, dur, { type = 'sine', gain = 0.12, at = 0 } = {}) {
   if (audioState.muted) return;

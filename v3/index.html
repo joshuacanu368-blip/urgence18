@@ -125,6 +125,7 @@
         <button class="tab active" data-tab="moyens">Moyens</button>
         <button class="tab" data-tab="cs">Centres</button>
         <button class="tab" data-tab="inter">Interventions <span id="interCount" class="count">0</span></button>
+        <button class="tab" data-tab="canaux">Canaux</button>
       </div>
       <div class="tabpane active" data-pane="moyens">
         <div class="fleet-tools">
@@ -142,14 +143,21 @@
       </div>
       <div class="tabpane" data-pane="cs"><div id="stationList" class="station-list"></div></div>
       <div class="tabpane" data-pane="inter"><div id="interList" class="inter-list"></div></div>
+      <div class="tabpane" data-pane="canaux"><div id="chanList" class="chan-list"></div></div>
     </section>
 
     <!-- ======================= RADIO ======================= -->
     <section id="bottom" class="panel z-radio">
       <div class="radio">
-        <div class="panel-h wrap"><span>Radio</span>
-          <span class="ph-tools"><label class="chk"><input type="checkbox" id="radioOnlyCall"> Appel sélectionné</label> <button class="btn ghost sm" id="btnRadioVoice" title="Entendre (ou non) les messages radio à voix haute">Voix radio</button> <button class="btn ghost sm" id="btnAckAll">Tout acquitter</button></span></div>
+        <div class="panel-h wrap"><span>Radio</span><button class="btn sm" id="btnPhoneRadio" title="Utiliser votre téléphone comme radio portative">📻 Téléphone</button>
+          <span class="ph-tools"><label class="chk"><input type="checkbox" id="radioOnlyCall"> Appel</label> <button class="btn ghost sm" id="btnRadioVoice" title="Entendre (ou non) les messages radio à voix haute">Voix radio</button> <button class="btn ghost sm" id="btnAckAll" title="Acquitter tous les messages radio">Tout reçu</button></span></div>
+        <div id="chanBar" class="chan-bar" role="group" aria-label="Canal écouté"></div>
         <div id="radioLog" class="radio-log"></div>
+        <form id="radioTalk" class="radio-talk" autocomplete="off">
+          <button type="button" class="ptt" id="btnPtt" title="Maintenez pour parler à la radio (touche F3)">Parler</button>
+          <input id="radioInput" maxlength="300" placeholder="Parler à tous…">
+          <button class="btn sm primary" title="Émettre le message écrit" aria-label="Émettre">➤</button>
+        </form>
       </div>
       <div class="notifs">
         <div class="panel-h"><span>Main courante</span></div>
@@ -166,7 +174,7 @@
       <span class="lamp" id="sbRadio">RADIO</span>
     </div>
     <div class="sb-keys">
-      <span><kbd>F4</kbd> Décrocher</span><span><kbd>F2</kbd> Micro</span><span><kbd>F6</kbd> Attente</span><span><kbd>F7</kbd> Localisation</span><span><kbd>F8</kbd> Envoyer des secours</span><span><kbd>F9</kbd> Raccrocher</span><span><kbd>F10</kbd> Fiche terminée</span>
+      <span><kbd>F4</kbd> Décrocher</span><span><kbd>F2</kbd> Micro</span><span><kbd>F3</kbd> Parler à la radio</span><span><kbd>F6</kbd> Attente</span><span><kbd>F7</kbd> Localisation</span><span><kbd>F8</kbd> Envoyer des secours</span><span><kbd>F9</kbd> Raccrocher</span><span><kbd>F10</kbd> Fiche terminée</span>
     </div>
     <div class="sb-shift" id="sbShift">—</div>
   </footer>

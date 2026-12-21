@@ -31,6 +31,10 @@ import { isAdmin, enableAdmin, disableAdmin } from './admin.js';
 import { TITLES } from './calendar.js';
 import { getRegion } from './region.js';
 import { showCityPicker } from './citypicker.js';
+import { initRadioUI, renderChannels } from './radioui.js';
+import { restoreRoom } from './radiohost.js';
+import { tuned, hears } from './channels.js';
+import { chatter, chatterTick } from './radiotalk.js';
 
 const selected = new Set();
 const evaluations = {}; // callId -> résultat
@@ -63,6 +67,7 @@ async function boot() {
   fillTypeFilter();
   renderFleet(); renderStations();
   bindUI();
+  initRadioUI({ showModal, hideModal, renderRadio }); restoreRoom();
   renderChips();
   renderInfo();
   if (isMobile()) $('#infoStrip').open = false; // téléphone : la conversation garde la place, les infos s'ouvrent d'un appui
@@ -92,6 +97,7 @@ function applySettings() {
   G.patience = autoFillState.mode === 'tout' ? 1 : 1.8;
   radioVoice.enabled = s.radioVoice === true; // la voix radio s'active dans les réglages (bouton « Voix radio »)
   caserne.enabled = s.caserneVoice !== false;
+  chatter.enabled = s.radioChat !== false;
   setPace(R.dayPace() || s.pace || 'normal'); // la roue peut imposer une garde tranquille ou de folie
   G.mixCalls = s.mixCalls !== false;
   updateRadioVoiceBtn();
@@ -148,7 +154,7 @@ bus.on('profile', renderMoney);
 // Bouton « 🔊 Voix radio » de la console radio
 function updateRadioVoiceBtn() {
   const b = $('#btnRadioVoice');
-  if (b) { b.textContent = radioVoice.enabled ? 'Voix radio : oui' : 'Voix radio : non'; b.classList.toggle('on', radioVoice.enabled); }
+  if (b) { b.textContent = radioVoice.enabled ? 'Voix : oui' : 'Voix : non'; b.classList.toggle('on', radioVoice.enabled); }
 }
 function toggleRadioVoice() {
   unlockAudio();
@@ -200,6 +206,7 @@ function renderStatusBar() {
 }
 
 function uiSecond() {
+  chatterTick();
   renderRingBar();
   renderStatusBar();
   $('#clock').textContent = new Date().toLocaleTimeString('fr-FR');
@@ -449,7 +456,7 @@ function updateBadges() {
   $('#mbAppels').classList.toggle('hidden', !G.calls.some((c) => c.status === 'ringing'));
 }
 bus.on('goto-loc', () => { if (isMobile()) setView('conv'); document.querySelector('[data-tab="loc"]').click(); });
-bus.on('radio', () => { if (isMobile() && document.body.dataset.view !== 'radio') $('#mbRadio').classList.remove('hidden'); });
+bus.on('radio', (m) => { if (m.kind !== 'causerie' && isMobile() && document.body.dataset.view !== 'radio') $('#mbRadio').classList.remove('hidden'); });
 // Réglages → Compte : état de la synchronisation en ligne
 const CLOUD_TXT = { ok: '☁️ Synchronisé en ligne', sync: '☁️ Synchronisation…', offline: '☁️ Hors ligne : la synchro se fera au retour d\'Internet', error: '☁️ Problème de synchronisation', off: '☁️ En ligne' };
 function cloudRow() {
@@ -744,23 +751,25 @@ bus.on('renfort:update', () => { renderRenfortBar(); renderRadio(); });
 function radioRow(m) {
   const rf = m.kind === 'renfort' ? renfortOf(m) : null;
   return el('div', { class: `rmsg ${m.kind} ${m.ack ? '' : 'unack'}`, dataset: { id: m.id } },
-    el('span', { class: 'dim' }, fmtTime(m.t)), el('span', { class: 'who', title: m.from }, m.from),
+    el('span', { class: 'dim' }, fmtTime(m.t)), el('span', { class: 'who', title: m.from }, el('i', { class: 'chn', title: 'Canal' }, m.ch || 1), m.mine ? 'Vous' : m.from),
     el('span', { class: 'txt' }, `${m.callNum ? `[${m.callNum}] ` : ''}${m.text}`),
     rf?.r ? renfortButtons(rf.c, rf.r)
       : m.recall && canCallBack(callById(m.callId)) ? el('span', {}, el('button', { class: 'btn sm', onclick: (e) => { e.stopPropagation(); if (!m.ack) fleet.ackRadio(m.id); doCallBack(m.callId); } }, '📞 Rappeler'), m.ack ? null : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'))
-      : m.ack ? el('span', { class: 'acked' }, m.kind === 'alerte' || m.kind === 'cta' ? '' : 'reçu') : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'));
+      : m.ack ? el('span', { class: 'acked' }, ['alerte', 'cta', 'causerie'].includes(m.kind) || m.direct ? '' : 'reçu') : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'));
 }
 function renderRadio() {
   const box = $('#radioLog');
   const only = $('#radioOnlyCall').checked;
   box.innerHTML = '';
-  for (const m of G.radio) if (!only || m.callId === G.activeId) box.append(radioRow(m));
+  for (const m of G.radio) if ((!only || m.callId === G.activeId) && hears(tuned.pc, m)) box.append(radioRow(m));
   box.scrollTop = box.scrollHeight;
 }
 bus.on('radio', (m) => {
   if ($('#radioOnlyCall').checked && m.callId !== G.activeId) return;
+  if (!hears(tuned.pc, m)) return;
   const box = $('#radioLog');
   box.append(radioRow(m));
+  while (box.childElementCount > 300) box.firstChild.remove();
   box.scrollTop = box.scrollHeight;
   renderCalls();
 });
@@ -1081,13 +1090,14 @@ function showSettings() {
   const autoFill = el('select', {}, ...Object.entries(FILL_MODES).map(([k, l]) => el('option', { value: k, selected: autoFillState.mode === k || null }, l)));
   const radioV = el('input', { type: 'checkbox', checked: s.radioVoice === true || null });
   const casV = el('input', { type: 'checkbox', checked: s.caserneVoice !== false || null });
+  const chatV = el('input', { type: 'checkbox', checked: s.radioChat !== false || null });
   const pace = el('select', {}, ...Object.entries(CALL_PACE).map(([k, v]) => el('option', { value: k, selected: (s.pace || 'normal') === k || null }, v.label)));
   const mix = el('input', { type: 'checkbox', checked: s.mixCalls !== false || null });
   const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume ?? 0.5 });
   const ringSel = el('select', {}, ...Object.entries(RING_SOUNDS).map(([k, v]) => el('option', { value: k, selected: audioState.ringSound === k || null }, v.label)));
   const casSel = el('select', {}, ...Object.entries(CASERNE_SOUNDS).map(([k, v]) => el('option', { value: k, selected: audioState.caserneSound === k || null }, v.label)));
   const save = () => {
-    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, fillMode: autoFill.value, ringSound: ringSel.value, caserneSound: casSel.value, autoFill: autoFill.value !== 'rien', radioVoice: radioV.checked, caserneVoice: casV.checked, pace: pace.value, mixCalls: mix.checked });
+    Object.assign(s, { speed: +speed.value, tts: tts.checked, ai: ai.checked, volume: +vol.value, chips: chips.checked, micAuto: hands.checked, fillMode: autoFill.value, ringSound: ringSel.value, caserneSound: casSel.value, autoFill: autoFill.value !== 'rien', radioVoice: radioV.checked, caserneVoice: casV.checked, radioChat: chatV.checked, pace: pace.value, mixCalls: mix.checked });
     applySettings(); P.saveProfile(); renderChips(); renderIndicators();
     if (!hands.checked && voiceState.wanted) stopListening();
     updateMicUI();
@@ -1109,6 +1119,7 @@ function showSettings() {
     el('div', { class: 'form-row' }, el('label', {}, 'Micro toujours ouvert (se rallume à chaque appel décroché)'), hands),
     el('div', { class: 'form-row' }, el('label', {}, 'Afficher les questions rapides'), chips),
     el('div', { class: 'form-row' }, el('label', {}, 'Entendre la radio (voix des engins avec le son du talkie-walkie)'), radioV, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); radioVoice.enabled = true; testRadioVoice(); } }, '▶ Écouter')),
+    el('div', { class: 'form-row' }, el('label', {}, 'Les équipes discutent entre elles sur le canal commun'), chatV),
     el('div', { class: 'form-row' }, el('label', {}, 'Annonce en caserne (gong puis « Départ FPT 1, départ VSAV 1 » quand les engins partent)'), casV, el('button', { class: 'btn sm', onclick: () => { unlockAudio(); caserne.enabled = true; testCaserne(); } }, '▶ Écouter')),
     el('div', { class: 'form-row' }, el('label', {}, 'Remplissage de la fiche'), autoFill, el('span', { class: 'muted small' }, 'Par défaut : sur ordinateur, seule l\'adresse est notée automatiquement (vous tapez le reste, et l\'appelant vous laisse presque deux fois plus de temps avant de s\'impatienter) ; sur téléphone, tout est noté.')),
     el('div', { class: 'form-row' }, el('label', {}, 'Sonnerie du téléphone (appel entrant)'), ringSel, el('button', { class: 'btn sm', onclick: () => previewRing(ringSel.value) }, '▶ Écouter')),
@@ -1214,6 +1225,7 @@ function bindUI() {
       $$('.tab', tabs).forEach((t) => t.classList.toggle('active', t === b));
       $$(':scope > .tabpane', panel).forEach((p) => p.classList.toggle('active', p.dataset.pane === b.dataset.tab));
       if (b.dataset.tab === 'inter') renderInterventions();
+      if (b.dataset.tab === 'canaux') renderChannels();
       if (b.dataset.tab === 'info') renderInfo();
       if (b.dataset.tab === 'hist') renderHistory();
       if (b.dataset.tab === 'loc') { renderLocExtract(); renderGeo(); }

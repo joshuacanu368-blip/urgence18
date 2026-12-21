@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Radio URGENCE 18</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1b1d20">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Radio 18">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="radio.css">
+</head>
+<body>
+  <main id="stage" class="off">
+    <div class="antenna"></div>
+    <button id="knob" aria-label="Volume : touchez à droite pour monter, à gauche pour baisser, ou faites glisser"><i id="knobTurn"></i></button>
+    <button id="sos" aria-label="Appel d'urgence : maintenir"><i></i></button>
+    <button id="ptt" aria-label="Maintenir pour parler"><span>PARLER</span></button>
+    <div class="body">
+      <button id="power" aria-label="Allumer ou éteindre : maintenir"><i id="powerFill"></i><b>⏻</b></button>
+      <div class="brand">URGENCE <em>18</em></div>
+      <i id="led"></i>
+      <div class="speaker"></div>
+      <div class="bezel"><div id="screen" aria-live="polite"></div></div>
+      <button id="softL" class="soft" aria-label="Touche de menu gauche"><i></i></button>
+      <button id="softR" class="soft" aria-label="Touche de menu droite"><i></i></button>
+      <button id="yes" class="call" aria-label="Touche verte : reçu, accorder"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.5.6 3.6.1.3 0 .7-.2 1z" fill="#fff"/></svg></button>
+      <button id="no" class="call" aria-label="Touche rouge : couper, refuser, retour"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.5.6 3.6.1.3 0 .7-.2 1z" fill="#fff" transform="rotate(135 12 12)"/></svg></button>
+      <div id="dpad">
+        <button data-d="up" aria-label="Monter le son">▲</button><button data-d="left" aria-label="Canal précédent">◀</button>
+        <button data-d="ok" aria-label="Valider">OK</button>
+        <button data-d="right" aria-label="Canal suivant">▶</button><button data-d="down" aria-label="Baisser le son">▼</button>
+      </div>
+      <div class="legend"><span>◀ ▶ canal</span><span>▲ ▼ son</span></div>
+      <div id="keys"></div>
+    </div>
+  </main>
+  <script type="module" src="radio.js"></script>
+</body>
+</html>

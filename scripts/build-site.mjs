@@ -42,4 +42,7 @@ for (const d of ['ort', 'piper']) fs.cpSync(path.join(pub, 'vendor', d), path.jo
 // Page de téléchargement de l'appli Android (APK) dans app/
 fs.cpSync(path.join(root, 'download'), path.join(out, 'app'), { recursive: true });
 
+// Radio portative de la V3 (page du téléphone) dans app/radio/ : hors de portée des caches des trois jeux, toujours à jour
+fs.cpSync(path.join(root, 'radio'), path.join(out, 'app', 'radio'), { recursive: true });
+
 console.log('Site prêt dans _site : version 1 à la racine, version 2 dans v2/, version 3 dans v3/');

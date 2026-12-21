@@ -6,6 +6,7 @@ import { G } from './game.js';
 import { neuralReady, synthSegment, playRadio, squelch, stopRadio, radioVoiceFor, onAir } from './neural.js';
 import { parseVocal, voiceState } from './voice.js';
 import { audioState, dispatchTones } from './audio.js';
+import { tuned, hears } from './channels.js';
 
 export const radioVoice = { enabled: false };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,9 +60,12 @@ function persona(from) {
 //  - si l'appelant parle, la radio attend qu'il ait fini au lieu de sauter le message.
 const queue = [];
 let busy = false, token = 0;
+// on entend : la voix radio activée (selon le canal écouté), et toujours une équipe qui répond à l'opérateur
+const audible = (m) => !audioState.radioOnPhone && !audioState.muted && (m.direct || (radioVoice.enabled && (m.kind === 'alerte' || !m.ch || hears(tuned.pc, m))));
 bus.on('radio', (msg) => {
+  if (audioState.radioOnPhone && msg.kind !== 'alerte') return; // la radio passe par le téléphone
   if (msg.kind === 'alerte' && !radioVoice.enabled && !audioState.muted) { dispatchTones(); return; } // voix coupée : les tonalités seules
-  if (!radioVoice.enabled || audioState.muted || msg.kind === 'cta') return;
+  if (!audible(msg) || msg.kind === 'cta' || msg.mute) return;
   if (msg.kind === 'alerte') {
     const i = queue.findIndex((m) => m.kind !== 'alerte');
     queue.splice(i < 0 ? queue.length : i, 0, msg);
@@ -86,7 +90,7 @@ async function pump() {
       // pause du jeu : on attend la reprise
       while (G.paused && radioVoice.enabled) await wait(400);
       queue.shift();
-      if (Date.now() - m.t > maxAge(m) || !radioVoice.enabled || audioState.muted) continue;
+      if (Date.now() - m.t > maxAge(m) || !audible(m)) continue;
       const my = token;
       await onAir(() => say(m, my));
       await wait(450);
@@ -94,13 +98,14 @@ async function pump() {
   } finally { busy = false; }
 }
 
-function textOf(m) {
+export function textOf(m) {
   if (m.kind === 'alerte') return speakable(m.speech || m.text);
   const isCentre = /^Centre /.test(m.from);
   const who = isCentre ? m.from : callsign(m.from);
   // l'engin ne répète pas son propre nom, et les autres indicatifs sont dits en entier (« V.S.A.V. 2 de Tarascon »)
   const body = String(m.text).split(m.from).join('').replace(/^[\s,.:;-]+/, '')
     .replace(/\b([A-Z]{2,5}) (\d+) ([A-Z]{3})\b/g, (id) => callsign(id));
+  if (m.chat || m.direct) return speakable(`${who}. ${body}`);
   return speakable(`${who} pour le C.T.A. ${body}`).replace(/\bC\.T\.A\. pour le C\.T\.A\./, 'C.T.A.');
 }
 const personaOf = (m) => persona(m.kind === 'alerte' ? `Alerte ${m.station || ''}` : m.from);
@@ -116,6 +121,15 @@ function prepare(m) {
   job.catch(() => {});
   prepared.set(m, job);
 }
+
+// Pour la radio du téléphone : morceaux de voix prêts à envoyer, et numéro de voix si le téléphone parle lui-même
+export async function radioParts(m) {
+  prepare(m);
+  const parts = await prepared.get(m);
+  if (!parts?.length) throw new Error('pas de voix');
+  return parts.map(({ r, seg }) => ({ audio: r.audio, sampleRate: r.sampleRate, pitch: r.p.pitch, gap: seg.text.length <= 12 ? 170 : 70 }));
+}
+export function voiceId(m) { const p = personaOf(m); return { h: p.h % 997, g: p.gender }; }
 
 async function say(m, my) {
   const alerte = m.kind === 'alerte';
