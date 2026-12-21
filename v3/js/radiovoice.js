@@ -20,12 +20,14 @@ export const spell = (w) => `${w.split('').map((c) => LETTRE[c] || c).join(', ')
 const NOM_LETTRE = { A: 'A', B: 'Bé', C: 'Cé', D: 'Dé', E: 'Eu', F: 'Èffe', G: 'Jé', H: 'Ache', I: 'I', J: 'Ji', K: 'Ka', L: 'Èle', M: 'Ème', N: 'Ène', O: 'O', P: 'Pé', Q: 'Ku', R: 'Ère', S: 'Èsse', T: 'Té', U: 'U', V: 'Vé', W: 'Double vé', X: 'Ixe', Y: 'I grec', Z: 'Zède' };
 export const spellVehicle = (w) => `. ${w.split('').map((c) => NOM_LETTRE[c] || c).join('. ')}.`;
 const VEHICULES = new Set(['VSAV', 'FPT', 'FPTL', 'FPTSR', 'EPA', 'EPSA', 'CCF', 'CCFM', 'CCGC', 'VSR', 'VL', 'VLHR', 'VLI', 'VTU', 'VPI', 'VID', 'VLM', 'EPC', 'CEMC', 'VSS', 'VLR', 'PC']);
+// Le « A » isolé était avalé par la voix (VSAV devenait « VSV ») : on l'accroche à la lettre d'avant, tout est dit d'une traite.
+export const letters = (w) => w.split('').reduce((o, c) => { const l = (NOM_LETTRE[c] || c).toLowerCase(); if (c === 'A' && o.length) o[o.length - 1] = `${o.at(-1).replace(/^è(.)\1?e?$/, 'e$1$1').replace(/e$/, '')}a`; else o.push(l); return o; }, []).join(' ');
 const isVehicle = (w) => VEHICULES.has(w) || !!G?.vehicles?.some((v) => v.type === w);
 const SAY = { SMUR: 'smur', SAMU: 'samu', AMBU: 'ambulance', HELI: 'hélico', BAC: 'bac', GEND: 'gendarmerie', PSIG: 'psig', RAID: 'raid', CODIS: 'codis', OK: 'OK' };
 export function speakable(text) {
   return String(text)
     .replace(/\b(\d{4})-(\d{6})\b/g, (m, a, b) => `${+b.slice(-3)}`) // n° d'affaire : on ne lit que la fin
-    .replace(/\b[A-Z]{2,5}\b/g, (w) => SAY[w] || (isVehicle(w) ? spellVehicle(w) : w.length <= 4 ? spell(w) : w))
+    .replace(/\b[A-Z]{2,5}\b/g, (w) => SAY[w] || (isVehicle(w) || w.length <= 4 ? letters(w) : w))
     .replace(/,\s*([.,;:!?])/g, '$1').replace(/\s+\./g, '.').replace(/([:;])\./g, '$1').replace(/\.\.+/g, '.').replace(/^\.\s*/, '').replace(/\s+/g, ' ').trim();
 }// Indicatif lisible : « VSAV 1 ARL » -> « V.S.A.V. 1 d'Arles »
 export function callsign(from) {
@@ -63,7 +65,7 @@ let busy = false, token = 0;
 // on entend : la voix radio activée (selon le canal écouté), et toujours une équipe qui répond à l'opérateur
 const audible = (m) => !audioState.radioOnPhone && !audioState.muted && (m.direct || (radioVoice.enabled && (m.kind === 'alerte' || !m.ch || hears(tuned.pc, m))));
 bus.on('radio', (msg) => {
-  if (audioState.radioOnPhone && msg.kind !== 'alerte') return; // la radio passe par le téléphone
+  if (audioState.radioOnPhone) return; // la radio passe par le téléphone
   if (msg.kind === 'alerte' && !radioVoice.enabled && !audioState.muted) { dispatchTones(); return; } // voix coupée : les tonalités seules
   if (!audible(msg) || msg.kind === 'cta' || msg.mute) return;
   if (msg.kind === 'alerte') {
@@ -106,7 +108,7 @@ export function textOf(m) {
   const body = String(m.text).split(m.from).join('').replace(/^[\s,.:;-]+/, '')
     .replace(/\b([A-Z]{2,5}) (\d+) ([A-Z]{3})\b/g, (id) => callsign(id));
   if (m.chat || m.direct) return speakable(`${who}. ${body}`);
-  return speakable(`${who} pour le C.T.A. ${body}`).replace(/\bC\.T\.A\. pour le C\.T\.A\./, 'C.T.A.');
+  return speakable(`${who} pour le CTA. ${body}`);
 }
 const personaOf = (m) => persona(m.kind === 'alerte' ? `Alerte ${m.station || ''}` : m.from);
 

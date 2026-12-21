@@ -4,6 +4,7 @@ import { bus, el, toast } from './util.js';
 import { G } from './game.js';
 import * as fleet from './fleet.js';
 import { audioState } from './audio.js';
+import { caserne } from './caserne.js';
 import { neuralReady } from './neural.js';
 import { RadioLink, newCode, validCode, prettyCode, muEncode, mixTo8k, toB64 } from './radiolink.js';
 import { qrSvg } from './qr.js';
@@ -45,6 +46,7 @@ function refresh() {
 }
 
 // ---------- Messages reçus du téléphone ----------
+let pinged = 0;
 function onMessage(p) {
   const id = String(p.src || '').slice(0, 12); if (!id) return;
   if (p.ty === 'bye') { if (phones.delete(id)) refresh(); return; }
@@ -54,6 +56,7 @@ function onMessage(p) {
   if (+p.ch >= 1 && +p.ch <= 8) ph.ch = Math.round(+p.ch);
   phones.set(id, ph);
   if (isNew || p.ty === 'hello') { refresh(); sendState(true); host.link.send('log', { to: id, list: G.radio.filter((m) => m.kind !== 'alerte').slice(-12).map((m) => pack(m)) }); }
+  if (p.ty === 'ping' && Date.now() - pinged > 4000) { pinged = Date.now(); host.link.send('ping'); } // réponse directe : marche même si l'onglet du jeu est caché
   if (p.ty === 'chan') bus.emit('radiolink', host);
   else if (p.ty === 'ptt') { ph.tx = !!p.on; bus.emit('radiolink', host); }
   else if (p.ty === 'tx' && typeof p.text === 'string') { ph.tx = false; operatorRadio(p.text, ph.ch || 1, { src: id }); bus.emit('radiolink', host); }
@@ -77,21 +80,31 @@ const pack = (m) => {
   const r = m.renfortId ? G.calls.find((c) => c.id === m.callId)?.renforts.find((x) => x.id === m.renfortId) : null;
   return { id: m.id, t: m.t, from: m.from, text: String(m.text).slice(0, 600), kind: m.kind, ch: m.ch, mine: !!m.mine, by: m.src || '', sos: !!m.sos, mute: !!m.mute, num: m.callNum, rf: r && !r.decision ? r.id : null };
 };
-bus.on('radio', async (m) => {
+bus.on('radio', (m) => {
   if (!phones.size || m.kind === 'alerte') return;
   const spoken = !m.mute, withVoice = spoken && !m.mine && m.kind !== 'cta' && neuralReady();
   const by = [...phones.values()].some((ph) => (ph.ch || 1) === 1 || ph.ch === m.ch) || m.kind === 'renfort' || m.sos;
   const wav = withVoice && by;
   host.link.send('msg', { ...pack(m), say: spoken ? textOf(m).slice(0, 900) : '', v: voiceId(m), a: wav ? 1 : 0 });
-  if (!wav) return;
+  if (wav) sendVoice(m);
+});
+async function sendVoice(m) {
   try {
     const parts = await radioParts(m);
     const b64 = toB64(muEncode(mixTo8k(parts))), size = 120000, n = Math.ceil(b64.length / size);
     for (let i = 0; i < n; i++) host.link?.send('aud', { id: m.id, i, n, d: b64.slice(i * size, (i + 1) * size) });
   } catch { host.link?.send('aud', { id: m.id, n: 0 }); } // le téléphone utilisera sa propre voix
-});
+}
 bus.on('renfort:update', (c) => { if (phones.size) host.link.send('rfdone', { ids: c.renforts.filter((r) => r.decision).map((r) => r.id) }); });
-bus.on('caserne', (a) => { if (phones.size) host.link.send('alert', { motif: a.motif, lieu: a.lieu, units: a.units, station: a.stationName, renfort: !!a.renfort, num: a.callNum }); });
+// Alerte de caserne : gong et annonce des départs sur le téléphone (et plus sur l'ordinateur)
+let alertN = 0;
+bus.on('caserne', (a) => {
+  if (!phones.size) return;
+  const m = { id: `AL${Date.now().toString(36)}${++alertN}`, kind: 'alerte', from: a.stationName, station: a.station, speech: a.speech, t: a.t };
+  const wav = caserne.enabled && neuralReady();
+  host.link.send('alert', { id: m.id, motif: a.motif, lieu: a.lieu, units: a.units, station: a.stationName, renfort: !!a.renfort, num: a.callNum, say: caserne.enabled ? textOf(m) : '', v: voiceId(m), a: wav ? 1 : 0 });
+  if (wav) sendVoice(m);
+});
 
 let last = '', timer = null;
 function sendState(force = false) {

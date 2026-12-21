@@ -236,7 +236,7 @@ export function showCode(code, { title = '🔑 Votre code de secours', intro } =
 // =====================================================================
 function showLogin(done) {
   const list = accounts();
-  let view = list.length ? 'login' : 'create';
+  let view = 'login'; // on se connecte d'abord : le compte retrouve sa ville et sa progression
   let remember = true, pseudoMsg = '';
   const root = el('div', { id: 'loginScreen', class: 'login-screen' });
   const brand = el('div', { class: 'lg-brand' }, el('span', { class: 'logo' }, '18'), el('div', {}, el('b', {}, 'URGENCE 18'), el('small', {}, 'CTA-CODIS · accès opérateur')));
@@ -268,6 +268,7 @@ function showLogin(done) {
           ...list.map((a) => el('button', { type: 'button', class: 'btn sm', onclick: () => { id.value = a.name; pwd.focus(); } }, a.name))) : null,
         l1, id, l2, pwd, rememberRow, err,
         el('button', { type: 'submit', class: 'btn primary big' }, 'Prendre mon poste'),
+        el('button', { type: 'button', class: 'btn', onclick: () => go('create') }, 'Première fois ? Créer un compte'),
         cloudEnabled() ? el('button', { type: 'button', class: 'btn ghost sm lg-link', onclick: () => go('forgot') }, 'Mot de passe oublié ?') : null,
         el('p', { class: 'muted small' }, cloudEnabled() ? 'Même compte sur tous vos appareils : connectez-vous avec votre pseudo (ou votre email) et votre mot de passe.' : 'Les comptes sont enregistrés sur cet appareil.'));
       first = id.value ? pwd : id;

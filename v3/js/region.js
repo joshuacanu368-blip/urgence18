@@ -17,6 +17,35 @@ export function getRegion() {
 export const saveRegion = (r) => localStorage.setItem(KEY, JSON.stringify(r));
 export const clearRegion = () => localStorage.removeItem(KEY);
 
+// ---------- Ville du compte ----------
+// Chaque compte garde sa ville (secteur compressé), sur l'appareil et en ligne : sur un nouvel appareil,
+// on se connecte et on retrouve sa ville sans la choisir de nouveau.
+const AKEY = (acc) => `u3-city:${acc.id}`, OWNER = 'u3-region-owner';
+const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
+const pipe = async (data, stream) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
+export async function packRegion(r) {
+  let z = null; try { z = b64(await pipe(JSON.stringify(r), new CompressionStream('gzip'))); } catch { /* vieux navigateur : seul le nom de la ville est gardé */ }
+  return { at: r.builtAt, city: r.city, z };
+}
+export async function unpackRegion(p) {
+  try { const r = JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(atob(p.z), (c) => c.charCodeAt(0)), new DecompressionStream('gzip')))); return r.v === REGION_VERSION && r.stations?.length ? r : null; } catch { return null; }
+}
+export const accountCity = (acc) => { try { return JSON.parse(localStorage.getItem(AKEY(acc))); } catch { return null; } };
+export async function keepRegion(acc, r = getRegion()) {
+  if (!acc || !r) return;
+  try { localStorage.setItem(OWNER, acc.id); localStorage.setItem(AKEY(acc), JSON.stringify(await packRegion(r))); } catch { /* mémoire pleine : la ville reste sur l'appareil */ }
+}
+// Après la connexion : 'ok' (secteur prêt), 'reload' (secteur du compte remis en place), { city } (à reconstruire) ou null (à choisir)
+export async function regionFor(acc) {
+  const cur = getRegion(), mine = accountCity(acc), owner = localStorage.getItem(OWNER);
+  if (!mine?.city) { if (!cur || (owner && owner !== acc.id)) return null; await keepRegion(acc, cur); return 'ok'; }
+  if (cur && cur.builtAt === mine.at) { localStorage.setItem(OWNER, acc.id); return 'ok'; }
+  const r = await unpackRegion(mine);
+  if (!r) return cur?.city.code === mine.city.code ? 'ok' : { city: mine.city };
+  try { saveRegion(r); localStorage.setItem(OWNER, acc.id); } catch { /* mémoire pleine */ }
+  return getRegion()?.builtAt === mine.at ? 'reload' : cur ? 'ok' : null;
+}
+
 // ---------- Outils ----------
 const toRad = (d) => (d * Math.PI) / 180;
 export function km(a, b) { // distance en km entre {lat, lon}

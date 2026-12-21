@@ -8,7 +8,7 @@ import { answer, spontaneous, introLine } from './dialogue.js';
 import { rephrase } from './ai.js';
 import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
 import { speak, stopSpeaking, voiceState } from './voice.js';
-import { setRing, beep, ringback, phoneSiren, phoneRotor } from './audio.js';
+import { audioState, setRing, beep, ringback, phoneSiren, phoneRotor } from './audio.js';
 import { decorate } from './emotion.js';
 import { neuralReady } from './neural.js';
 import { makeBilan } from './bilan.js';
@@ -505,14 +505,14 @@ export function locateCaller(call) {
   return call.geoloc;
 }
 
-export function engage(call, ids) {
+export function engage(call, ids, opts = {}) {
   if (!call.location) { bus.emit('notify', { kind: 'err', text: 'Validez d\'abord une localisation sur la carte.' }); return false; }
-  const ok = fleet.engage(call, ids);
+  const ok = fleet.engage(call, ids, opts);
   if (ok.length) {
     call.engageAt ||= Date.now();
     call.phase = 'engagé';
     addLine(call, 'sys', `Engagement : ${ok.join(', ')}`);
-    beep.engage();
+    if (!audioState.radioOnPhone) beep.engage();
     for (const r of call.renforts) if (!r.doneAt && r.decision !== 'refuse' && fleet.renfortSatisfied(call, r)) { r.doneAt = Date.now(); r.decision ||= 'accepte'; }
     bus.emit('call:update', call);
   }

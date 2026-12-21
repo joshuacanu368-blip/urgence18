@@ -84,8 +84,8 @@ export function ackRadio(id) {
 
 // --------- Itinéraires ---------
 async function getRoute(from, to) {
-  try {
-    const r = await api(`/api/route?from=${from[0]},${from[1]}&to=${to[0]},${to[1]}`);
+  try { // service d'itinéraires trop lent : on part quand même, avec une estimation
+    const r = await Promise.race([api(`/api/route?from=${from[0]},${from[1]}&to=${to[0]},${to[1]}`), new Promise((ok) => setTimeout(() => ok({}), 4000))]);
     if (r.route && r.route.coords?.length > 1) return r.route;
   } catch {}
   const d = haversine(from, to) * 1.3;
@@ -151,7 +151,7 @@ export function engage(call, ids, opts = {}) {
     const st = station(v.station);
     st?.history.push({ t: Date.now(), text: `${v.id} engagé sur ${call.num}` });
     const prepSim = call.express ? 5 : v.type === 'SMUR' ? 60 : 45 + Math.random() * 45; // « renfort express » : départ immédiat
-    v.timer = { at: Date.now() + realMs(prepSim), fn: () => depart(v, call) };
+    v.timer = { at: Date.now() + (opts.now ? 1500 : Math.min(10000, realMs(prepSim))), fn: () => depart(v, call) };
     done.push(id);
   }
   if (done.length) stationAlert(call, done, opts.renfort);
@@ -371,7 +371,7 @@ function goHome(v, call, msg) {
   drive(v, [st.lat, st.lon], { urgent: false, onArrive: () => {
     setStatus(v, 'dispo', 'Disponible au centre');
     radio(v.id, `${v.id}, de retour au centre, disponible.`, call, 'dispo');
-    v.callId = null; v.route = null; v.dest = null; v.eta = null;
+    v.callId = null; v.free = null; v.route = null; v.dest = null; v.eta = null;
     bus.emit('vehicle:route', v);
   } });
 }
@@ -396,8 +396,27 @@ export function tick(dt) {
   }
 }
 
+// Équipe alertée qui s'équipe encore : elle part à l'instant
+export function departNow(v) { if (v.status === 'attente' && v.timer) v.timer.at = Date.now(); }
+// Équipe sur la route du retour : de nouveau disponible, pour repartir de là où elle est
+export function freeUp(v) { if (v.status !== 'retour') return; v.move = null; v.timer = null; v.callId = null; v.free = null; v.route = null; v.dest = null; v.eta = null; setStatus(v, 'dispo', 'Disponible en route'); bus.emit('vehicle:route', v); }
+// Départ demandé à la radio sans intervention ouverte : l'équipe va voir à l'endroit indiqué, puis rentre
+export function sendTo(v, place) {
+  if (!['dispo', 'selection'].includes(v.status)) return false;
+  v.free = place; setStatus(v, 'route', 'Départ demandé à la radio');
+  radio(v.id, `${v.id}, parti vers ${place.label || place.commune}.`, null, 'depart');
+  drive(v, [place.lat, place.lon], { urgent: true, onArrive: () => {
+    setStatus(v, 'lieux', 'Arrivée sur les lieux');
+    radio(v.id, `${v.id}, arrivé sur les lieux, on fait le tour.`, null, 'arrivee');
+    v.timer = { at: Date.now() + realMs(240), fn: () => goHome(v, null, 'Rien à signaler, retour au centre.') };
+  } });
+  bus.emit('fleet:update');
+  return true;
+}
+
 export function cancelVehicle(id) {
   const v = vehicle(id);
+  if (v?.free) { v.timer = null; v.move = null; goHome(v, null, 'Retour au centre.'); return; }
   if (!v || !v.callId) return;
   const call = G.calls.find((c) => c.id === v.callId);
   if (['attente', 'route'].includes(v.status)) { v.timer = null; v.move = null; goHome(v, call, 'Engagement annulé, retour.'); }

@@ -124,6 +124,14 @@ setInterval(() => {
   if (!S.tx && !S.rx) draw();
 }, 8000);
 
+// annonce de la caserne : « Départ VSAV 1. Malaise, Aurillac… », après les tonalités
+function waitWav(m) { m.wav = new Promise((done) => { audio.set(m.id, { got: 0, parts: [], done }); setTimeout(() => done(null), 9000); }).then((w) => { audio.delete(m.id); return w; }); }
+function announceAlert(p) {
+  if (!p.say) return;
+  const m = { id: p.id, t: Date.now(), from: p.station, text: `${(p.units || []).join(', ')} — ${p.motif || ''}`, say: p.say, v: p.v, kind: 'alerte', ch: 1 };
+  if (p.a) waitWav(m);
+  setTimeout(() => { if (!S.on) return; queue.unshift(m); pump(); }, 2200);
+}
 const audio = new Map(); // id du message -> { got, n, parts, done }
 function receive(p) {
   const first = !pcOn(); S.pcAt = Date.now();
@@ -136,10 +144,10 @@ function receive(p) {
     const a = audio.get(p.id); if (!a) return;
     if (!p.n) { a.done(null); return; }
     a.parts[p.i] = p.d; a.got++; if (a.got === p.n) { try { a.done(muDecode(fromB64(a.parts.join('')))); } catch { a.done(null); } }
-  } else if (p.ty === 'alert') { S.alert = p; S.view = 'home'; if (S.on && !S.booting) { sound.alarm(); vib([400, 150, 400, 150, 400]); draw(); clearTimeout(S.alertT); S.alertT = setTimeout(() => { S.alert = null; draw(); }, 9000); } else S.alert = null; }
+  } else if (p.ty === 'alert') { S.alert = p; S.view = 'home'; if (S.on && !S.booting) { sound.alarm(); vib([400, 150, 400, 150, 400]); draw(); clearTimeout(S.alertT); S.alertT = setTimeout(() => { S.alert = null; draw(); }, 14000); announceAlert(p); } else S.alert = null; }
   else if (p.ty === 'msg') {
     const m = p; S.log.push(m); if (S.log.length > 60) S.log.shift();
-    if (m.a) m.wav = new Promise((done) => { audio.set(m.id, { got: 0, parts: [], done }); setTimeout(() => done(null), 9000); }).then((w) => { audio.delete(m.id); return w; });
+    if (m.a) waitWav(m);
     if (!S.on || S.booting) return;
     if (m.mine && m.by === S.link.id) { draw(); return; }
     if (hears(m)) enqueue(m); else if (!S.tx && !S.rx) draw();
@@ -256,7 +264,7 @@ function key(k) {
     else if (k === 'softR' || k === 'no') S.digits = S.digits.slice(0, -1);
     draw(); return;
   }
-  if (S.alert) { if (['softL', 'softR', 'yes', 'no', 'ok'].includes(k)) { if (k === 'softL' || k === 'yes') transmit('Bien reçu.'); S.alert = null; draw(); return; } }
+  if (S.alert) { if (['softL', 'softR', 'yes', 'no', 'ok'].includes(k)) { if (k === 'softL' || k === 'yes') transmit('Bien reçu.'); else cutSpeech(); S.alert = null; draw(); return; } }
   const p = S.rx?.rf ? S.rx : S.view === 'home' && !S.rx ? pending() : null;
   if (p && ['softL', 'yes'].includes(k)) { answerRf(p, true); return; }
   if (p && ['softR', 'no'].includes(k)) { answerRf(p, false); return; }

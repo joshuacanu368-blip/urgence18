@@ -1,11 +1,12 @@
 // URGENCE 18 V3 — écran « Où se passe votre garde ? » : choix de la ville, puis construction du secteur
 // (vraies casernes, police / gendarmerie, hôpitaux avec SMUR, hélistations, adresses réelles).
 import { el } from './util.js';
-import { searchCities, buildRegion, getRegion } from './region.js';
+import { searchCities, buildRegion, getRegion, keepRegion } from './region.js';
+import { account, logout } from './auth.js';
 
 const fmtPop = (n) => (n ? `${n.toLocaleString('fr-FR')} hab.` : '');
 
-export function showCityPicker({ change = false } = {}) {
+export function showCityPicker({ change = false, city = null } = {}) {
   document.querySelector('.city-picker')?.remove();
   const box = el('div', { class: 'city-box' });
   const wrap = el('div', { class: 'city-picker' }, box);
@@ -33,6 +34,7 @@ export function showCityPicker({ change = false } = {}) {
     box.replaceChildren(...[
       change ? el('button', { class: 'btn ghost close', onclick: close }, '✕') : null,
       el('h2', {}, '📍 Où se passe votre garde ?'),
+      !change && account ? el('p', {}, 'Bienvenue ', el('b', {}, account.name), ' ! Votre ville sera enregistrée dans votre compte : vous n\'aurez à la choisir qu\'une fois. ', el('button', { class: 'btn ghost sm', onclick: logout }, 'Changer de compte')) : null,
       el('p', {}, 'Choisissez votre ville. Le jeu utilise les ', el('b', {}, 'vraies casernes de pompiers, commissariats, brigades de gendarmerie, hôpitaux avec urgences (d\'où part le SMUR) et hélistations'), ' autour d\'elle, et des adresses réelles pour les appels.'),
       el('p', { class: 'muted small' }, 'Les appels, les victimes, les engins et les équipages restent fictifs : c\'est une simulation pédagogique.'),
       input, msg, list,
@@ -48,6 +50,7 @@ export function showCityPicker({ change = false } = {}) {
     const step = (t) => steps.append(el('li', {}, t));
     try {
       const r = await buildRegion(city, step);
+      await keepRegion(account, r); // la ville suit le compte sur tous les appareils
       summary(r);
     } catch (e) {
       step(`❌ ${e.message || 'Erreur pendant la préparation.'}`);
@@ -69,5 +72,5 @@ export function showCityPicker({ change = false } = {}) {
         el('button', { class: 'btn', onclick: choose }, 'Choisir une autre ville')));
   };
 
-  choose();
+  if (city) build(city); else choose(); // ville déjà connue du compte : on prépare directement son secteur
 }

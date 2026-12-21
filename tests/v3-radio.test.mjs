@@ -5,7 +5,7 @@ import fs from 'node:fs';
 
 const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
-globalThis.window ??= globalThis;
+globalThis.window ??= globalThis; globalThis.addEventListener ??= () => {};
 globalThis.document ??= { getElementById: () => null, querySelector: () => null, addEventListener() {}, baseURI: 'https://exemple.fr/v3/' };
 
 const { G } = await import('../v3/js/game.js');
@@ -21,7 +21,7 @@ function world() {
   G.vehicles = [v('VSAV 1 AUR'), v('VSAV 1 VIC', 'b'), v('FPT 1 AUR'), v('FPT 2 AUR'), v('PS 1 AUR'), v('SMUR 1 AUR'), v('EPA 1 AUR')];
   for (const s of G.stations) s.vehicleIds = G.vehicles.filter((x) => x.station === s.id).map((x) => x.id);
   G.radio = []; G.calls = [];
-  const call = { id: 'c1', num: '1', caller: { phone: '0' }, ticket: { motif: 'Feu' }, tpl: {}, loc: { lat: 45, lon: 2 }, location: { commune: 'Aurillac', voie: 'Rue X', lat: 45, lon: 2 }, renforts: [], engaged: ['FPT 1 AUR'], engageLog: [], flags: {}, radioIds: [], revealed: new Set() };
+  const call = { id: 'c1', num: '1', caller: { phone: '0' }, ticket: { motif: 'Feu' }, tpl: {}, loc: { lat: 45, lon: 2 }, location: { commune: 'Aurillac', voie: 'Rue X', lat: 45, lon: 2 }, renforts: [], engaged: ['FPT 1 AUR'], engageLog: [], flags: {}, radioIds: [], transcript: [], informed: new Set(), revealed: new Set() };
   G.calls.push(call);
   const f = G.vehicles[2]; f.callId = 'c1'; f.status = 'intervention';
   return { call, f };
@@ -115,4 +115,61 @@ test('alternat : la phrase dite pendant l\'appui est envoyée quand on relâche'
   // la reconnaissance s'arrête toute seule pendant l'appui : elle repart et on garde le début
   p.start(() => {}); FakeSR.last.hear('bonjour'); FakeSR.last.onend(); await new Promise((r) => setTimeout(r, 90)); FakeSR.last.stop = function () { this.hear('à tous'); this.onend(); };
   assert.equal(await p.stop(), 'bonjour à tous');
+});
+
+test('ordres et informations : l\'équipe répète ce qu\'elle a compris', () => {
+  const { f } = world();
+  assert.match(T.answer(f, 'FPT 1 de CTA, prenez en charge la victime'), /prendre en charge la victime/);
+  assert.match(T.answer(f, 'Fermez la route et évacuez les voisins'), /fermer la route et évacuer les voisins/);
+  assert.match(T.answer(f, 'Pouvez-vous couper le gaz ?'), /[^r] couper le gaz/);
+  assert.match(T.answer(f, 'Ne rentrez pas dans la maison'), /ne pas rentrer dans la maison/);
+  assert.match(T.answer(f, 'Il y a un homme armé au deuxième étage'), /homme armé au deuxième étage/);
+  assert.match(T.answer(f, 'Le SMUR arrive dans cinq minutes'), /attend le SMUR/);
+  assert.match(T.answer(f, 'Est-ce que le feu est éteint'), /feu/i);
+  assert.match(T.answer(f, 'chien'), /préciser/);
+  assert.equal(T.addressee('attendez le SMUR', 1).called, false); assert.equal(T.addressee('le SMUR arrive quand', 1).called, false);
+});
+
+test('« partez » : l\'équipe part vraiment, et tout de suite', () => {
+  for (const p of ['VSAV 1, partez', 'V S A V un de C T A, partez tout de suite', 'Départ VSAV 1 pour un feu', 'VSAV 1 vous pouvez y aller', 'J\'engage le VSAV 1']) {
+    const { call } = world(); T.operatorRadio(p, 1);
+    const v = G.vehicles[0]; assert.equal(v.status, 'attente', p); assert.ok(call.engaged.includes(v.id), p);
+    assert.ok(v.timer.at - Date.now() < 2000, p);
+  }
+  world(); T.operatorRadio('VSAV 1, ne partez pas', 1); assert.equal(G.vehicles[0].status, 'dispo');
+  world(); T.operatorRadio('VSAV 1, quand est-ce que vous partez ?', 1); assert.equal(G.vehicles[0].status, 'dispo');
+});
+
+test('sans adresse : l\'équipe part dès que l\'adresse est validée', async () => {
+  const { call } = world(); const { confirmLocation } = await import('../v3/js/game.js');
+  Object.assign(call, { location: null, transcript: [], informed: new Set(), engaged: [] }); G.vehicles[2].callId = null; G.vehicles[2].status = 'dispo';
+  assert.match(T.answer(G.vehicles[0], 'VSAV 1, partez'), /l'adresse/);
+  confirmLocation(call, { label: 'Rue X', voie: 'Rue X', commune: 'Aurillac', lat: 45, lon: 2 });
+  assert.equal(G.vehicles[0].status, 'attente');
+});
+
+test('VSAV est lu avec toutes ses lettres', async () => {
+  const { speakable } = await import('../v3/js/radiovoice.js');
+  assert.equal(speakable('Départ VSAV 1, départ FPT 2.'), 'Départ vé essa vé 1, départ èffe pé té 2.');
+});
+
+test('la ville suit le compte sur un autre appareil', async () => {
+  const Rg = await import('../v3/js/region.js'), { applyRemote } = await import('../v3/js/cloud.js');
+  const r = { v: Rg.REGION_VERSION, builtAt: 1000, city: { nom: 'Aurillac', code: '15014' }, stations: [{ id: 'a', nom: 'Caserne d\'été' }] };
+  const acc = { id: 'x1' };
+  assert.equal(await Rg.regionFor(acc), null); // nouveau compte : ville à choisir
+  Rg.saveRegion(r); await Rg.keepRegion(acc, r); assert.equal(await Rg.regionFor(acc), 'ok');
+  const enLigne = Rg.accountCity(acc), autre = { id: 'x2' }; for (const k of Object.keys(mem)) delete mem[k]; // autre appareil, vide
+  // aller-retour par le serveur (simulé) : envoi depuis le premier appareil, lecture sur le deuxième
+  const { push, pull } = await import('../v3/js/cloud.js'); let ligne = null; const vraiFetch = globalThis.fetch;
+  globalThis.fetch = async (u, o) => { if (o.method === 'POST') ligne = JSON.parse(o.body); return new Response(JSON.stringify(o.method === 'POST' ? null : ligne ? [{ data: ligne.data }] : []), { status: 200 }); };
+  const jeton = JSON.stringify({ uid: 'u', access: 'a', refresh: 'r', exp: Date.now() + 9e6 });
+  mem['u3-cloud:x1'] = jeton; mem['u3-city:x1'] = JSON.stringify(enLigne); assert.equal(await push(acc), true);
+  for (const k of Object.keys(mem)) delete mem[k];
+  mem['u3-cloud:x2'] = jeton; assert.equal(await pull(autre), true); globalThis.fetch = vraiFetch;
+  assert.equal(await Rg.regionFor(autre), 'reload');
+  assert.deepEqual(Rg.getRegion(), r); assert.equal(await Rg.regionFor(autre), 'ok');
+  assert.equal(await Rg.regionFor({ id: 'x3' }), null); // un autre compte du même appareil choisit la sienne
+  for (const k of Object.keys(mem)) delete mem[k];
+  applyRemote(autre, { city: { ...enLigne, z: null } }); assert.equal((await Rg.regionFor(autre)).city.nom, 'Aurillac');
 });

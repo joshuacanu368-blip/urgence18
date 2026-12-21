@@ -115,7 +115,7 @@ export const resetWithCode = (id, code, pwd, newCode) => call('/rest/v1/rpc/u18_
 export const cloudLinked = (acc) => !!readTok(acc);
 
 // ---------- Données ----------
-const PK = (acc) => `u3-profile:${acc.id}`, MK = (acc) => `u3-missions:${acc.id}`;
+const PK = (acc) => `u3-profile:${acc.id}`, MK = (acc) => `u3-missions:${acc.id}`, CK = (acc) => `u3-city:${acc.id}`;
 const getJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 
 // Fusion sans jamais perdre de progression : on garde la partie la plus avancée,
@@ -145,6 +145,7 @@ export function applyRemote(acc, remote) {
   const prof = mergeProfiles(getJ(PK(acc), null), remote.profile);
   if (prof) localStorage.setItem(PK(acc), JSON.stringify(prof));
   localStorage.setItem(MK(acc), JSON.stringify(mergeMissions(getJ(MK(acc), []), remote.missions)));
+  if (remote.city?.at > (getJ(CK(acc), null)?.at || 0)) try { localStorage.setItem(CK(acc), JSON.stringify(remote.city)); } catch { /* mémoire pleine */ } // ville du compte : le choix le plus récent gagne
   if (remote.matricule && remote.matricule !== acc.matricule) { // même matricule sur tous les appareils
     acc.matricule = remote.matricule;
     const list = getJ('u3-accounts', []); localStorage.setItem('u3-accounts', JSON.stringify(list.map((a) => (a.id === acc.id ? { ...a, matricule: remote.matricule } : a))));
@@ -175,7 +176,7 @@ export async function push(acc, { replace = false } = {}) {
       const rows = await call(`/rest/v1/u18_progress_v3?select=data&user_id=eq.${t.uid}`, { token: t.access, timeout: 5000 });
       if (applyRemote(acc, rows?.[0]?.data)) bus.emit('cloud:pulled', acc);
     }
-    const data = { profile: getJ(PK(acc), null), missions: getJ(MK(acc), []), name: acc.name, matricule: acc.matricule };
+    const data = { profile: getJ(PK(acc), null), missions: getJ(MK(acc), []), name: acc.name, matricule: acc.matricule, city: getJ(CK(acc), null) };
     await call('/rest/v1/u18_progress_v3?on_conflict=user_id', {
       method: 'POST', token: t.access, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: { user_id: t.uid, name: acc.name, data, updated_at: new Date().toISOString() },

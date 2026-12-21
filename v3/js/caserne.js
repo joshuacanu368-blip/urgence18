@@ -17,7 +17,7 @@ bus.on('caserne', (a) => {
   caserne.log.push(a);
   if (caserne.log.length > 50) caserne.log.shift();
   showBanner(a);
-  if (audioState.muted) return;
+  if (audioState.muted || audioState.radioOnPhone) return; // téléphone connecté : l'annonce se fait sur la radio du téléphone
   queue.push(a);
   pump();
 });
@@ -28,7 +28,7 @@ async function pump() {
   try {
     while (queue.length) {
       const a = queue.shift();
-      if (Date.now() - a.t > 300000) continue; // une alerte n'est jamais perdue (sauf vraiment très vieille)
+      if (Date.now() - a.t > 300000 || audioState.radioOnPhone) continue; // une alerte n'est jamais perdue (sauf vraiment très vieille)
       await onAir(() => announce(a));
       await wait(400);
     }

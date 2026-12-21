@@ -29,7 +29,7 @@ import { SOUND_LABELS } from './emotion.js';
 import { pwa, initPWA, checkForUpdate, installApp, versionLabel } from './pwa.js';
 import { isAdmin, enableAdmin, disableAdmin } from './admin.js';
 import { TITLES } from './calendar.js';
-import { getRegion } from './region.js';
+import { getRegion, regionFor } from './region.js';
 import { showCityPicker } from './citypicker.js';
 import { initRadioUI, renderChannels } from './radioui.js';
 import { restoreRoom } from './radiohost.js';
@@ -44,16 +44,18 @@ const evalQueue = [];
 // Démarrage
 // =====================================================================
 async function boot() {
-  // V3 : il faut d'abord choisir sa ville (casernes, police, hôpitaux et adresses réels du secteur)
-  if (!getRegion()) { showCityPicker(); return; }
+  // mises à jour vérifiées dès l'écran de connexion (sinon un téléphone déconnecté garde l'ancienne version)
+  initPWA({ isBusy: () => G.calls.some((c) => !c.closedAt) || G.vehicles.some((v) => !['dispo', 'indispo', 'selection'].includes(v.status)) });
+  // 1. on se connecte ; 2. le compte retrouve sa progression et sa ville ; 3. on choisit une ville seulement s'il n'en a pas
+  const acc = await ensureLogin();
+  if (cloudEnabled() && cloudLinked(acc)) await pull(acc); // progression et ville choisies sur un autre appareil
+  const reg = await regionFor(acc);
+  if (reg === 'reload') { location.reload(); return; }
+  if (reg !== 'ok') { showCityPicker(reg || {}); return; }
   $('#cityLabel').textContent = `CTA-CODIS · secteur de ${getRegion().city.nom}`;
   M.initMap();
   initWorld();
   M.drawStations();
-  // mises à jour vérifiées dès l'écran de connexion (sinon un téléphone déconnecté garde l'ancienne version)
-  initPWA({ isBusy: () => G.calls.some((c) => !c.closedAt) || G.vehicles.some((v) => !['dispo', 'indispo', 'selection'].includes(v.status)) });
-  const acc = await ensureLogin(); // connexion (automatique si l'appareil est reconnu)
-  if (cloudEnabled() && cloudLinked(acc)) await pull(acc); // progression jouée sur un autre appareil
   await P.loadProfile(acc);
   R.setUI({ showModal, hideModal }); await R.init(); // récompenses (roue, colis, série, examens…)
   document.body.classList.add(`season-${currentSeason()}`);
@@ -71,7 +73,7 @@ async function boot() {
   renderChips();
   renderInfo();
   if (isMobile()) $('#infoStrip').open = false; // téléphone : la conversation garde la place, les infos s'ouvrent d'un appui
-  setInterval(tick, 250);
+  startClock();
   setInterval(uiSecond, 1000);
   await refreshStatus(true);
   await checkInstalled();
@@ -79,6 +81,13 @@ async function boot() {
   renderIndicators();
   if (!aiState.online) { M.useOffline(); toast('Mode hors ligne : fond de carte simplifié et répertoire d\'adresses intégré.', 'warn', 6000); }
   showStart();
+}
+
+// Les navigateurs ralentissent les minuteries d'un onglet caché (jusqu'à une par minute) : les engins ne partaient plus.
+// Un petit « travailleur » garde le rythme, même quand on ne regarde que la radio du téléphone.
+function startClock() {
+  setInterval(tick, 250);
+  try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 500)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) tick(); }; } catch { /* minuterie simple */ }
 }
 
 function applySettings() {
