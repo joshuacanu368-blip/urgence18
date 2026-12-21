@@ -41,9 +41,32 @@ function cacheSet(k, v) {
   LS.set('u3-cache', cache);
 }
 
+// Recherche d'adresse : seulement dans le secteur (sinon une « rue de la Gare » d'un autre département
+// envoyait les engins à une heure de route). Les adresses des appels viennent du répertoire du secteur : on le consulte aussi.
+const SECTOR_KM = 40;
+const kmTo = (a) => { const r = Math.PI / 180, x = Math.sin(((a.lat - C.lat) * r) / 2) ** 2 + Math.cos(C.lat * r) * Math.cos(a.lat * r) * Math.sin(((a.lon - C.lon) * r) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+export const inSector = (a) => !REGION || kmTo(a) <= SECTOR_KM;
+async function sectorSearch(text) {
+  let found = null;
+  for (const url of GEOCODERS) {
+    try {
+      const get = async (q) => ((await fetchJson(url(q))).features || []).map(mapFeature);
+      let res = (await get(text))
+        .filter((r) => inSector(r) && (r.score ?? 1) >= 0.4);
+      if (!res.length && REGION && !norm(text).includes(norm(C.nom))) res = (await get(`${text} ${C.nom}`)).filter((r) => inSector(r) && (r.score ?? 1) >= 0.4); // on précise la ville
+      found = res; break;
+    } catch { /* serveur suivant */ }
+  }
+  const local = await localSearch(text);
+  if (found === null) return { results: local, source: 'hors-ligne' };
+  const seen = new Set(found.map((r) => norm(r.label)));
+  const extra = local.filter((r) => r.score >= 0.7 && !seen.has(norm(r.label))); // adresse exacte du répertoire du secteur
+  return { results: [...extra, ...found].slice(0, 8), source: 'api-adresse' };
+}
+
 const GEOCODERS = [
-  (q) => `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=6&lat=${C.lat.toFixed(3)}&lon=${C.lon.toFixed(3)}`,
-  (q) => `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(q)}&limit=6&lat=${C.lat.toFixed(3)}&lon=${C.lon.toFixed(3)}`,
+  (q) => `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=10&lat=${C.lat.toFixed(3)}&lon=${C.lon.toFixed(3)}`,
+  (q) => `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(q)}&limit=10&lat=${C.lat.toFixed(3)}&lon=${C.lon.toFixed(3)}`,
 ];
 const REVERSERS = [
   (la, lo) => `https://api-adresse.data.gouv.fr/reverse/?lon=${lo}&lat=${la}`,
@@ -84,13 +107,12 @@ const routes = {
   },
   async 'geo/search'(q) {
     const text = q.get('q') || '';
-    const key = 'search:' + norm(text);
+    const key = 'secteur:' + norm(text);
     const c = cacheGet(key);
     if (c) return { results: c, source: 'cache' };
-    for (const url of GEOCODERS) {
-      try { const j = await fetchJson(url(text)); const results = (j.features || []).map(mapFeature); cacheSet(key, results); return { results, source: 'api-adresse' }; } catch {}
-    }
-    return { results: await localSearch(text), source: 'hors-ligne' };
+    const r = await sectorSearch(text);
+    if (r.source !== 'hors-ligne' && REGION) cacheSet(key, r.results); // jamais sans le secteur chargé
+    return r;
   },
   async 'geo/reverse'(q) {
     const lat = +q.get('lat'), lon = +q.get('lon');

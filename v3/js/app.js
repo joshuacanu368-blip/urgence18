@@ -525,7 +525,7 @@ async function runSearch(q) {
     $('#locSource').textContent = `Source : ${r.source === 'api-adresse' ? 'API Adresse (data.gouv.fr)' : r.source === 'cache' ? 'API Adresse (cache local)' : r.source === 'gps' ? 'coordonnées GPS' : 'répertoire hors ligne'} — ${r.results.length} résultat(s)`;
     const box = $('#locResults');
     box.innerHTML = '';
-    if (!r.results.length) { box.append(el('div', { class: 'muted' }, 'Aucun résultat. Demandez une précision à l\'appelant (commune, numéro, repère, panneaux…).')); M.clearCandidates(); return; }
+    if (!r.results.length) { box.append(el('div', { class: 'muted' }, 'Aucune adresse trouvée dans votre secteur. Demandez une précision à l\'appelant (commune, numéro, repère, panneaux…).')); M.clearCandidates(); return; }
     const pick = (res) => {
       if (!c) return;
       confirmLocation(c, res);

@@ -10,6 +10,12 @@ export const station = (id) => G.stations.find((s) => s.id === id);
 
 // Durée simulée (s) -> durée réelle (ms)
 const realMs = (simSec) => (simSec * 1000) / sim.speed;
+// Trajets : jusqu'à 4 minutes, vitesse normale ; au-delà, plus c'est loin, plus l'engin va vite
+// (une heure de route devient environ 8 minutes) ; et jamais plus de 3 minutes d'attente réelle.
+export function travelTime(sec) {
+  const t = sec <= 240 ? sec : 240 + (sec - 240) * Math.max(0.12, 0.45 - (sec - 240) / 6000);
+  return Math.min(t, 600, 180 * sim.speed);
+}
 
 function setStatus(v, status, note = '') {
   v.status = status;
@@ -113,7 +119,7 @@ async function drive(v, to, { urgent = true, onArrive }) {
   const vt = VEHICLE_TYPES[v.type] || {};
   if (vt.air) { // hélicoptère : ligne droite
     const d = haversine(v.pos, to);
-    const r = prepareRoute({ distance: d, duration: 90 + d / (vt.kmh / 3.6), coords: [v.pos, to], source: 'vol' });
+    const r = prepareRoute({ distance: d, duration: travelTime(90 + d / (vt.kmh / 3.6)), coords: [v.pos, to], source: 'vol' });
     v.route = r; v.dest = to;
     v.move = { start: Date.now(), elapsed: 0, simDuration: r.duration, onArrive };
     v.eta = Date.now() + realMs(r.duration);
@@ -124,7 +130,7 @@ async function drive(v, to, { urgent = true, onArrive }) {
   const factor = (urgent ? 0.8 : 1.05) / (vt.speed || 1);
   v.route = r;
   v.dest = to;
-  v.move = { start: Date.now(), elapsed: 0, simDuration: Math.max(40, r.duration * factor), onArrive };
+  v.move = { start: Date.now(), elapsed: 0, simDuration: Math.max(40, travelTime(r.duration * factor)), onArrive };
   v.eta = Date.now() + realMs(v.move.simDuration);
   bus.emit('vehicle:route', v);
 }

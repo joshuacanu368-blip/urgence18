@@ -173,3 +173,11 @@ test('la ville suit le compte sur un autre appareil', async () => {
   for (const k of Object.keys(mem)) delete mem[k];
   applyRemote(autre, { city: { ...enLigne, z: null } }); assert.equal((await Rg.regionFor(autre)).city.nom, 'Aurillac');
 });
+
+test('trajets : plus c\'est loin, plus on roule vite, et jamais plus de 3 minutes d\'attente', async () => {
+  const { travelTime } = await import('../v3/js/fleet.js'); const { sim } = await import('../v3/js/util.js');
+  sim.speed = 6;
+  assert.equal(travelTime(120), 120); // trajet court : inchangé
+  assert.ok(travelTime(4200) <= 600 && travelTime(4200) > travelTime(1200)); // 70 minutes de route -> 10 minutes au plus
+  sim.speed = 1; assert.ok(travelTime(4200) <= 180); sim.speed = 6;
+});
