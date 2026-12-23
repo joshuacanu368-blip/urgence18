@@ -133,7 +133,8 @@ test('ordres et informations : l\'équipe répète ce qu\'elle a compris', () =>
 test('« partez » : l\'équipe part vraiment, et tout de suite', () => {
   for (const p of ['VSAV 1, partez', 'V S A V un de C T A, partez tout de suite', 'Départ VSAV 1 pour un feu', 'VSAV 1 vous pouvez y aller', 'J\'engage le VSAV 1']) {
     const { call } = world(); T.operatorRadio(p, 1);
-    const v = G.vehicles[0]; assert.equal(v.status, 'attente', p); assert.ok(call.engaged.includes(v.id), p);
+    const v = G.vehicles.find((x) => x.type === 'VSAV' && x.status === 'attente'); // l'un des deux VSAV 1 (le dernier à qui l'on a parlé, ou le plus proche)
+    assert.ok(v, p); assert.ok(call.engaged.includes(v.id), p);
     assert.ok(v.timer.at - Date.now() < 2000, p);
   }
   world(); T.operatorRadio('VSAV 1, ne partez pas', 1); assert.equal(G.vehicles[0].status, 'dispo');
