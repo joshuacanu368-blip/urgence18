@@ -49,7 +49,6 @@ export const sound = {
   end: () => { tone(1480, 0, 0.05, { gain: 0.25 }); noise(0.05, 0.11, 0.3, true); },
   deny: () => tone([310, 330], 0, 0.42, { type: 'square', gain: 0.16 }),
   open: () => { noise(0, 0.17, 0.4); return 200; },
-  wake: () => { tone(1000, 0, 0.5, { gain: 0.32 }); return 550; }, // réveille le VOX d'un talkie posé contre le téléphone
   close: () => noise(0, 0.13, 0.42, true),
   key: (k) => tone(DTMF[k] || 1000, 0, 0.09, { gain: 0.14 }),
   nav: () => tone(1050, 0, 0.035, { gain: 0.2 }),
