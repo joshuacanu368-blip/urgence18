@@ -24,7 +24,7 @@ addEventListener('resize', fit); fit();
 
 // ---------- Écran ----------
 const topBar = () => el('div', { class: 's-top' }, el('span', { class: 'bars', title: 'Liaison' }, ...[1, 2, 3, 4].map((i) => el('i', { class: pcOn() || (S.up && i < 2) ? 'on' : '' }))),
-  el('span', {}, pcOn() ? 'Ordi connecté' : S.code ? 'Ordi non trouvé' : 'Sans liaison'), el('span', { class: 'sp' }), S.lock ? el('span', {}, 'Verrou') : null, S.vol === 0 ? el('span', {}, 'Muet') : null,
+  el('span', {}, pcOn() ? 'Ordi connecté' : S.code ? 'Ordi non trouvé' : 'Sans liaison'), el('span', { class: 'sp' }), S.lock ? el('span', {}, 'Verrou') : null, relay.on ? el('span', {}, 'Relais') : null, S.vol === 0 ? el('span', {}, 'Muet') : null,
   el('span', { class: `batt ${S.batt < 0.2 ? 'low' : ''}` }, el('i', { style: `width:${Math.round(S.batt * 100)}%` })), el('span', {}, new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })));
 const soft = (l = '', r = '') => el('div', { class: 's-soft' }, el('span', {}, l), el('span', {}, r));
 const banner = (t, c = '') => el('div', { class: `s-ban ${c}` }, t);
@@ -34,6 +34,7 @@ const who = (m) => (m.mine ? (m.by === S.link?.id ? 'Vous' : m.by === 'pc' ? 'Vo
 function lists() {
   if (S.view === 'quick') return { title: 'Messages prêts', items: QUICK.map((q, i) => [i + 1, q]), ok: (i) => { home(); transmit(QUICK[i]); }, l: 'Envoyer' };
   if (S.view === 'chans') return { title: 'Canaux', items: S.channels.map((c) => [c.n, c.titre, c.c]), ok: (i) => { home(); setChannel(i + 1); }, l: 'Choisir' };
+  if (S.view === 'menu') return { title: 'Menu', items: [[1, 'Équipes sur ce canal'], [2, `Relais talkie : ${relay.on ? 'ACTIVÉ' : 'désactivé'}`]], ok: (i) => { if (i === 0) open('who'); else { home(); setRelay(!relay.on); } }, l: 'Choisir' };
   if (S.view === 'who') { const c = chan(); return { title: `Canal ${S.ch} : ${c.c} équipe${c.c > 1 ? 's' : ''}`, items: c.l.length ? c.l.map(([id, st]) => ['', id, st]) : [['', 'Personne sur ce canal']], ok: () => home(), l: 'OK' }; }
   if (S.view === 'log') { const l = S.log.filter(hears).slice().reverse(); return { title: 'Historique', items: l.length ? l.map((m) => ['', `${who(m)} : ${m.text}`, hm(m.t)]) : [['', 'Aucun message']], ok: (i) => { const m = l[i]; home(); if (m) replay(m); }, l: 'Écouter' }; }
   return null;
@@ -65,7 +66,7 @@ function draw() {
     out.push(banner(L.title, 'dead'), el('div', { class: 's-main' }, ...L.items.slice(top, top + n).map(([k, t, r], i) => el('div', { class: `li ${top + i === S.sel ? 'on' : ''}` }, k !== '' ? el('b', {}, k) : null, el('span', {}, t), r != null ? el('small', {}, r) : null))), soft(L.l, 'Retour'));
   } else {
     const p = pending(), last = p || S.log.filter(hears).at(-1);
-    out.push(banner(pcOn() ? (p ? 'Renfort à accorder' : 'À L\'ÉCOUTE') : S.up ? 'Ordinateur non trouvé' : 'Recherche du réseau…', pcOn() ? (p ? 'rx' : '') : 'dead'),
+    out.push(banner(pcOn() ? (p ? 'Renfort à accorder' : relay.on ? 'RELAIS TALKIE' : 'À L\'ÉCOUTE') : S.up ? 'Ordinateur non trouvé' : 'Recherche du réseau…', pcOn() ? (p ? 'rx' : '') : 'dead'),
       el('div', { class: 's-main' }, el('div', { class: 'chl' }, el('span', { class: 'n' }, S.ch), el('div', {}, el('b', {}, c.nom), el('small', {}, c.n >= 5 && c.titre !== c.nom ? `${c.titre} · ` : '', `${c.c} équipe${c.c > 1 ? 's' : ''}`))),
         pcOn() ? el('div', { class: 'lastm' }, last ? [el('b', {}, `${who(last)} · ${hm(last.t)}`), el('p', {}, last.text)] : el('p', { class: 'dim' }, 'Aucun message. Maintenez PARLER pour appeler.'))
           : el('div', { class: 'lastm dim' }, `Ouvrez URGENCE 18 V3 sur l'ordinateur, puis « 📻 Téléphone » dans le panneau Radio. Code : ${prettyCode(S.code)}. Touche 0 : changer de code.`)),
@@ -95,7 +96,7 @@ async function powerOn() {
   await wait(700); if (S.on && S.code) announce(`Canal ${S.ch}. ${chan().nom}.`);
 }
 function powerOff() {
-  cutSpeech(); ptt?.cancel(); sound.off(); vib(80);
+  setRelay(false, true); cutSpeech(); ptt?.cancel(); sound.off(); vib(80);
   S.link?.send('bye'); setTimeout(() => { if (!S.on) { S.link?.close(); S.link = null; S.up = false; } }, 300);
   Object.assign(S, { on: false, booting: false, tx: null, rx: null, alert: null, flash: null, view: 'home' }); wl?.release?.().catch(() => {}); draw();
 }
@@ -170,10 +171,11 @@ async function pump() {
       const my = token, wav = m.wav ? await m.wav : null;
       if (my !== token || S.tx || !S.on) continue;
       S.rx = m; draw(); if (!['causerie', 'recu'].includes(m.kind)) vib(70);
+      relayPause(); if (relay.on) await wait(sound.wake());
       await wait(sound.open());
       if (my === token) await (wav ? playWave(wav) : speak(m.say || '', m.v));
       if (my === token) { sound.close(); await wait(m.rf ? 5000 : m.say ? 500 : 2200); }
-      S.rx = null; draw(); await wait(250);
+      S.rx = null; draw(); relay.quietUntil = Date.now() + 900; await wait(250);
     }
   } finally { playing = false; S.rx = null; if (S.on && !S.booting) draw(); }
 }
@@ -189,10 +191,11 @@ let frVoices = [];
 const loadVoices = () => { frVoices = (window.speechSynthesis?.getVoices() || []).filter((v) => /^fr/i.test(v.lang)); };
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 function speak(text, v = {}, rate = 1.1) {
+  relayPause(); relay.quietUntil = Date.now() + 1500 + text.length * 95;
   if (!text || !('speechSynthesis' in window) || S.vol === 0) return wait(text ? Math.min(6000, 1200 + text.length * 45) : 0);
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text), h = v?.h || 0; let ok = false;
-    const fin = () => { if (!ok) { ok = true; resolve(); } };
+    const fin = () => { if (!ok) { ok = true; relay.quietUntil = Date.now() + 900; resolve(); } };
     u.lang = 'fr-FR'; if (frVoices.length) u.voice = frVoices[h % frVoices.length]; u.rate = rate; u.volume = Math.min(1, 0.15 + S.vol / 10); u.pitch = (v?.g === 'f' ? 1.15 : 0.8) + (h % 5) * 0.03;
     hiss = noise(0, 30, 0.035); u.onend = u.onerror = () => { try { hiss?.stop(); } catch {} fin(); }; endNow = fin; setTimeout(() => { try { hiss?.stop(); } catch {} fin(); }, 2500 + text.length * 95);
     speechSynthesis.cancel(); speechSynthesis.speak(u);
@@ -215,7 +218,7 @@ function press() {
   if (!S.on || S.booting || S.tx) return;
   if (!pcOn()) { sound.deny(); vib(200); return; }
   if (!ptt) { sound.deny(); flash('MICRO INDISPONIBLE', 'Ce navigateur ne sait pas écouter la voix. Utilisez les touches 1 à 9 (ou ouvrez la radio dans Chrome).', 3500); return; }
-  cutSpeech(); S.alert = null; S.flash = null; S.view = 'home'; const tx = S.tx = { text: '', at: Date.now() };
+  relayPause(); cutSpeech(); S.alert = null; S.flash = null; S.view = 'home'; const tx = S.tx = { text: '', at: Date.now() };
   $('#ptt').classList.add('on'); sound.talk(); vib(40); S.link.send('ptt', { on: 1, ch: S.ch }); draw();
   ptt.start((t) => { if (S.tx === tx) { tx.text = t; draw(); } }, (e) => { if (S.tx !== tx) return; S.tx = null; $('#ptt').classList.remove('on'); sound.deny(); S.link.send('ptt', { on: 0, ch: S.ch }); flash('MICRO', e === 'not-allowed' ? 'Micro refusé : autorisez-le pour ce site dans le navigateur.' : 'Le micro ne répond pas. Utilisez les touches 1 à 9.', 3500); });
 }
@@ -229,6 +232,41 @@ async function release() {
 $('#ptt').addEventListener('pointerdown', (e) => { e.preventDefault(); try { $('#ptt').setPointerCapture(e.pointerId); } catch {} press(); });
 for (const ev of ['pointerup', 'pointercancel']) $('#ptt').addEventListener(ev, release);
 $('#ptt').addEventListener('keydown', (e) => { if (e.key === ' ' && !e.repeat) { e.preventDefault(); press(); } }); $('#ptt').addEventListener('keyup', (e) => { if (e.key === ' ') release(); });
+
+// ---------- Relais talkie ----------
+// Le téléphone est posé contre un talkie : il écoute en continu ce qui sort du talkie et l'envoie au jeu,
+// et avant chaque message des équipes un bip réveille le VOX du talkie, qui émet vers celui de l'opérateur.
+const SRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+const relay = { on: false, r: null, quietUntil: 0, last: '' };
+function relayPause() { const r = relay.r; relay.r = null; try { r?.abort(); } catch {} }
+function relayListen() {
+  if (!relay.on || !S.on || relay.r) return;
+  if (S.booting || playing || S.tx || Date.now() < relay.quietUntil) { setTimeout(relayListen, 400); return; }
+  const r = new SRec(); relay.r = r; let done = 0;
+  r.lang = 'fr-FR'; r.interimResults = false; r.continuous = true;
+  r.onresult = (e) => {
+    if (r !== relay.r) return;
+    for (let i = done; i < e.results.length; i++) {
+      if (!e.results[i].isFinal) break;
+      done = i + 1;
+      const t = e.results[i][0].transcript.trim();
+      if (t.length < 3 || playing || S.tx || Date.now() < relay.quietUntil || t === relay.last) continue;
+      relay.last = t; setTimeout(() => { if (relay.last === t) relay.last = ''; }, 4000);
+      if (pcOn()) { sound.talk(); transmit(t); }
+    }
+  };
+  r.onerror = (e) => { if (r === relay.r && ['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { setRelay(false, true); sound.deny(); flash('RELAIS TALKIE', 'Micro refusé : autorisez-le pour ce site dans le navigateur.', 3500, 'al'); } };
+  r.onend = () => { if (relay.r === r) relay.r = null; setTimeout(relayListen, 200); };
+  try { r.start(); } catch { relay.r = null; setTimeout(relayListen, 1500); }
+}
+function setRelay(on, quiet = false) {
+  if (on && !SRec) { sound.deny(); flash('RELAIS TALKIE', 'Ce navigateur ne sait pas écouter la voix : ouvrez la radio dans Chrome.', 3500, 'al'); return; }
+  relay.on = on;
+  if (!on) { relayPause(); if (!quiet) { sound.end(); flash('RELAIS TALKIE', el('div', { class: 'big' }, 'Désactivé'), 1500); } return; }
+  sound.ready(); relay.quietUntil = Date.now() + 1500;
+  flash('RELAIS TALKIE ACTIVÉ', [el('p', { class: 'rxt' }, 'Posez le téléphone contre un talkie réglé en VOX. Ce que dit ce talkie part au jeu, et les équipes répondent dedans.'), el('div', { class: 'dim' }, 'OK puis 2 pour arrêter.')], 4500, 'tx');
+  setTimeout(relayListen, 1500);
+}
 
 // ---------- Son et canaux ----------
 const volume = () => (S.vol / 10) ** 1.4 * 1.1;
@@ -282,7 +320,7 @@ function key(k) {
   if (k === 'up') changeVol(1); else if (k === 'down') changeVol(-1);
   else if (k === 'left') setChannel(S.ch - 1); else if (k === 'right') setChannel(S.ch + 1);
   else if (k === 'softL') open('quick'); else if (k === 'softR') open('chans', S.ch - 1);
-  else if (k === 'ok') open('who');
+  else if (k === 'ok') open('menu');
   else if (k === 'yes') transmit(QUICK[0]);
   else if (k === 'no') { cutSpeech(); home(); }
   else if (k === '#') { const m = S.log.filter((x) => hears(x) && !x.mine).at(-1); if (m) replay(m); else flash('HISTORIQUE', 'Aucun message à réécouter.'); }
@@ -309,4 +347,4 @@ function readCode() {
   draw();
 }
 readCode();
-window.RADIO = { S, transmit, key, press, release }; // pour les essais
+window.RADIO = { S, transmit, key, press, release, relay, setRelay, receive }; // pour les essais

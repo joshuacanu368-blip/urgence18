@@ -17,7 +17,7 @@ const { audioState } = await import('../v3/js/audio.js'); audioState.muted = tru
 
 function world() {
   G.stations = [{ id: 'a', nom: 'CS A', commune: 'Aurillac', service: 'pompiers', lat: 45, lon: 2, vehicleIds: [], history: [] }, { id: 'b', nom: 'CS B', commune: 'Vic', service: 'pompiers', lat: 45.1, lon: 2, vehicleIds: [], history: [] }];
-  const v = (id, station = 'a', status = 'dispo') => ({ id, type: id.split(' ')[0], station, status, pos: [45, 2], crew: ['Sgt Roux', 'Cap. Rey'], history: [] });
+  const v = (id, station = 'a', status = 'dispo') => ({ id, type: id.split(' ')[0], station, status, pos: station === 'b' ? [45.1, 2] : [45, 2], crew: ['Sgt Roux', 'Cap. Rey'], history: [] });
   G.vehicles = [v('VSAV 1 AUR'), v('VSAV 1 VIC', 'b'), v('FPT 1 AUR'), v('FPT 2 AUR'), v('PS 1 AUR'), v('SMUR 1 AUR'), v('EPA 1 AUR')];
   for (const s of G.stations) s.vehicleIds = G.vehicles.filter((x) => x.station === s.id).map((x) => x.id);
   G.radio = []; G.calls = [];
