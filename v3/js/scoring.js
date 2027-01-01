@@ -146,6 +146,11 @@ export function evaluate(call) {
   if (covered === reqTotal && !far.length && mine.length <= allowed && !call.renforts.some((r) => r.reason === 'manque')) good.push('Moyens adaptés et les plus proches.');
   // appel en doublon d'une affaire déjà ouverte, traité comme une nouvelle affaire
   if (call.dupOf) { s6 -= call.engaged.length ? 1.2 : 0.6; errors.push(`Cet appel concernait la même affaire qu'un appel précédent : il fallait le rattacher (bouton « 🔗 Rattacher »)${call.engaged.length ? ' au lieu d\'engager de nouveaux moyens' : ''}.`); }
+  const cOk = (call.colleague || []).filter((x) => x.right), cBad = (call.colleague || []).filter((x) => !x.right);
+  const cMiss = (call.colleagueOwn || []).length - cOk.length;
+  if (cOk.length) good.push(`Fiche${cOk.length > 1 ? 's' : ''} du collègue ajoutée${cOk.length > 1 ? 's' : ''} à l'affaire : toutes les infos sont réunies.`);
+  if (cMiss > 0) { s6 -= 0.4; errors.push('Un collègue avait pris un autre appel pour cette affaire : il fallait ajouter sa fiche (bouton « ➕ Fiche d\'un collègue »).'); }
+  if (cBad.length) { s6 -= 0.5; errors.push(`Fiche de collègue ajoutée à la mauvaise affaire (${cBad.map((x) => x.motif).join(', ')}).`); }
   add('moyens', 'Choix des moyens', s6, `Engagés : ${call.engaged.join(', ') || 'aucun'}`);
 
   // 7. Rapidité d'engagement

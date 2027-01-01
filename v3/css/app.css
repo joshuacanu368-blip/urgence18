@@ -732,10 +732,23 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 /* transfert d'appel vers un autre centre (postes 15, 17, 18) */
 .cb-actions:has(.cb-transfer:not(.hidden)) { flex-wrap: wrap !important; }
 .cb-transfer { display: flex; gap: 4px; flex: 1 1 100%; order: 10; } .cb-transfer .btn { flex: 1 1 0; }
-.cb-actions:has(#cbLink:not(.hidden)) { flex-wrap: wrap !important; }
+.cb-actions:has(#cbLink:not(.hidden)), .cb-actions:has(#cbColl:not(.hidden)) { flex-wrap: wrap !important; }
 .fiche-linked { margin: 4px 0; padding: 6px 8px; border-left: 3px solid var(--amber); background: rgba(255,180,0,.08); font-size: 13px; }
 /* diplômes (récompenses) */
 .dip-list { display: grid; gap: 4px; margin: 6px 0; } .dip { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; opacity: .55; }
 .dip.got { opacity: 1; } .dip-ico { font-size: 20px; text-align: center; } .dip small { display: block; }
 /* radio du téléphone : choix Internet / Wi-Fi / Bluetooth */
 .pair-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; }
+
+/* Vue 3D d'une intervention */
+.v3d { position: fixed; inset: 0; z-index: 9000; background: #0c1424; display: flex; flex-direction: column; }
+.v3d canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; touch-action: none; cursor: grab; }
+.v3d-top, .v3d-phase, .v3d-list, .v3d-help { position: relative; z-index: 1; pointer-events: none; }
+.v3d-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 10px 12px; background: linear-gradient(rgba(8,12,22,.85), rgba(8,12,22,0)); color: #fff; }
+.v3d-top b { display: block; font-size: 1.05rem; }
+.v3d-top small { opacity: .8; }
+.v3d-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; pointer-events: auto; }
+.v3d-phase { margin: 0 12px; padding: 6px 10px; background: rgba(8,12,22,.72); color: #fff; border-radius: 8px; align-self: flex-start; max-width: min(720px, calc(100% - 24px)); font-size: .92rem; }
+.v3d-list { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 12px; }
+.v3d-list .vchip { color: #fff; font-size: .8rem; padding: 2px 8px; border-radius: 10px; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.v3d-help { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.75); font-size: .8rem; text-shadow: 0 1px 3px #000; }

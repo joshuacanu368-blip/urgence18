@@ -8,7 +8,8 @@ globalThis.window ??= globalThis; globalThis.addEventListener ??= () => {};
 globalThis.document ??= { getElementById: () => null, querySelector: () => null, addEventListener() {}, baseURI: 'https://exemple.fr/v3/' };
 
 const { answer, gestureProgress } = await import('../v3/js/dialogue.js');
-const { G, linkCall, canLink, linkTargets } = await import('../v3/js/game.js');
+const { G, linkCall, canLink, linkTargets, colleagueTakes, colleagueFiches, canAddColleague, addColleagueFiche } = await import('../v3/js/game.js');
+const { bus } = await import('../v3/js/util.js');
 const { evaluate } = await import('../v3/js/scoring.js');
 const { SCENARIOS, byId } = await import('../v3/js/data/scenarios.js');
 const { audioState } = await import('../v3/js/audio.js'); audioState.muted = true;
@@ -79,4 +80,29 @@ test('rattacher : une seule fiche, bien noté si c\'est le même événement', (
   assert.ok(w.note < 10, `note ${w.note}`);
   assert.ok(w.errors.some((x) => /nouvelle affaire/.test(x)));
   G.calls = [];
+});
+
+test('déjà en ligne : un collègue prend l\'appel en doublon, prévient, et on ajoute sa fiche', async () => {
+  G.mode = 'libre'; G.colleagueDelayMs = 50;
+  const full = { activeEvents: [], autoEngaged: [], flags: {}, renforts: [], engageLog: [], informed: new Set(), events: [], locMode: 'normal', locDetails: {}, poste: '112', asked: {}, adviceTimes: {}, radioIds: [], radioAcked: [] };
+  const main = mk('10', { ...full, tpl: { ...mk('x').tpl, id: 'prise-otage', moyens: { required: {} } }, v: { etab: 'la supérette' } }), other = mk('11', { ...full, tpl: { ...mk('x').tpl, id: 'vol-arrache', moyens: { required: {} } } });
+  G.calls = [main, other]; G.colleagueFiches = [];
+  const notes = []; const off = bus.on('notify', (n) => notes.push(n.text));
+  const f = colleagueTakes(main, 'prise-otage-passant');
+  assert.ok(f && f.infos.length >= 2 && /supérette/.test(f.infos[0]), JSON.stringify(f?.infos));
+  assert.equal(f.mainId, '10');
+  assert.ok(!canAddColleague(main)); // pas encore prévenu
+  await new Promise((r) => setTimeout(r, 120));
+  assert.ok(f.told && notes.some((t) => /autre opérateur/.test(t) && /Fiche \d{3}/.test(t)), notes.join(' | '));
+  assert.ok(canAddColleague(main));
+  assert.ok(addColleagueFiche('10', f.id));
+  assert.ok(f.right && /pris par/.test(main.ticket.infos));
+  main.closedAt = 31000; assert.ok(evaluate(main).good.some((x) => /collègue/.test(x)));
+  // fiche oubliée : pénalité ; ajoutée à la mauvaise affaire : pénalité
+  const g2 = colleagueTakes(main, 'prise-otage-voisin'); await new Promise((r) => setTimeout(r, 120));
+  assert.ok(evaluate(main).errors.some((x) => /ajouter sa fiche/.test(x)));
+  assert.ok(addColleagueFiche('11', g2.id)); other.closedAt = 31000;
+  assert.ok(evaluate(other).errors.some((x) => /mauvaise affaire/.test(x)));
+  assert.equal(colleagueFiches().length, 2);
+  G.calls = []; G.colleagueFiches = []; G.mode = null; delete G.colleagueDelayMs; off();
 });

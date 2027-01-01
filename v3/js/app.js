@@ -1,6 +1,6 @@
 // URGENCE 18 — interface : relie téléphonie, conversation, voix, localisation, carte, moyens, radio, notation.
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
-import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack, transfer, canTransfer, transferTargets, linkCall, canLink, linkTargets } from './game.js';
+import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack, transfer, canTransfer, transferTargets, linkCall, canLink, linkTargets, canAddColleague, addColleagueFiche, colleagueFiches } from './game.js';
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account, renewCode, ensureCode, showCode } from './auth.js';
@@ -192,6 +192,7 @@ function renderRingBar() {
 }
 bus.on('ring:update', renderRingBar);
 bus.on('call:update', renderRingBar);
+bus.on('colleague:fiche', () => renderCallerBar());
 bus.on('call:new', renderRingBar);
 
 // Barre d'état du poste : voyants (ligne, micro, radio), prise de poste et compteurs
@@ -295,6 +296,16 @@ function renderCallerBar() {
     lkBox.dataset.k = lkKey; lkBox.innerHTML = '';
     lkBox.append(...lkList.slice(0, 3).map((m) => el('button', { type: 'button', class: 'btn sm', title: `Même événement que l'affaire ${m.num} (${m.ticket.motif || m.tpl.titre}, ${m.location?.label || m.ticket.adresse || 'adresse à valider'}) : une seule fiche, pas de moyens en double`,
       onclick: () => { if (linkCall(c.id, m.id)) renderTicket(activeCall()); } }, `🔗 Rattacher à l'affaire ${m.num.slice(-3)}${m.ticket.motif ? ` · ${m.ticket.motif}` : ''}`)));
+  }
+  // fiches prises par un collègue pendant que l'on était en ligne : on les ajoute à la bonne affaire
+  const coBox = $('#cbColl'), coOk = canAddColleague(c), coList = coOk ? colleagueFiches().filter((x) => x.told && !x.linkedTo) : [], coKey = coOk ? `${c.id}|${coList.map((x) => x.id).join(',')}|${coBox.dataset.open || ''}` : '';
+  coBox.classList.toggle('hidden', !coOk);
+  if (coBox.dataset.k !== coKey) {
+    coBox.dataset.k = coKey; coBox.innerHTML = '';
+    if (coBox.dataset.open !== c.id) coBox.append(el('button', { type: 'button', class: 'btn sm', onclick: () => { coBox.dataset.open = c.id; renderCallerBar(); renderTicket(activeCall()); } }, `➕ Ajouter la fiche d'un collègue (${coList.length})`));
+    else coBox.append(...coList.slice(-4).map((x) => el('button', { type: 'button', class: 'btn sm', title: `${x.by} · ${x.nom} (${x.tel}) : ${x.infos.join(' ')}`,
+      onclick: () => { coBox.dataset.open = ''; if (addColleagueFiche(c.id, x.id)) renderCallerBar(); renderTicket(activeCall()); } }, `➕ Fiche ${x.num.slice(-3)} de ${x.by} · ${x.motif}`)),
+      el('button', { type: 'button', class: 'btn sm ghost', onclick: () => { coBox.dataset.open = ''; renderCallerBar(); renderTicket(activeCall()); } }, 'Annuler'));
   }
   // postes 15, 17, 18 : l'appel n'est pas pour nous -> on le transfère au bon centre
   const trBox = $('#cbTransfer'), trOk = canTransfer(c), trKey = trOk ? `${c.id}|${c.status}` : '';
@@ -728,12 +739,24 @@ function renderInterventions() {
       el('div', { style: 'display:flex;justify-content:space-between' }, el('b', {}, `${c.num} — ${c.ticket.motif || 'Non qualifié'}`), el('span', { class: 'muted' }, c.phase)),
       el('small', { class: 'muted' }, c.location?.label || ''),
       el('div', { class: 'vs' }, ...c.engaged.map((id) => { const v = fleet.vehicle(id); return el('span', { class: 'vchip', style: `background:${STATUS[v.status].color}`, title: STATUS[v.status].label }, `${v.id}${v.move && v.eta ? ' ' + fmtDuration((v.eta - Date.now()) / 1000) : ''}`); })),
+      el('div', { class: 'i-fiche' }, el('button', { class: 'btn sm', 'data-v3d': c.id, title: 'Voir l\'intervention en 3D : la situation sur place, puis les secours qui interviennent' }, '🎥 Voir en 3D')),
       canCallBack(c) ? el('div', { class: 'i-fiche' }, el('button', { class: 'btn sm', onclick: (e) => { e.stopPropagation(); doCallBack(c.id); } }, '📞 Rappeler le requérant'), c.flags.wrongPlace && !c.flags.foundPlace ? el('span', { class: 'warn-txt small' }, ' lieu introuvable : vérifiez l\'adresse') : null) : null,
       !done && fleet.unitsToInform(c).length ? el('div', { class: 'i-fiche' }, el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); sendFiche(c); } }, c.ficheSent ? '📻 Renvoyer la fiche à jour' : '📻 Transmettre la fiche aux engins'), c.ficheSent ? el('span', { class: 'muted small' }, ` transmise à ${fmtTime(c.ficheSent.at)}`) : null) : null,
       ...c.renforts.filter((r) => !r.decision).map((r) => el('div', { class: 'rf-inline' }, el('span', {}, `Renfort demandé : ${Object.entries(r.types).map(([t, n]) => `${n} ${t}`).join(', ')}`), renfortButtons(c, r)))));
   }
 }
 
+// Vue 3D de l'intervention (chargée seulement à la demande : Three.js n'est téléchargé qu'au premier clic)
+let v3dOpen = null;
+async function open3dFor(id) {
+  unlockAudio();
+  try {
+    const m = await import('./scene3d/viewer.js');
+    v3dOpen?.close?.();
+    v3dOpen = m.open3d({ getCall: () => G.calls.find((x) => x.id === id), vehicle: fleet.vehicle, STATUS, fmt: fmtDuration });
+  } catch (e) { console.error(e); toast('La vue 3D ne peut pas s\'ouvrir sur cet appareil (3D non prise en charge par le navigateur).', 'err', 6000); }
+}
+document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-v3d]'); if (b) { e.stopPropagation(); open3dFor(b.dataset.v3d); } }, true); // capture : marche aussi dans les bulles de la carte
 function highlightIncident() { for (const c of G.calls) if (c.location) M.setIncident(c, c.id === G.activeId); }
 
 // =====================================================================
@@ -924,7 +947,7 @@ function hideModal() { $('#modal').classList.add('hidden'); }
 // Encadré « Voix ultra-réalistes » : téléchargement unique, test, réglage
 const SAMPLES = [
   '[inspire] Allô ? Allô, les pompiers ? Il faut venir vite, mon mari ne répond plus !',
-  'Oui… euh… attendez, je regarde. C\'est au 12 rue de la République, au deuxième étage.',
+  'Oui, attendez, je regarde. C\'est au 12 rue de la République, au deuxième étage.',
   '[soupir] Mais je vous l\'ai déjà dit ! C\'est bien dans cette ville, pas à côté.',
   'Ah… merci. Merci beaucoup, j\'entends les sirènes.',
 ];

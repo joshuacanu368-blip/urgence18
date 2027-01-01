@@ -350,7 +350,7 @@ function locAnswer(key, c) {
     case 'where':
       if (m === 'full' || m === 'wrongcommune') return d.etab ? `Je suis ${aLe(d.etab)}, ${addrFull}, à ${comSaid}.` : pick([`Je suis ${addrFull}, à ${comSaid}.`, `C'est ${addrFull}, à ${comSaid}.`]);
       if (m === 'partial') {
-        if (st === 1) return hasNum ? `C'est ${voieArt(L.voie)}… euh, à côté de ${d.landmark}.` : `${voieArt(L.voie)}, près de ${d.landmark}.`;
+        if (st === 1) return hasNum ? `C'est ${voieArt(L.voie)}, à côté de ${d.landmark}.` : `${voieArt(L.voie)}, près de ${d.landmark}.`;
         c.flags.saidCommune = true;
         return `${addrFull}, à ${L.commune}.`;
       }
@@ -371,7 +371,7 @@ function locAnswer(key, c) {
       return `${addrFull}, à ${L.commune}.`;
     case 'commune':
       if (m === 'wrongcommune' && !c.flags.communeCorrected) {
-        if (c.locStage.commune >= 2) { c.flags.communeCorrected = true; return `Euh… ah non, pardon ! On est à ${L.commune}, pas à ${c.wrongCommune}, je confonds toujours.`; }
+        if (c.locStage.commune >= 2) { c.flags.communeCorrected = true; return `Ah non, pardon ! On est à ${L.commune}, pas à ${c.wrongCommune}, je confonds toujours.`; }
         return `À ${c.wrongCommune}.`;
       }
       if (m === 'road') return `On est sur ${L.commune}, je pense, on a passé le panneau il y a peu.`;
@@ -443,7 +443,7 @@ function checkReadback(text, c) {
   if (L.numero && nums.length && !nums.includes(String(L.numero).replace(/\D/g, ''))) errs.push(`Non, c'est le ${L.numero}, pas le ${nums[0]}.`);
   if (comMentioned && norm(comMentioned) !== norm(L.commune)) {
     if (c.locMode === 'wrongcommune' && !c.flags.communeCorrected && norm(comMentioned) === norm(c.wrongCommune)) {
-      if (chance(0.5)) { c.flags.communeCorrected = true; errs.push(`Euh… attendez… non, ce n'est pas ${c.wrongCommune}, c'est ${L.commune} ! Pardon.`); }
+      if (chance(0.5)) { c.flags.communeCorrected = true; errs.push(`Attendez, non, ce n'est pas ${c.wrongCommune}, c'est ${L.commune} ! Pardon.`); }
     } else errs.push(`Non, c'est à ${L.commune}.`);
   }
   c.flags.addressConfirmed = errs.length === 0;
@@ -499,7 +499,7 @@ export function painScale(c) {
   const n = c.v.painScore;
   const how = n >= 8 ? pick(['c\'est vraiment très fort', 'c\'est insupportable']) : n >= 5 ? pick(['ça fait bien mal', 'c\'est assez fort']) : pick(['ça va à peu près', 'c\'est supportable']);
   return other ? pick([`Attendez, je {le} lui demande… {il} dit ${n} sur 10.`, `{Il} dit ${n}… ${how}.`, `${n} sur 10, {il} me dit, ${how}.`])
-    : pick([`Je dirais ${n} sur 10… ${how}.`, `${n}. ${cap(how)}.`, `Euh… ${n} sur 10.`]);
+    : pick([`Je dirais ${n} sur 10… ${how}.`, `${n}. ${cap(how)}.`, `Je dirais ${n}.`]);
 }
 
 // ------------------------------------------------------------------
@@ -656,7 +656,7 @@ export function answer(c, text) {
       // vraie question hors de ce que l'appelant sait : il répond qu'il ne sait pas (au lieu de « je ne comprends pas »)
       c.counters.misunderstood++;
       c.annoyance = Math.min(100, c.annoyance + 6);
-      parts.push(pick(c.stress > 70 ? ['Je sais pas… je sais pas ! Envoyez quelqu\'un !', 'J\'en sais rien, venez vite !'] : ['Euh… je ne sais pas trop.', 'Je ne sais pas, je ne pourrais pas vous dire.', 'Ça, je ne sais pas.', 'Euh… je ne vois pas. C\'est-à-dire ?']));
+      parts.push(pick(c.stress > 70 ? ['Je sais pas… je sais pas ! Envoyez quelqu\'un !', 'J\'en sais rien, venez vite !'] : ['Je ne sais pas trop.', 'Je ne sais pas, je ne pourrais pas vous dire.', 'Ça, je ne sais pas.', 'Je ne vois pas. C\'est-à-dire ?']));
     }
   }
 

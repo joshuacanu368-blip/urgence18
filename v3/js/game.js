@@ -292,10 +292,55 @@ function scheduleDoublons(call) {
   for (const d of call.tpl.doublons) {
     if (Math.random() > (d.chance ?? 1)) continue;
     // ils appellent pendant qu'on est déjà en ligne : plusieurs appels en même temps
-    setTimeout(() => { if (G.mode && !call.closedAt) newCall({ tplId: d.tpl, loc: call.loc, v: call.v, dupOf: call.id, parentId: call.id }); }, d.after * 1000);
+    // déjà en ligne avec quelqu'un : c'est un collègue qui décroche (on ne l'entend pas), il nous prévient ensuite
+    setTimeout(() => { if (!G.mode || call.closedAt) return; if (G.calls.some((c) => c.status === 'active')) colleagueTakes(call, d.tpl); else newCall({ tplId: d.tpl, loc: call.loc, v: call.v, dupOf: call.id, parentId: call.id }); }, d.after * 1000);
   }
 }
 const rootOf = (c) => c.dupOf || c.id;
+// ------------------------------------------------------------------
+// Fiches prises par un collègue : pendant que l'opérateur est en ligne, un autre opérateur décroche
+// l'appel en doublon. Il prévient ensuite (notification) avec toutes les infos, et l'opérateur ajoute
+// cette fiche à la bonne affaire (bouton « ➕ Ajouter la fiche d'un collègue »).
+// ------------------------------------------------------------------
+const COLLEGUES = ['Sandrine', 'Karim', 'Julie', 'Thomas', 'Nadia', 'Laurent'];
+const FACT_ORDER = ['what', 'victims', 'count', 'suspect', 'weapon', 'hostages', 'demands', 'shots', 'fire', 'smoke', 'floor', 'trapped', 'safe', 'access', 'evolution'];
+export const colleagueFiches = () => (G.colleagueFiches ||= []);
+export function colleagueTakes(main, tplId) {
+  const tpl = byId[tplId]; if (!tpl) return null;
+  const caller = makeCaller(pick(tpl.profils || ['homme']));
+  const f = tpl.facts || {}, vars = main.v || {};
+  const infos = FACT_ORDER.filter((k) => typeof f[k] === 'string').slice(0, 5).map((k) => fill(f[k], vars).replace(/…/g, ','));
+  if (!infos.length && tpl.intro?.length) infos.push(fill(pick(tpl.intro), vars).replace(/…/g, ','));
+  G.seq++;
+  const fiche = {
+    id: `F${Date.now().toString(36)}${G.seq}`, num: `${new Date().getFullYear()}-${String(4000 + G.seq * 7 + randInt(0, 6)).padStart(6, '0')}`,
+    at: Date.now(), tplId, titre: tpl.titre, motif: tpl.motif || tpl.titre, mainId: rootOf(main), by: pick(COLLEGUES),
+    nom: `${caller.prenom} ${caller.nom}`, tel: caller.phone,
+    adresse: main.location?.label || main.ticket.adresse || main.loc?.label || '', infos, linkedTo: null, told: false,
+  };
+  colleagueFiches().push(fiche);
+  (main.colleagueOwn ||= []).push(fiche.id);
+  // il finit son appel, puis il nous tient au courant
+  setTimeout(() => {
+    if (!G.mode) return;
+    fiche.told = true;
+    bus.emit('notify', { kind: 'warn', text: `👥 ${fiche.by} (autre opérateur) : j'ai eu un autre appel pour ${fiche.motif.toLowerCase()}${fiche.adresse ? `, ${fiche.adresse}` : ''}. ${fiche.nom} (${fiche.tel}) : « ${infos.slice(0, 2).join(' ')} » Fiche ${fiche.num.slice(-3)} à ajouter à votre affaire.` });
+    bus.emit('colleague:fiche', fiche);
+  }, G.colleagueDelayMs ?? randInt(20, 35) * 1000);
+  return fiche;
+}
+export const canAddColleague = (call) => !!call && !call.closedAt && !call.linkedTo && !!call.pickupAt && colleagueFiches().some((x) => x.told && !x.linkedTo);
+export function addColleagueFiche(callId, ficheId) {
+  const main = callById(callId), fiche = colleagueFiches().find((x) => x.id === ficheId);
+  if (!canAddColleague(main) || !fiche || fiche.linkedTo) return false;
+  fiche.linkedTo = main.id; fiche.right = fiche.mainId === rootOf(main);
+  (main.colleague ||= []).push(fiche);
+  main.ticket.infos = `${main.ticket.infos ? main.ticket.infos + '\n' : ''}Autre appelant (pris par ${fiche.by}, fiche ${fiche.num.slice(-3)}) : ${fiche.nom} (${fiche.tel}). ${fiche.infos.join(' ')}`;
+  addLine(main, 'sys', `➕ Fiche ${fiche.num.slice(-3)} de ${fiche.by} ajoutée : ${fiche.nom} (${fiche.tel}). ${fiche.infos.join(' ')}`);
+  bus.emit('notify', { kind: 'ok', text: `Fiche ${fiche.num.slice(-3)} de ${fiche.by} ajoutée à l'affaire ${main.num}.` });
+  bus.emit('call:update', main);
+  return true;
+}
 export const linkTargets = (call) => (call ? G.calls.filter((c) => c.id !== call.id && !c.closedAt && !c.linkedTo && c.pickupAt) : []);
 export const canLink = (call) => !!call && !call.closedAt && !call.linkedTo && !!call.pickupAt && !call.engaged.length && linkTargets(call).length > 0;
 export function linkCall(id, toId) {

@@ -102,7 +102,7 @@ export function setIncident(call, selected = false) {
   const icon = L.divIcon({ className: '', html: `<div class="imark ${done ? 'done' : selected ? 'sel' : ''}"></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
   if (iMarkers[call.id]) { iMarkers[call.id].setLatLng([call.location.lat, call.location.lon]).setIcon(icon); }
   else iMarkers[call.id] = L.marker([call.location.lat, call.location.lon], { icon, zIndexOffset: 800 }).addTo(map);
-  iMarkers[call.id].bindPopup(`<b>${esc(call.num)}</b><br>${esc(call.ticket.motif || call.tpl.titre && 'Intervention')}<br><small>${esc(call.location.label)}</small>`);
+  iMarkers[call.id].bindPopup(`<b>${esc(call.num)}</b><br>${esc(call.ticket.motif || call.tpl.titre && 'Intervention')}<br><small>${esc(call.location.label)}</small><br><button class="btn sm" data-v3d="${esc(call.id)}" style="margin-top:6px">🎥 Voir en 3D</button>`);
 }
 export function removeIncident(id) { if (iMarkers[id]) { map.removeLayer(iMarkers[id]); delete iMarkers[id]; } }
 

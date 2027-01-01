@@ -50,13 +50,13 @@ export function stylize(text, caller, stress, { annoyed = false } = {}) {
   const prof = caller.profile;
   if (annoyed) return t.replace(/\s+/g, ' ').trim(); // agacé : il va droit au but (le soupir est ajouté à la voix)
   if (stress > 75) {
-    if (chance(0.45)) pre(pick(['Vite ! ', 'Mon Dieu… ', 'Dépêchez-vous ! ', 'S\'il vous plaît… ', 'Oh là là… ']));
+    if (chance(0.45)) pre(pick(['Vite ! ', 'Mon Dieu ! ', 'Dépêchez-vous ! ', 'S\'il vous plaît ! ', 'Oh là là ! ']));
     if (chance(0.3)) t += pick([' Venez vite !', ' Faites vite, je vous en supplie !', ' Je sais pas quoi faire !']);
   } else if (stress > 50 && chance(0.25)) {
-    pre(pick(['Euh… ', 'Attendez… ', 'Oui, oui… ']));
+    pre(pick(['Attendez, ', 'Oui, oui, ']));
   }
-  if (prof === 'ado' && chance(0.35)) { pre(pick(['Genre… ', 'Euh, en fait ', 'Bah ', ''])); t = t.replace(/\.$/, pick(['.', ', j\'vous jure.', ', c\'est chaud.'])); }
-  if (prof === 'agee' && chance(0.25)) pre(pick(['Ah, mon pauvre monsieur… ', 'Écoutez… ', 'Oh, vous savez… ']));
+  if (prof === 'ado' && chance(0.35)) { pre(pick(['Genre, ', 'En fait, ', 'Bah ', ''])); t = t.replace(/\.$/, pick(['.', ', j\'vous jure.', ', c\'est chaud.'])); }
+  if (prof === 'agee' && chance(0.25)) pre(pick(['Ah, mon pauvre monsieur, ', 'Écoutez, ', 'Oh, vous savez, ']));
   if (prof === 'confus' && chance(0.35)) pre(pick(['Euh… attendez… ', 'Je… je ne sais plus… si… ', 'Pardon, je m\'embrouille… ']));
   if (prof === 'calme' && chance(0.2) && !/^(oui|d'accord|ok|hm|bien sûr|merci)\b/i.test(t)) pre(pick(['Bien sûr. ', 'D\'accord. ', 'Alors, ']));
   return t.replace(/\s+/g, ' ').trim();

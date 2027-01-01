@@ -19,7 +19,7 @@ export const RARE = [
     difficulte: 2, lieu: 'route', profils: ['homme', 'femme', 'calme'], postes: ['112', '18', '17'],
     brief: "Appel insolite : une vache s'est échappée et se promène sur une route à grande vitesse. Faites sécuriser l'appelant et la circulation.",
     setup: () => ({ nb: pick(['une vache', 'deux vaches', 'un veau et sa mère']) }),
-    intro: ["Allô ? Vous allez pas me croire, il y a {nb} au milieu de la voie rapide !", "Bonjour… euh… il y a des vaches qui marchent sur la route, les voitures pilent !"],
+    intro: ["Allô ? Vous allez pas me croire, il y a {nb} au milieu de la voie rapide !", "Bonjour, il y a des vaches qui marchent sur la route, les voitures pilent !"],
     facts: {
       what: "Il y a {nb} qui marche tranquillement au milieu des voies, les voitures freinent au dernier moment.", animal: "C'est {nb}, des grosses noires et blanches.",
       count: "Pour l'instant personne n'est blessé, mais une voiture a failli la percuter.", vehicles: "Plein de voitures, et un camion qui a dû piler.",

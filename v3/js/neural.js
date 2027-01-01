@@ -335,19 +335,19 @@ function params(seg, caller, stress, mood) {
   if (mood.relieved) ls *= 1.06;
   if (mood.annoyed) ls *= seg.end.includes('!') ? 0.94 : 1.03;
   if (mood.whisper) ls *= 1.08;
-  if (seg.end.includes('…') || /^(euh|hum|bah|ben)\b/i.test(seg.text)) ls *= 1.12;
+  if (caller.profile === 'confus' && (seg.end.includes('…') || /^(euh|hum|bah|ben)\b/i.test(seg.text))) ls *= 1.12;
   if (caller.profile === 'agee') ls *= 1.1;
   let pitch = v.pitch || 1;
   if (stress > 80) pitch *= 1.05; else if (stress > 65) pitch *= 1.025;
   if (mood.annoyed) pitch *= 0.985;
   if (mood.relieved) pitch *= 0.99;
   pitch = Math.max(0.88, Math.min(1.12, pitch));
-  const tense = stress > 70 || mood.evt;
+  const hard = caller.profile === 'confus'; // seules les personnes qui ont du mal à parler hésitent
   return {
     lengthScale: Math.max(0.6, Math.min(1.5, ls * pitch)), // compensé : la hauteur change, pas le débit
-    noiseScale: tense ? 0.75 : 0.62,
-    noiseW: tense ? 0.9 : 0.75,
-    pitch, tremble: stress > 82 || mood.sob,
+    noiseScale: hard ? 0.62 : 0.38,
+    noiseW: hard ? 0.75 : 0.3,
+    pitch, tremble: hard && (stress > 82 || mood.sob),
   };
 }
 

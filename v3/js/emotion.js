@@ -18,6 +18,8 @@ export function decorate(call, text, mood = {}) {
   const prof = call.caller.profile;
   const s = call.stress;
   const fem = call.caller.gender === 'f';
+  // on parle normalement : bégaiements, soupirs et inspirations seulement pour les personnes qui ont du mal à parler
+  if (prof !== 'confus') { const t = sentences(text).map((x) => x.trim()).filter(Boolean).join(' ').replace(/(^|[\s«])([A-Za-zÀ-ÿ']{1,8})…\s+\2(?=[\s,.!?])/gi, '$1$2').replace(/\b(euh|heu)…?,?\s+/gi, '').replace(/(^|[.!?]\s+)([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()); return { text: t, vocal: t, sounds: mood.whisper ? ['[chuchote]'] : [] }; }
   let parts = sentences(text).map((x) => x.trim()).filter(Boolean);
   const pre = [];   // sons avant de parler
   let mid = null;   // son glissé entre deux phrases
