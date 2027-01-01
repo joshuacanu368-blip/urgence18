@@ -15,21 +15,24 @@ const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', maxB
 const versionOf = (c, file) => { try { return JSON.parse(git('show', `${c}:${file}`)).version || ''; } catch { return ''; } };
 const changed = (c) => git('diff-tree', '--root', '--no-commit-id', '--name-only', '-r', c).split('\n').filter(Boolean);
 
-// Quelle version du jeu cette modification concerne
-function family(c) {
-  const files = changed(c);
-  if (files.some((f) => /^(v3|radio)\//.test(f) || /^tests\/v3/.test(f))) return 'V3';
-  if (files.some((f) => f.startsWith('public/v1/'))) return 'V1';
-  if (!files.some((f) => f.startsWith('public/')) && versionOf(c, 'v3/version.json')) return 'V3'; // outils communs : rangés avec la version en cours
-  return versionOf(c, 'public/version.json').startsWith('0.') ? 'V1' : 'V2';
+// Quelles versions du jeu cette modification concerne (une modification de la V2 et de la V3 va dans les deux dossiers)
+function families(c) {
+  const files = changed(c), out = new Set();
+  const v2 = versionOf(c, 'public/version.json');
+  if (files.some((f) => /^(v3|radio)\//.test(f) || /^tests\/v3/.test(f))) out.add('V3');
+  if (files.some((f) => f.startsWith('public/v1/'))) out.add('V1');
+  if (files.some((f) => (f.startsWith('public/') && !f.startsWith('public/v1/')) || /^package(-lock)?\.json$/.test(f) || /^(download|android)\//.test(f))) out.add(v2.startsWith('0.') ? 'V1' : 'V2');
+  if (!out.size) out.add(versionOf(c, 'v3/version.json') ? 'V3' : v2.startsWith('0.') ? 'V1' : 'V2'); // outils communs : rangés avec la version en cours
+  return [...out];
 }
 const clean = (s) => s.replace(/ : /g, ' - ').replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90).replace(/[ .,-]+$/, '');
 // Nom du dossier = la modification apportée (sans numéro de version ni code)
 const describe = (subject) => { const s = clean(subject.replace(/^URGENCE 18 /i, '').replace(/^V3\s*(\d+\.\d+\.\d+)?\s*:\s*/i, '').replace(/^(version|v)\s*\d+(\.\d+)*\s*:\s*/i, '').replace(/\s*\(v?\d+\.\d+(\.\d+)?\)\s*$/i, '')); return s.charAt(0).toUpperCase() + s.slice(1); };
 const infoCommit = (dir) => { try { return fs.readFileSync(path.join(dir, '_INFOS.txt'), 'utf8').match(/Identifiant \(commit\) : (\w+)/)?.[1] || null; } catch { return null; } };
 
-function save(c) {
-  const fam = family(c), short = c.slice(0, 7);
+function save(c) { return families(c).map((fam) => saveIn(c, fam)).filter(Boolean); }
+function saveIn(c, fam) {
+  const short = c.slice(0, 7);
   const dir = path.join(dest, fam);
   fs.mkdirSync(dir, { recursive: true });
   const existing = fs.readdirSync(dir);
@@ -74,7 +77,16 @@ fs.writeFileSync(path.join(dest, 'LISEZ-MOI.txt'), [
   'Ne modifiez pas ces dossiers : ce sont des archives. En cas de problème, demandez à Claude de remettre une sauvegarde.', '',
 ].join('\r\n'));
 
-const commits = process.argv.includes('--tout') ? git('rev-list', '--reverse', 'HEAD').split('\n') : [git('rev-parse', 'HEAD')];
+const only = process.argv.slice(2).filter((x) => /^[0-9a-f]{7,40}$/i.test(x)).map((x) => git('rev-parse', x)); // node scripts/sauvegarde.mjs <code> : ranger une modification précise
+const commits = only.length ? only : process.argv.includes('--tout') ? git('rev-list', '--reverse', 'HEAD').split('\n') : [git('rev-parse', 'HEAD')];
 let made = 0;
-for (const c of commits) { const r = save(c); if (r) { made++; console.log('Sauvegardé :', r); } }
-console.log(made ? `${made} sauvegarde(s) ajoutée(s) dans ${dest}` : 'Rien de nouveau à sauvegarder.');
+for (const c of commits) for (const r of save(c)) { made++; console.log('Sauvegardé :', r); }
+// numéros dans l'ordre chronologique des modifications, dans chaque dossier de version
+for (const fam of ['V1', 'V2', 'V3']) {
+  const dir = path.join(dest, fam); if (!fs.existsSync(dir)) continue;
+  const items = fs.readdirSync(dir).map((n) => ({ n, c: infoCommit(path.join(dir, n)) })).filter((x) => x.c)
+    .map((x) => ({ ...x, t: +git('log', '-1', '--format=%ct', x.c) })).sort((a, b) => a.t - b.t);
+  const moves = items.map((x, i) => ({ ...x, want: `${String(i + 1).padStart(2, '0')} - ${x.n.replace(/^\d+ - /, '')}` })).filter((x) => x.want !== x.n);
+  for (const x of moves) fs.renameSync(path.join(dir, x.n), path.join(dir, `~${x.c}`));
+  for (const x of moves) fs.renameSync(path.join(dir, `~${x.c}`), path.join(dir, x.want));
+}console.log(made ? `${made} sauvegarde(s) ajoutée(s) dans ${dest}` : 'Rien de nouveau à sauvegarder.');
