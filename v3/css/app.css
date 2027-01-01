@@ -729,3 +729,6 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 .radio-pair { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; } .radio-pair .qr { width: 220px; flex: none; } .radio-pair .qr svg { display: block; width: 100%; }
 .radio-pair > div:last-child { flex: 1 1 260px; min-width: 0; } .radio-pair ol { padding-left: 20px; line-height: 1.6; }
 .pair-code b { font: 700 20px var(--mono); color: var(--amber2); white-space: nowrap; } .pair-state { color: var(--amber2); } .pair-state.ok { color: var(--green2); }
+/* transfert d'appel vers un autre centre (postes 15, 17, 18) */
+.cb-actions:has(.cb-transfer:not(.hidden)) { flex-wrap: wrap !important; }
+.cb-transfer { display: flex; gap: 4px; flex: 1 1 100%; order: 10; } .cb-transfer .btn { flex: 1 1 0; }

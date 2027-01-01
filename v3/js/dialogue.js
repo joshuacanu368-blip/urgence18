@@ -88,6 +88,8 @@ const QUESTIONS = [
   ['conscious', /(conscien|dans les pommes|dans les vapes|tombe dans les|vous m'entendez|tu m'entends|(il|elle) bouge|bouge (encore|toujours|un peu)|repond|reagit|(il|elle) (vous )?parle|vous parle|ouvre les yeux|reveille|connaissance|evanoui|vous entend|les yeux ouverts)/],
   ['breathing', /(respir(?!ez)|souffl|poitrine se souleve|ventre se souleve|ventre bouge)/],
   ['bleeding', /(saign|\bsang\b|hemorrag|plaie|coupure)/],
+  // douleur notée de 0 à 10 (avant « pain », qui prendrait le mot « douleur »)
+  ['painscale', /((de |entre )?(0|zero|1|un) (a|et) (10|dix)\b|sur (une )?(echelle de )?(10|dix)\b|\bsur (10|dix)\b|echelle (de (la )?douleur|de (0|zero|1|un)\b)|(evalue\w*|note\w*|chiffre\w*) (la |votre |sa |ta |cette )?douleur|combien (sur|de) (10|dix)|intensite (de )?(la |sa |votre )?douleur|douleur (de |entre )(0|zero|1|un)\b|entre (0|zero|1|un)\s*$|^\s*et (10|dix)\b)/],
   ['pain', /(vous avez mal|s'est fait mal|se sont fait mal|s'est blesse|quelqu'un (est|de) blesse|personne (est|de) blesse|vous allez bien|ca va vous|avez vous mal|vous etes blesse|etes vous blesse|vous n'etes pas blesse|vous vous etes fait mal|(il|elle) est blesse|blessee? (ou|a|au)|blessures?\b|douleur|(il|elle) a mal|mal (ou|a quel|au|a la|aux)|ou a t (il|elle) mal|souffre|se plaint|ou est ce qu'(il|elle) a mal)/],
   ['history', /(antecedent|deja eu (ca|ce|cela|un|une)|deja arrive|premiere fois|deja fait (ca|un|une)|coeur|tension|cholesterol|\bavc\b|infarctus|operee?|chirurgi|hospitalis|problemes? de sante|soucis? de sante|des maladies|(il|elle) est (cardiaque|diabetique|asthmatique|epileptique|malade)|traitement|medicament|maladie|malade du|diabet|cardiaque|probleme de sante|suivi pour|allergi|asthm|epilep|pathologie)/],
   ['fall', /(est tombe|chute|glisse|comment (il|elle) est tombe)/],
@@ -135,7 +137,7 @@ export const FACT_LABELS = {
   what: 'Nature de l\'événement', where: 'Adresse', commune: 'Commune', cp: 'Code postal', number: 'Numéro', street: 'Nom de la voie',
   signs: 'Repères', road: 'Sens de circulation', floor: 'Étage / appartement', access: 'Accès / digicode', building: 'Type de bâtiment',
   callback: 'Numéro de rappel', name: 'Identité de l\'appelant', count: 'Nombre de victimes', age: 'Âge', conscious: 'Conscience',
-  breathing: 'Respiration', bleeding: 'Saignement', pain: 'Douleur', history: 'Antécédents', since: 'Début des symptômes',
+  breathing: 'Respiration', bleeding: 'Saignement', pain: 'Douleur', painscale: 'Douleur de 0 à 10', history: 'Antécédents', since: 'Début des symptômes',
   trapped: 'Incarcération', vehicles: 'Véhicules impliqués', fire: 'Ce qui brûle', smoke: 'Fumées', inside: 'Personnes à l\'intérieur',
   spread: 'Propagation', hazards: 'Risques particuliers', terme: 'Terme de la grossesse', contractions: 'Contractions', waters: 'Poche des eaux',
   premier: 'Premier enfant', symptoms: 'Symptômes', heating: 'Appareil de chauffage', surface: 'Surface', wind: 'Vent',
@@ -411,6 +413,7 @@ function factValue(key, c) {
     if (key === 'gender') return c.v.il === 'elle' ? 'C\'est une femme.' : c.v.il === 'il' ? 'C\'est un homme.' : null;
     if (key === 'color') return pick(['{Il} est un peu pâle, je crois.', 'Je ne sais pas… {il} a l\'air un peu pâle.']);
     if (key === 'evolution') return 'C\'est pareil, ça ne change pas.';
+    if (key === 'painscale') return painScale(c);
     return null;
   }
   if (typeof val === 'function') val = val(c);
@@ -424,6 +427,24 @@ function factValue(key, c) {
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// « Sur une échelle de 0 à 10, la douleur ? » : un chiffre cohérent avec ce qu'on sait de la victime (toujours le même pour l'appel)
+const txt = (c, k) => { const v = (c.tpl.facts || {})[k]; try { const x = typeof v === 'function' ? v(c) : v; return norm(fill(String(Array.isArray(x) ? x[0] : x ?? ''), c.v)); } catch { return ''; } };
+export function painScale(c) {
+  const other = !!(c.v?.victime || c.v?.il); // la victime n'est pas l'appelant : il lui demande
+  if (/inconscient|ne repond (pas|plus)|ne reagit|respire (pas|plus)|arret/.test(txt(c, 'conscious') + ' ' + txt(c, 'breathing')) || c.flags?.arret) return '{Il} ne peut pas me répondre, {il} ne réagit pas !';
+  const p = txt(c, 'pain') + ' ' + txt(c, 'symptoms');
+  if (!p.trim() && !c.tpl.facts?.count && /incendie|operations/i.test(norm(c.tpl.domaine || ''))) return 'Personne n\'a mal, il n\'y a pas de blessé.';
+  if (c.v.painScore == null) {
+    const [lo, hi] = /pas (de )?mal|aucune douleur|ne se plaint (pas|de rien)|rien du tout|pas de douleur|pas blesse/.test(p) ? [0, 2]
+      : /tres mal|horrible|insupportable|atroce|hurle|crie|serre|ecrase|enorme|terrible|fracture|casse|brule|deforme/.test(p) ? [8, 10] : [5, 7];
+    c.v.painScore = lo + Math.floor(Math.random() * (hi - lo + 1));
+  }
+  const n = c.v.painScore;
+  const how = n >= 8 ? pick(['c\'est vraiment très fort', 'c\'est insupportable']) : n >= 5 ? pick(['ça fait bien mal', 'c\'est assez fort']) : pick(['ça va à peu près', 'c\'est supportable']);
+  return other ? pick([`Attendez, je {le} lui demande… {il} dit ${n} sur 10.`, `{Il} dit ${n}… ${how}.`, `${n} sur 10, {il} me dit, ${how}.`])
+    : pick([`Je dirais ${n} sur 10… ${how}.`, `${n}. ${cap(how)}.`, `Euh… ${n} sur 10.`]);
+}
 
 // ------------------------------------------------------------------
 // Cohérence (V3) : si l'appelant a déjà dit qui est la victime (« mon mari », « ma fille »…),

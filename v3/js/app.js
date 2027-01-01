@@ -1,6 +1,6 @@
 // URGENCE 18 — interface : relie téléphonie, conversation, voix, localisation, carte, moyens, radio, notation.
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
-import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack } from './game.js';
+import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack, transfer, canTransfer, transferTargets } from './game.js';
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account, renewCode, ensureCode, showCode } from './auth.js';
@@ -23,7 +23,7 @@ import { audioState, unlockAudio, beep, RING_SOUNDS, CASERNE_SOUNDS, previewRing
 import { evaluate } from './scoring.js';
 import * as P from './progress.js';
 import { SCENARIOS } from './data/scenarios.js';
-import { VEHICLE_TYPES, STATUS, baseType, POSTES, posteServices, scenarioPostes } from './data/stations.js';
+import { VEHICLE_TYPES, STATUS, baseType, POSTES, posteServices, scenarioPostes, SERVICES } from './data/stations.js';
 import { FACT_LABELS, ADVICE_LABELS } from './dialogue.js';
 import { SOUND_LABELS } from './emotion.js';
 import { pwa, initPWA, checkForUpdate, installApp, versionLabel } from './pwa.js';
@@ -288,6 +288,14 @@ function renderCallerBar() {
   $('#btnHangup').disabled = !['active', 'hold', 'calling'].includes(c.status);
   $('#btnHangup').textContent = c.status === 'calling' ? 'Annuler le rappel' : 'Raccrocher';
   $('#btnRecall').classList.toggle('hidden', !canCallBack(c));
+  // postes 15, 17, 18 : l'appel n'est pas pour nous -> on le transfère au bon centre
+  const trBox = $('#cbTransfer'), trOk = canTransfer(c), trKey = trOk ? `${c.id}|${c.status}` : '';
+  trBox.classList.toggle('hidden', !trOk);
+  if (trBox.dataset.k !== trKey) {
+    trBox.dataset.k = trKey; trBox.innerHTML = '';
+    if (trOk) trBox.append(...transferTargets(c).map((to) => el('button', { type: 'button', class: 'btn warn sm', title: `Transférer l'appel au ${to} (${SERVICES[{ 18: 'pompiers', 17: 'police', 15: 'samu' }[to]].label})`, onclick: () => transfer(c.id, to) },
+      `↪ Transférer au ${to}`)));
+  }
   const live = ['active', 'hold'].includes(c.status) && !c.closedAt, bag = P.profile?.items || {};
   $('#btnJoker').classList.toggle('hidden', !live || !bag.joker);
   $('#btnJoker').textContent = `💡 Joker (${bag.joker || 0})`;
@@ -798,7 +806,7 @@ bus.on('notify', notify);
 async function onClosed(call) {
   const res = evaluate(call);
   res.mode = call.mode; res.maxSimultaneous = G.maxSim || 1;
-  res.gain = earn(res.note); // l'affaire rapporte de l'argent au centre
+  res.gain = earn(res.transferred ? Math.min(res.note, 10) : res.note); // l'affaire rapporte de l'argent au centre (un appel transféré rapporte peu : c'est un autre centre qui le traite)
   res.callBilan = call.bilan?.text || ''; res.bilanSentTo = call.bilan?.sentTo || []; // (« bilan » = compte rendu des équipes, ne pas écraser)
   evaluations[call.id] = res;
   // Affaire clôturée : la fiche se vide (on passe à l'appel suivant s'il y en a un, sinon fiche vierge).

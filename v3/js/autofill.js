@@ -94,6 +94,7 @@ export function fieldsFor(call, key, answer) {
     case 'conscious': { const v = conscienceOf(answer); if (v) out.conscience = v; out._info = `Conscience : ${clean(answer)}`; break; }
     case 'breathing': { const v = respirationOf(answer); if (v) out.respiration = v; out._info = `Respiration : ${clean(answer)}`; break; }
     case 'bleeding': { const v = saignementOf(answer); if (v) out.saignement = v; out._info = `Saignement : ${clean(answer)}`; break; }
+    case 'painscale': { const m = String(answer).match(/\b(10|\d)\b/); if (m) out.intensite = m[1]; out._info = `Douleur : ${m ? m[1] + '/10' : clean(answer)}`; break; }
     case 'pain': case 'symptoms': out.douleur = clean(answer).replace(/\.$/, ''); break;
     case 'history': out.antecedents = clean(answer).replace(/\.$/, ''); break;
     case 'treatment': if (call.ticket.ficheType === 'secours') out.traitements = clean(answer).replace(/\.$/, ''); else out.antecedents = clean(answer).replace(/\.$/, ''); break;

@@ -1,11 +1,40 @@
 // Évaluation sur 20 : 10 critères notés sur 2 points, avec explications.
 import { haversine, fmtDist, clamp } from './util.js';
 import { FACT_LABELS, ADVICE_LABELS } from './dialogue.js';
-import { SERVICES, requiredFor, coverage, needLabel, servicesOfKey } from './data/stations.js';
+import { SERVICES, requiredFor, coverage, needLabel, servicesOfKey, scenarioPostes } from './data/stations.js';
 import { vehicle } from './fleet.js';
 import { norm } from './util.js';
 
 const r1 = (x) => Math.round(x * 10) / 10;
+
+// Appel transféré à un autre centre (postes 15, 17, 18) : noté sur le bon choix du centre et la rapidité
+const CENTRE = { 18: 'pompiers (18)', 17: 'police / gendarmerie (17)', 15: 'SAMU (15)' };
+function transferResult(call, { crit, add, errors, forgotten, good, wait }) {
+  const tpl = call.tpl, { to, right, at } = call.transferred;
+  const postes = scenarioPostes(tpl), mine = postes.includes(call.poste);
+  const should = postes.filter((p) => p !== '112' && p !== call.poste);
+  const secs = call.pickupAt ? Math.max(0, (at - call.pickupAt) / 1000) : 0;
+  add('qualif', 'Appel hors de votre domaine reconnu', right ? 2 : mine ? 0 : 1.2, mine ? 'Cet appel relevait de votre centre' : 'Appel hors de votre domaine');
+  add('transfert', 'Transfert au bon centre', right ? 2 : 0, `Transféré aux ${CENTRE[to]}`);
+  add('rapid', 'Rapidité du transfert', right ? (secs <= 45 ? 2 : secs <= 90 ? 1.6 : secs <= 150 ? 1.2 : 0.8) : 0, `${Math.round(secs)} s après le décroché`);
+  let s5 = 2 - Math.min(0.6, call.counters.repeats * 0.15) - Math.min(0.6, call.counters.silences * 0.2);
+  if (!call.counters.greet) s5 -= 0.3;
+  add('comm', 'Communication', s5, `${call.counters.repeats} répétition(s), ${call.counters.silences} silence(s)`);
+  const rest = [['loc', 'Localisation'], ['moyens', 'Choix des moyens'], ['engage', 'Engagement'], ['suivi', 'Suivi'], ['proc', 'Procédure de transfert']];
+  for (const [id, label] of rest) add(id, label, right ? 2 : mine ? 0 : 1, right ? 'Pris en charge par le centre compétent' : mine ? 'Appel non traité par votre centre' : 'Appel envoyé au mauvais centre');
+  if (right) good.push(`Bon réflexe : appel hors de votre domaine transféré aux ${CENTRE[to]}${secs <= 45 ? ' rapidement' : ''}.`);
+  else if (mine) errors.push(`Cet appel relevait de votre centre (${CENTRE[call.poste] || call.poste}) : il fallait le traiter vous-même au lieu de le transférer.`);
+  else errors.push(`Mauvais centre : il fallait transférer aux ${should.map((p) => CENTRE[p]).join(' ou aux ')}.`);
+  if (secs > 150 && right) errors.push(`Transfert tardif (${Math.round(secs)} s) : dès que l'appel n'est pas pour vous, transférez-le.`);
+  const note = r1(crit.reduce((a, c) => a + c.score, 0));
+  const duration = call.pickupAt ? ((call.endAt || Date.now()) - call.pickupAt) / 1000 : 0;
+  return {
+    note, crit, errors, forgotten: [...new Set(forgotten)], good: [...new Set(good)], xp: Math.round(note * 10 * (1 + 0.25 * (tpl.difficulte - 1)) * 0.6),
+    duration, total: (call.closedAt - call.firstRingAt) / 1000, engaged: [...call.engaged], bilan: call.bilanText || '', titre: tpl.titre, scenario: tpl.id, difficulte: tpl.difficulte,
+    domaine: 'Appel transféré', domaineReel: tpl.domaine, adresse: call.loc.label, locMode: call.locMode, profil: call.caller.profileLabel, // (pas de succès « incendie » pour un appel transféré)
+    eventsFired: 0, cpr: false, waitPickup: wait, engageDelay: null, locError: null, transferred: to, transferRight: right,
+  };
+}
 
 export function evaluate(call) {
   const tpl = call.tpl;
@@ -19,6 +48,7 @@ export function evaluate(call) {
   if (call.counters.missed) { s1 -= 0.4; errors.push('Un appel a été perdu avant le décroché.'); }
   if (wait <= 8) good.push(`Décroché rapide (${Math.round(wait)} s).`);
   add('decroche', 'Rapidité de décroché', s1, wait < Infinity ? `${Math.round(wait)} s d'attente` : 'Appel non décroché');
+  if (call.transferred) return transferResult(call, { crit, add, errors, forgotten, good, wait });
 
   // 2. Interrogatoire
   const keys = tpl.key || [];
@@ -148,7 +178,6 @@ export function evaluate(call) {
   const T = call.ticket;
   if (call.ficheSent) good.push('Fiche transmise aux engins en route : ils savent ce qui les attend.');
   else if (call.engaged.length) forgotten.push('Fiche non transmise aux engins en route (bouton « Transmettre la fiche aux engins »)');
-  if (!T.ficheType) forgotten.push('Type de fiche non choisi (pompiers, police ou secours médical)');
   if (call.revealed.has('conscious') && !T.conscience) forgotten.push('Fiche : état de conscience appris mais non noté');
   if (call.revealed.has('breathing') && !T.respiration) forgotten.push('Fiche : respiration apprise mais non notée');
   if (call.revealed.has('age') && !T.age) forgotten.push('Fiche : âge de la victime appris mais non noté');

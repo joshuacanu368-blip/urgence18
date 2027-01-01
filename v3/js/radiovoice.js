@@ -20,8 +20,10 @@ export const spell = (w) => `${w.split('').map((c) => LETTRE[c] || c).join(', ')
 const NOM_LETTRE = { A: 'A', B: 'Bé', C: 'Cé', D: 'Dé', E: 'Eu', F: 'Èffe', G: 'Jé', H: 'Ache', I: 'I', J: 'Ji', K: 'Ka', L: 'Èle', M: 'Ème', N: 'Ène', O: 'O', P: 'Pé', Q: 'Ku', R: 'Ère', S: 'Èsse', T: 'Té', U: 'U', V: 'Vé', W: 'Double vé', X: 'Ixe', Y: 'I grec', Z: 'Zède' };
 export const spellVehicle = (w) => `. ${w.split('').map((c) => NOM_LETTRE[c] || c).join('. ')}.`;
 const VEHICULES = new Set(['VSAV', 'FPT', 'FPTL', 'FPTSR', 'EPA', 'EPSA', 'CCF', 'CCFM', 'CCGC', 'VSR', 'VL', 'VLHR', 'VLI', 'VTU', 'VPI', 'VID', 'VLM', 'EPC', 'CEMC', 'VSS', 'VLR', 'PC']);
-// Le « A » isolé était avalé par la voix (VSAV devenait « VSV ») : on l'accroche à la lettre d'avant, tout est dit d'une traite.
-export const letters = (w) => w.split('').reduce((o, c) => { const l = (NOM_LETTRE[c] || c).toLowerCase(); if (c === 'A' && o.length) o[o.length - 1] = `${o.at(-1).replace(/^è(.)\1?e?$/, 'e$1$1').replace(/e$/, '')}a`; else o.push(l); return o; }, []).join(' ');
+// Chaque lettre dite comme dans l'alphabet, avec une petite pause entre elles : VSAV -> « vé, èss, aa, vé ».
+// Le « A » est écrit « aa » (un « a » un peu plus long) : seul, la voix l'avalait (VSAV devenait « VSV »).
+const LETTRE_ENGIN = { ...Object.fromEntries(Object.entries(NOM_LETTRE).map(([k, v]) => [k, v.toLowerCase()])), A: 'aa', S: 'èss', F: 'èf', L: 'èl', M: 'èm', N: 'èn', R: 'èr' };
+export const letters = (w) => w.split('').map((c) => LETTRE_ENGIN[c] || c).join(', ');
 const isVehicle = (w) => VEHICULES.has(w) || !!G?.vehicles?.some((v) => v.type === w);
 const SAY = { SMUR: 'smur', SAMU: 'samu', AMBU: 'ambulance', HELI: 'hélico', BAC: 'bac', GEND: 'gendarmerie', PSIG: 'psig', RAID: 'raid', CODIS: 'codis', OK: 'OK' };
 export function speakable(text) {

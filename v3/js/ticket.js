@@ -77,15 +77,14 @@ export function renderTicket(call) {
   if (!call) {
     current = { ticket: blankTicket(), blank: true };
     $('#ticketNum').textContent = 'Fiche vierge';
-    box.append(el('div', { class: 'fiche-blank-note' }, 'Nouvelle fiche — au prochain appel décroché, vous choisirez son type (pompiers, police ou secours médical).'));
-    box.append(chooser(current));
+    box.append(el('div', { class: 'fiche-blank-note' }, 'Nouvelle fiche — elle s\'ouvrira au prochain appel décroché. Son type (pompiers, police ou secours médical) suit tout seul la nature de l\'appel que vous choisirez.'));
     box.querySelectorAll('input, select, textarea, button').forEach((x) => { x.disabled = true; });
     return;
   }
   current = call;
   $('#ticketNum').textContent = `N° ${call.num}`;
-  // Avant de remplir : choisir le type de fiche (pompiers, police ou secours médical)
-  if (!call.ticket.ficheType) { box.append(statusStrip(call), chooser(call)); return; }
+  // Le type de fiche (pompiers, police ou secours médical) suit tout seul la nature choisie : plus besoin de le choisir
+  call.ticket.ficheType = ficheTypeFor(call.ticket, call.poste);
   box.append(statusStrip(call), typeBar(call), ...sections(call), transmission(call));
 }
 
@@ -96,21 +95,18 @@ export const FICHE_TYPES = {
   secours: { label: 'Secours médical', num: '15', icon: '🚑', desc: 'Malaise, douleur, détresse vitale, accouchement — bilan médical détaillé', domains: ['Aide médicale urgente', 'Secours à personne'] },
 };
 const SUGGEST = { 18: 'pompiers', 17: 'police', 15: 'secours' };
-function chooser(call) {
-  const sug = SUGGEST[call.poste];
-  const pick = (k) => { call.ticket.ficheType = k; renderTicket(call); bus.emit('ticket:change', call); };
-  return el('div', { class: 'fiche-chooser' },
-    el('div', { class: 'fc-title' }, 'Quel type de fiche ouvrir ?'),
-    el('div', { class: 'fc-sub muted small' }, 'Écoutez d\'abord l\'appelant, puis choisissez : la fiche s\'adapte (rubriques police, pompiers ou médicales). Rien n\'est perdu si vous changez d\'avis.'),
-    el('div', { class: 'fc-grid' }, ...Object.entries(FICHE_TYPES).map(([k, ft]) => el('button', { type: 'button', class: `fc-btn fc-${k} ${sug === k ? 'sug' : ''}`, disabled: call.blank || null, onclick: () => pick(k) },
-      el('span', { class: 'fc-ico' }, ft.icon), el('b', {}, ft.label), el('small', {}, ft.desc), sug === k ? el('i', { class: 'fc-tag' }, 'votre service') : null))));
+const DOMAIN_TYPE = { 'Incendie': 'pompiers', 'Opérations diverses': 'pompiers', 'Police / gendarmerie': 'police', 'Aide médicale urgente': 'secours' };
+// Type de fiche d'après la nature (niveau 1) ; sans nature choisie : celui du poste
+export function ficheTypeFor(t, poste) {
+  if (DOMAIN_TYPE[t.domaine]) return DOMAIN_TYPE[t.domaine];
+  if (t.domaine === 'Secours à personne') return String(poste) === '15' ? 'secours' : 'pompiers';
+  return SUGGEST[poste] || 'pompiers';
 }
 function typeBar(call) {
   const ft = FICHE_TYPES[call.ticket.ficheType];
   return el('div', { class: `fiche-type ft-${call.ticket.ficheType}` }, el('span', {}, `${ft.icon} Fiche ${ft.label.toUpperCase()}`),
-    el('button', { type: 'button', class: 'btn ghost sm', title: 'Choisir un autre type de fiche (les informations déjà notées sont gardées)', onclick: () => { call.ticket.ficheType = ''; renderTicket(call); } }, 'Changer de type'));
+    el('small', { class: 'muted' }, call.ticket.domaine ? 'selon la nature choisie' : 'elle changera toute seule selon la nature choisie'));
 }
-
 // Mise à jour de l'état et de la transmission sans redessiner les cases (on ne gêne pas une saisie en cours)
 export function refreshFicheMeta(call) {
   if (!call || current !== call) return;

@@ -16,7 +16,8 @@ const LETTRE = { A: 'a', B: 'bé', C: 'cé', D: 'dé', E: 'eu', F: 'èf', G: 'j�
 export const spell = (w) => `${w.split('').map((c) => LETTRE[c] || c).join(', ')},`;
 // Engins : VRAIE épellation, une lettre à la fois avec une petite pause entre chaque (« Vé. Èsse. A. Vé. »).
 // Chaque lettre est un petit morceau de phrase à elle seule : la voix dit bien le son de la lettre, sans les coller.
-const NOM_LETTRE = { A: 'A', B: 'Bé', C: 'Cé', D: 'Dé', E: 'Eu', F: 'Èffe', G: 'Jé', H: 'Ache', I: 'I', J: 'Ji', K: 'Ka', L: 'Èle', M: 'Ème', N: 'Ène', O: 'O', P: 'Pé', Q: 'Ku', R: 'Ère', S: 'Èsse', T: 'Té', U: 'U', V: 'Vé', W: 'Double vé', X: 'Ixe', Y: 'I grec', Z: 'Zède' };
+// « A » écrit « Aa » : un « a » un peu plus long, sinon la voix l'avalait (VSAV devenait « VSV »)
+const NOM_LETTRE = { A: 'Aa', B: 'Bé', C: 'Cé', D: 'Dé', E: 'Eu', F: 'Èffe', G: 'Jé', H: 'Ache', I: 'I', J: 'Ji', K: 'Ka', L: 'Èle', M: 'Ème', N: 'Ène', O: 'O', P: 'Pé', Q: 'Ku', R: 'Ère', S: 'Èsse', T: 'Té', U: 'U', V: 'Vé', W: 'Double vé', X: 'Ixe', Y: 'I grec', Z: 'Zède' };
 export const spellVehicle = (w) => `. ${w.split('').map((c) => NOM_LETTRE[c] || c).join('. ')}.`;
 const VEHICULES = new Set(['VSAV', 'FPT', 'FPTL', 'FPTSR', 'EPA', 'EPSA', 'CCF', 'CCFM', 'CCGC', 'VSR', 'VL', 'VLHR', 'VLI', 'VTU', 'VPI', 'VID', 'VLM', 'EPC', 'CEMC', 'VSS', 'VLR', 'PC']);
 const isVehicle = (w) => VEHICULES.has(w) || !!G?.vehicles?.some((v) => v.type === w);

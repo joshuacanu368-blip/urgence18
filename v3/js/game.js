@@ -281,6 +281,38 @@ export function hangup(id) {
 }
 
 // ------------------------------------------------------------------
+// Transférer l'appel (postes 15, 17, 18) : l'appel n'est pas pour nous, on le passe au bon centre
+// au lieu de remplir la fiche. Bien noté si c'était le bon centre, pénalisé si l'appel était pour nous.
+// ------------------------------------------------------------------
+const POSTE_OF = { pompiers: '18', police: '17', samu: '15' };
+export const transferTargets = (call) => (call && call.poste && call.poste !== '112' ? ['18', '17', '15'].filter((p) => p !== call.poste) : []);
+export const canTransfer = (call) => !!call && !call.closedAt && ['active', 'hold'].includes(call.status) && transferTargets(call).length > 0;
+export function transferRight(call, to) { const p = scenarioPostes(call.tpl); return p.includes(to) && !p.includes(call.poste); }
+export function transfer(id, to) {
+  const call = callById(id);
+  if (!canTransfer(call) || !transferTargets(call).includes(to)) return false;
+  if (call.status === 'hold') { call.status = 'active'; G.activeId = call.id; }
+  const svc = Object.keys(POSTE_OF).find((k) => POSTE_OF[k] === to);
+  const who = { 18: 'aux pompiers', 17: 'à la police', 15: 'au SAMU' }[to];
+  call.transferred = { to, at: Date.now(), right: transferRight(call, to) };
+  call.informed?.add(svc);
+  addLine(call, 'sys', `↪ Appel transféré au ${to} (${SERVICES[svc].label}).`);
+  callerSays(call, pick([`D'accord, je reste en ligne. Merci.`, `Ah, d'accord… merci, je patiente.`, `OK, je vous remercie.`]));
+  call.ficheDone = true;
+  bus.emit('notify', { kind: call.transferred.right ? 'ok' : 'warn', text: `Appel ${call.num} transféré ${who} (${to}).` });
+  setTimeout(() => { hangup(call.id); close(call, `transféré au ${to}`); }, 1800);
+  return true;
+}
+// « Je vous transfère au 17 », « je vous passe les pompiers »… dit à voix haute ou écrit
+const TRANSFER_RE = /\b(transfer\w*|je (vous )?(passe|bascule|mets en relation|met en relation|redirige)|je vous (mets|met) en (relation|contact)|mise en relation)\b/;
+function transferAsked(call, text) {
+  const t = String(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!TRANSFER_RE.test(t)) return null;
+  const to = /\b(17|dix[ -]sept|police|gendarm\w*|commissariat)\b/.test(t) ? '17' : /\b(15|quinze|samu|medecin|regulat\w*)\b/.test(t) ? '15' : /\b(18|dix[ -]huit|pompiers?|cta|sapeurs?)\b/.test(t) ? '18' : null;
+  return to && transferTargets(call).includes(to) ? to : null;
+}
+
+// ------------------------------------------------------------------
 // Rappeler le requérant (adresse à vérifier, secours qui ne trouvent pas…).
 // L'appel en cours est mis en attente pendant qu'on rappelle l'autre personne.
 // ------------------------------------------------------------------
@@ -354,6 +386,8 @@ export async function operatorSays(text) {
   if (call.speaking) stopSpeaking();
   addLine(call, 'op', text);
   call.lastOperatorAt = Date.now();
+  const tr = transferAsked(call, text);
+  if (tr) { transfer(call.id, tr); return; }
   const panicBefore = call.counters.panicBlocks || 0;
   const res = answer(call, text);
   // l'appelant panique trop pour répondre : on explique pourquoi (une fois par appel)

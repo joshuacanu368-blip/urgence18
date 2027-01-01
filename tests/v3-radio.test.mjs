@@ -151,7 +151,7 @@ test('sans adresse : l\'équipe part dès que l\'adresse est validée', async ()
 
 test('VSAV est lu avec toutes ses lettres', async () => {
   const { speakable } = await import('../v3/js/radiovoice.js');
-  assert.equal(speakable('Départ VSAV 1, départ FPT 2.'), 'Départ vé essa vé 1, départ èffe pé té 2.');
+  assert.equal(speakable('Départ VSAV 1, départ FPT 2.'), 'Départ vé, èss, aa, vé 1, départ èf, pé, té 2.');
 });
 
 test('la ville suit le compte sur un autre appareil', async () => {
