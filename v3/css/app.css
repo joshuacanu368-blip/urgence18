@@ -737,3 +737,5 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 /* diplômes (récompenses) */
 .dip-list { display: grid; gap: 4px; margin: 6px 0; } .dip { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; opacity: .55; }
 .dip.got { opacity: 1; } .dip-ico { font-size: 20px; text-align: center; } .dip small { display: block; }
+/* radio du téléphone : choix Internet / Wi-Fi / Bluetooth */
+.pair-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; }

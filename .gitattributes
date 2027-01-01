@@ -1,0 +1,2 @@
+# Fichiers Windows à double-cliquer : toujours avec des fins de ligne Windows
+*.cmd text eol=crlf

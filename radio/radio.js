@@ -1,6 +1,6 @@
 // Radio portative (page du téléphone). Elle ne contient pas le jeu : elle échange avec l'ordinateur (v3/js/radiohost.js).
 import { el, $ } from '../../v3/js/util.js';
-import { RadioLink, validCode, prettyCode, muDecode, fromB64 } from '../../v3/js/radiolink.js';
+import { makeLink, validCode, prettyCode, muDecode, fromB64, parseAddr, viaTag } from '../../v3/js/radiolink.js';
 import { Ptt, pttSupported } from '../../v3/js/ptt.js';
 import { sound, setVolume, noise, ctx, speaker } from '../../v3/js/radiofx.js';
 
@@ -11,7 +11,8 @@ const QUICK = ['Bien reçu.', 'Répétez votre message.', 'Quelle est votre posi
 const LABELS = ['Reçu', 'Répétez', 'Position', 'Bilan', 'Délai', 'Accordé', 'Refusé', 'Essai', 'À tous'];
 const DEFAULT = ['Commun', 'Pompiers', 'Police', 'SAMU', 'Inter 1', 'Inter 2', 'Inter 3', 'Inter 4'].map((nom, i) => ({ n: i + 1, nom, titre: nom, c: 0, l: [] }));
 
-const S = { on: false, booting: false, code: null, link: null, up: false, pcAt: 0, ch: 1, vol: +(LS.get('u18-radio-vol') ?? 7), view: 'home', sel: 0, log: [], channels: DEFAULT, poste: '', batt: 1, digits: '', lock: false, tx: null, rx: null, alert: null, flash: null };
+const APP = !!window.U18Android; // dans l'appli Android URGENCE 18 Radio
+const S = { on: false, booting: false, code: null, via: null, link: null, up: false, pcAt: 0, ch: 1, vol: +(LS.get('u18-radio-vol') ?? 7), view: 'home', sel: 0, log: [], channels: DEFAULT, poste: '', batt: 1, digits: '', lock: false, tx: null, rx: null, alert: null, flash: null };
 if (!(S.vol >= 0 && S.vol <= 10)) S.vol = 7;
 const pcOn = () => S.up && Date.now() - S.pcAt < 32000;
 const chan = () => S.channels[S.ch - 1] || DEFAULT[S.ch - 1];
@@ -45,7 +46,7 @@ function draw() {
   led.className = !S.on ? '' : S.tx ? 'r' : S.rx || S.alert ? 'o' : pcOn() ? 'g' : '';
   s.className = S.on && !S.booting ? 'lit' : '';
   if (S.booting) { s.replaceChildren(bootEl); return; }
-  if (!S.on) { s.replaceChildren(el('div', { class: 'hint' }, 'Maintenez ⏻ pour allumer')); return; }
+  if (!S.on) { s.replaceChildren(el('div', { class: 'hint' }, 'Maintenez le bouton d\'allumage (en haut à gauche) pour allumer')); return; }
   const c = chan(), out = [topBar()];
   const L = lists();
   if (S.tx) {
@@ -56,7 +57,7 @@ function draw() {
     const a = S.alert;
     out.push(banner('ALERTE DÉPART', 'al'), el('div', { class: 's-main alarm' }, el('div', { class: 'big' }, a.motif || 'Intervention'), el('p', { class: 'rxt' }, el('b', {}, a.lieu || ''), el('br'), (a.units || []).join(', '), el('br'), el('span', { class: 'dim' }, a.station || ''))), soft('Reçu', 'Couper'));
   } else if (!S.code) {
-    out.push(banner('Liaison avec l\'ordinateur', 'dead'), el('div', { class: 's-main' }, 'Tapez le code affiché sur l\'ordinateur (bouton « 📻 Téléphone », dans Radio).', el('div', { class: 'digits' }, prettyCode(S.digits.padEnd(9, '_')))), soft('', S.digits ? 'Effacer' : ''));
+    out.push(banner('Liaison avec l\'ordinateur', 'dead'), el('div', { class: 's-main' }, APP ? 'Scannez le QR code de l\'ordinateur (touche gauche), ou tapez le code affiché (bouton « 📻 Téléphone », dans Radio).' : 'Tapez le code affiché sur l\'ordinateur (bouton « 📻 Téléphone », dans Radio).', el('div', { class: 'digits' }, prettyCode(S.digits.padEnd(9, '_')))), soft(APP ? 'Scanner' : '', S.digits ? 'Effacer' : ''));
   } else if (S.rx) {
     const p = S.rx.rf;
     out.push(banner(p ? 'DEMANDE DE RENFORT' : S.rx.sos ? 'URGENCE' : 'RÉCEPTION', S.rx.sos ? 'al' : 'rx'), el('div', { class: 's-main' }, el('div', { class: 'big' }, who(S.rx)), el('div', { class: 'dim' }, `Canal ${S.rx.ch} · ${S.channels[S.rx.ch - 1]?.titre || ''}`), el('p', { class: 'rxt' }, S.rx.text)), p ? soft('Accorder', 'Refuser') : soft('Reçu', 'Couper'));
@@ -68,7 +69,7 @@ function draw() {
     out.push(banner(pcOn() ? (p ? 'Renfort à accorder' : 'À L\'ÉCOUTE') : S.up ? 'Ordinateur non trouvé' : 'Recherche du réseau…', pcOn() ? (p ? 'rx' : '') : 'dead'),
       el('div', { class: 's-main' }, el('div', { class: 'chl' }, el('span', { class: 'n' }, S.ch), el('div', {}, el('b', {}, c.nom), el('small', {}, c.n >= 5 && c.titre !== c.nom ? `${c.titre} · ` : '', `${c.c} équipe${c.c > 1 ? 's' : ''}`))),
         pcOn() ? el('div', { class: 'lastm' }, last ? [el('b', {}, `${who(last)} · ${hm(last.t)}`), el('p', {}, last.text)] : el('p', { class: 'dim' }, 'Aucun message. Maintenez PARLER pour appeler.'))
-          : el('div', { class: 'lastm dim' }, `Ouvrez URGENCE 18 V3 sur l'ordinateur, puis « 📻 Téléphone » dans le panneau Radio. Code : ${prettyCode(S.code)}. Touche 0 : changer de code.`)),
+          : el('div', { class: 'lastm dim' }, S.via && !APP ? `Ce mode (${S.via === 'b' ? 'Bluetooth' : 'Wi-Fi sans Internet'}) a besoin de l'appli Android URGENCE 18 Radio. Touche 0 : changer de code.` : S.via ? `Mode ${S.via === 'b' ? 'Bluetooth : l\'ordinateur doit cliquer sur « Connecter un téléphone »' : `Wi-Fi sans Internet (ordinateur ${S.via.w})`}. Code : ${prettyCode(S.code)}. Touche 0 : changer de code.` : `Ouvrez URGENCE 18 V3 sur l'ordinateur, puis « 📻 Téléphone » dans le panneau Radio. Code : ${prettyCode(S.code)}. Touche 0 : changer de code.`)),
       p ? soft('Accorder', 'Refuser') : soft('Messages', 'Canaux'));
   }
   s.replaceChildren(...out);
@@ -85,7 +86,7 @@ async function powerOn() {
   S.on = S.booting = true; setVolume(volume()); ctx();
   try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch {} // débloque la voix (iPhone) pendant l'appui
   sound.boot(); vib(60); awake();
-  if (S.code) connect(S.code); // la liaison se fait pendant le démarrage
+  if (S.code) connect(S.code, S.via); // la liaison se fait pendant le démarrage
   bootEl = el('div', { class: 'white' }); draw(); await wait(420);
   const fill = el('i'), txt = el('small', {}, 'Démarrage…');
   bootEl = el('div', { class: 'boot' }, el('b', {}, 'URGENCE ', el('em', {}, '18')), el('div', { class: 'bar' }, fill), txt); draw();
@@ -110,10 +111,11 @@ holdButton($('#power'), 1000, () => (S.on ? powerOff() : powerOn()), (p) => { $(
 holdButton($('#sos'), 1000, () => { if (!S.on || S.booting) return; if (!pcOn()) { sound.deny(); return; } sound.sos(); vib([300, 100, 300, 100, 300]); S.link.send('sos', { ch: S.ch }); flash('APPEL D\'URGENCE', el('div', { class: 'big' }, 'Silence radio demandé à toutes les équipes'), 2600, 'al'); });
 
 // ---------- Liaison ----------
-function connect(code) {
+function connect(code, via = null) {
   if (S.link) { S.link.close(); S.link = null; }
-  S.code = code; S.pcAt = 0; LS.set('u18-radio-code', code);
-  S.link = new RadioLink({ role: 'tel', code, onMessage: receive, onState: (up) => { S.up = up; if (up) S.link.send('hello', { ch: S.ch }); if (!S.booting) draw(); } });
+  S.code = code; S.via = via; S.pcAt = 0; S.up = false; LS.set('u18-radio-code', code + viaTag(via));
+  try { window.U18Android?.setAddr(code + viaTag(via)); } catch {} // appli : en Wi-Fi sans Internet, passer par le Wi-Fi
+  S.link = makeLink({ role: 'tel', code, via, onError: (e) => { sound.deny(); flash('BLUETOOTH', [e, el('div', { class: 'dim' }, 'Allumez le Bluetooth, puis éteignez et rallumez la radio.')], 4000, 'al'); }, onMessage: receive, onState: (up) => { S.up = up; if (up) S.link.send('hello', { ch: S.ch }); if (!S.booting) draw(); } });
 }
 let wasOn = false;
 setInterval(() => {
@@ -261,6 +263,7 @@ function key(k) {
   vib(15);
   if (!S.code) { // saisie du code
     if (/^\d$/.test(k) && S.digits.length < 9) { S.digits += k; if (S.digits.length === 9) { if (validCode(S.digits)) connect(S.digits); else sound.deny(); S.digits = ''; } }
+    else if (k === 'softL' && APP) window.U18App?.scan();
     else if (k === 'softR' || k === 'no') S.digits = S.digits.slice(0, -1);
     draw(); return;
   }
@@ -287,7 +290,7 @@ function key(k) {
   else if (k === 'no') { cutSpeech(); home(); }
   else if (k === '#') { const m = S.log.filter((x) => hears(x) && !x.mine).at(-1); if (m) replay(m); else flash('HISTORIQUE', 'Aucun message à réécouter.'); }
   else if (k === '*') { S.lock = !S.lock; flash(S.lock ? 'CLAVIER VERROUILLÉ' : 'CLAVIER DÉVERROUILLÉ', S.lock ? 'Le bouton PARLER marche toujours.' : ''); }
-  else if (k === '0') { if (pcOn()) open('log'); else { S.link?.close(); S.link = null; S.code = null; S.up = false; LS.set('u18-radio-code', ''); draw(); } }
+  else if (k === '0') { if (pcOn()) open('log'); else { S.link?.close(); S.link = null; S.code = null; S.via = null; S.up = false; LS.set('u18-radio-code', ''); draw(); } }
   else if (/^[1-9]$/.test(k)) transmit(QUICK[+k - 1]);
 }
 for (const [k, l] of [...LABELS.map((x, i) => [String(i + 1), x]), ['*', 'Verrou'], ['0', 'Historique'], ['#', 'Réécouter']]) $('#keys').append(el('button', { dataset: { k }, 'aria-label': `Touche ${k} : ${l}` }, el('b', {}, k), el('small', {}, l)));
@@ -303,9 +306,8 @@ addEventListener('pagehide', () => S.link?.send('bye'));
 addEventListener('hashchange', readCode);
 navigator.getBattery?.().then((b) => { const f = () => { S.batt = b.level; }; f(); b.addEventListener('levelchange', f); }).catch(() => {});
 function readCode() {
-  const h = location.hash.slice(1).replace(/\D/g, '');
-  const c = validCode(h) ? h : LS.get('u18-radio-code');
-  if (validCode(c)) { if (S.on && c !== S.code) connect(c); else S.code = c; }
+  const a = parseAddr(decodeURIComponent(location.hash.slice(1))) || parseAddr(LS.get('u18-radio-code'));
+  if (a) { const same = a.code === S.code && viaTag(a.via) === viaTag(S.via); if (S.on && !same) connect(a.code, a.via); else if (!S.on) { S.code = a.code; S.via = a.via; LS.set('u18-radio-code', a.code + viaTag(a.via)); } }
   draw();
 }
 readCode();

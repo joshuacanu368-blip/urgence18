@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>URGENCE 18 Radio — l'appli Android de la radio</title>
+  <meta name="theme-color" content="#1b1d20">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="radio/icon-192.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0a1020; color: #e8ecf4; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    main { max-width: 520px; width: 100%; background: #121a2e; border: 1px solid #24304d; border-top: 4px solid #e03a3a; border-radius: 14px; padding: 26px 24px; }
+    .head { display: flex; align-items: center; gap: 14px; }
+    .head img { width: 64px; height: 64px; border-radius: 14px; }
+    h1 { font-size: 22px; margin: 0; letter-spacing: 1px; }
+    .sub { color: #9aa7c2; font-size: 14px; margin-top: 2px; }
+    .btn { display: block; width: 100%; text-align: center; background: #f0a020; color: #111; font-weight: 700; font-size: 18px; padding: 15px; border-radius: 10px; text-decoration: none; margin: 22px 0 8px; }
+    .btn.alt { background: #2b3a5c; color: #e8ecf4; margin-top: 10px; }
+    .muted { color: #9aa7c2; font-size: 14px; }
+    ol { padding-left: 22px; line-height: 1.6; }
+    .box { background: #0d1424; border: 1px solid #24304d; border-radius: 10px; padding: 12px 14px; margin-top: 16px; font-size: 14px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <img src="radio/icon-192.png" alt="">
+    <div><h1>URGENCE 18 Radio</h1><div class="sub">La radio portative du jeu, en appli Android (gratuite)</div></div>
+  </div>
+
+  <div id="android">
+    <a class="btn" id="dl" href="URGENCE18-Radio.apk" download>📲 Télécharger l'appli (<span id="size">—</span>)</a>
+    <p class="muted" id="ver">&nbsp;</p>
+    <a class="btn alt hidden" id="open" href="#">📻 J'ai installé l'appli : ouvrir la radio</a>
+    <h3>Installer</h3>
+    <ol>
+      <li>Touchez le bouton orange : le fichier <b>URGENCE18-Radio.apk</b> se télécharge.</li>
+      <li>Ouvrez-le (dans la notification ou dans « Téléchargements »).</li>
+      <li>Si Android demande l'autorisation d'installer des applis inconnues, touchez « Paramètres », activez « Autoriser cette source », puis revenez et touchez « Installer ».</li>
+      <li>Ouvrez l'appli, touchez la touche gauche « Scanner » de la radio et visez le QR code du jeu (panneau Radio → « 📻 Téléphone »).</li>
+    </ol>
+  </div>
+  <div id="other" class="box hidden">Cette appli est pour les téléphones Android. Sur iPhone, ouvrez simplement la radio dans Safari en scannant le QR code du jeu (mode « 🌐 Internet »).</div>
+
+  <div class="box">
+    <b>Ce que fait l'appli</b>
+    <ul class="muted" style="margin:6px 0 0;padding-left:18px">
+      <li>La même radio que dans le navigateur, avec le scan du QR code intégré.</li>
+      <li>Trois liaisons avec l'ordinateur : par Internet, par le Wi-Fi sans Internet (avec le petit programme « Radio sans Internet » sur l'ordinateur) ou par Bluetooth.</li>
+      <li>Aucune publicité, aucun compte, rien à payer. Jeu pédagogique et fictif : ne jamais l'utiliser pour de vraies urgences.</li>
+    </ul>
+  </div>
+</main>
+<script>
+  // Taille et version de l'appli, et bouton pour rouvrir la radio avec le code du QR code
+  fetch('radio-android.json?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (j) {
+    document.getElementById('size').textContent = j.size || '';
+    document.getElementById('ver').textContent = 'Version ' + j.versionName + (j.date ? ' · ' + j.date : '');
+  }).catch(function () {});
+  if (!/android/i.test(navigator.userAgent) && /iphone|ipad|ipod/i.test(navigator.userAgent)) { document.getElementById('android').classList.add('hidden'); document.getElementById('other').classList.remove('hidden'); }
+  var r = new URLSearchParams(location.search).get('r');
+  if (r && /^\d{9}(~(b|w[\d.]+))?$/.test(r)) {
+    var o = document.getElementById('open');
+    o.href = 'intent://radio?r=' + encodeURIComponent(r) + '#Intent;scheme=urgence18radio;package=fr.urgence18.radio;end';
+    o.classList.remove('hidden');
+  }
+</script>
+</body>
+</html>
