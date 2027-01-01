@@ -36,6 +36,32 @@ function transferResult(call, { crit, add, errors, forgotten, good, wait }) {
   };
 }
 
+// Appel rattaché à une affaire déjà ouverte (plusieurs appels pour le même événement)
+function linkedResult(call, { crit, add, errors, forgotten, good, wait }) {
+  const tpl = call.tpl, right = !!call.linkRight, main = call.linkedCall;
+  const keys = tpl.key || [];
+  const got = keys.filter((k) => call.revealed.has(k) || (k === 'where' && (call.location || main?.location)));
+  for (const k of keys.filter((x) => !got.includes(x))) forgotten.push(FACT_LABELS[k] || k);
+  add('lien', 'Rattaché à la bonne affaire', right ? 2 : 0, right ? `Même événement que l'affaire ${main?.num || ''}` : 'Appel sans rapport avec cette affaire');
+  add('interro', 'Informations recueillies', keys.length ? (2 * got.length) / keys.length : 2, `${got.length}/${keys.length} informations obtenues`);
+  let s5 = 1.4 - Math.min(0.6, call.counters.repeats * 0.15) - Math.min(0.6, call.counters.silences * 0.2);
+  if (call.counters.reassure) s5 += 0.3;
+  if (call.advice.has('help_coming')) s5 += 0.3; else forgotten.push('Annoncer à l\'appelant que les secours sont déjà en route');
+  add('comm', 'Communication', s5, `${call.counters.reassure} réassurance(s), ${call.counters.repeats} répétition(s)`);
+  const exp = tpl.advice?.expected || [], given = exp.filter((a) => call.advice.has(a));
+  for (const a of exp) if (!call.advice.has(a)) forgotten.push(`Conseil : ${ADVICE_LABELS[a]}`);
+  add('proc', 'Conseils à l\'appelant', exp.length ? (2 * given.length) / exp.length : 2, `${given.length}/${exp.length} conseils attendus donnés`);
+  for (const [id, label] of [['loc', 'Localisation'], ['moyens', 'Pas de moyens en double'], ['engage', 'Engagement'], ['suivi', 'Suivi'], ['events', 'Fiche commune']]) add(id, label, right ? 2 : 0, right ? 'Déjà pris en charge par l\'affaire principale' : 'Il fallait ouvrir une nouvelle affaire');
+  if (right) good.push(`Bon réflexe : appel rattaché à l'affaire ${main?.num || ''} (même événement), une seule fiche et pas de moyens en double.`);
+  else errors.push(`Cet appel ne concernait pas l'affaire ${main?.num || ''} : il fallait ouvrir une nouvelle affaire et engager des moyens.`);
+  const note = r1(crit.reduce((a, c) => a + c.score, 0));
+  return {
+    note, crit, errors, forgotten: [...new Set(forgotten)], good: [...new Set(good)], xp: Math.round(note * 10 * (1 + 0.25 * (tpl.difficulte - 1)) * 0.6),
+    duration: call.pickupAt ? ((call.endAt || Date.now()) - call.pickupAt) / 1000 : 0, total: (call.closedAt - call.firstRingAt) / 1000, engaged: [], bilan: call.bilanText || '',
+    titre: tpl.titre, scenario: tpl.id, difficulte: tpl.difficulte, domaine: 'Appel rattaché', domaineReel: tpl.domaine, adresse: call.loc.label, locMode: call.locMode,
+    profil: call.caller.profileLabel, eventsFired: 0, cpr: false, waitPickup: wait, engageDelay: null, locError: null, linked: main?.num || null, reduced: true,
+  };
+}
 export function evaluate(call) {
   const tpl = call.tpl;
   const crit = [];
@@ -49,6 +75,7 @@ export function evaluate(call) {
   if (wait <= 8) good.push(`Décroché rapide (${Math.round(wait)} s).`);
   add('decroche', 'Rapidité de décroché', s1, wait < Infinity ? `${Math.round(wait)} s d'attente` : 'Appel non décroché');
   if (call.transferred) return transferResult(call, { crit, add, errors, forgotten, good, wait });
+  if (call.linkedTo) return linkedResult(call, { crit, add, errors, forgotten, good, wait });
 
   // 2. Interrogatoire
   const keys = tpl.key || [];
@@ -117,6 +144,8 @@ export function evaluate(call) {
   const far = call.engageLog.filter((e) => e.dist > e.bestDist * 1.6 + 1500);
   if (far.length) { s6 -= Math.min(0.6, far.length * 0.2); errors.push(`${far.length} moyen(s) engagé(s) alors qu'un véhicule du même type était plus proche.`); }
   if (covered === reqTotal && !far.length && mine.length <= allowed && !call.renforts.some((r) => r.reason === 'manque')) good.push('Moyens adaptés et les plus proches.');
+  // appel en doublon d'une affaire déjà ouverte, traité comme une nouvelle affaire
+  if (call.dupOf) { s6 -= call.engaged.length ? 1.2 : 0.6; errors.push(`Cet appel concernait la même affaire qu'un appel précédent : il fallait le rattacher (bouton « 🔗 Rattacher »)${call.engaged.length ? ' au lieu d\'engager de nouveaux moyens' : ''}.`); }
   add('moyens', 'Choix des moyens', s6, `Engagés : ${call.engaged.join(', ') || 'aucun'}`);
 
   // 7. Rapidité d'engagement
@@ -170,6 +199,9 @@ export function evaluate(call) {
   for (const a of exp) if (!call.advice.has(a)) forgotten.push(`Conseil : ${ADVICE_LABELS[a]}`);
   for (const a of tpl.advice?.good || []) if (call.advice.has(a)) good.push(`Conseil donné : ${ADVICE_LABELS[a]}.`);
   let s10 = exp.length ? (1.2 * given.length) / exp.length : 1.2;
+  // gestes : l'appelant demandait comment faire
+  for (const [a, st] of Object.entries(call.gestures || {})) if (st.state === 'asking') { s10 -= 0.3; errors.push(`L'appelant ne savait pas faire « ${ADVICE_LABELS[a]} » : il fallait lui expliquer le geste pas à pas.`); }
+  if (call.counters.guided) good.push(`Geste expliqué pas à pas à l'appelant, qui a pu le faire (${call.counters.guided}).`);
   if (call.location?.beforeEngage) s10 += 0.2;
   if (call.flags.addressConfirmed) { s10 += 0.2; good.push('Adresse relue et confirmée avec l\'appelant.'); } else forgotten.push('Relire l\'adresse à l\'appelant pour confirmation');
   if (call.revealed.has('callback') || call.ticket.tel) s10 += 0.2;

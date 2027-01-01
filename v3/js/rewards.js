@@ -241,7 +241,17 @@ export function printDiploma(r) {
     <div class="sign"><span>Le chef de salle</span><span>Le directeur du centre</span></div>
     <p class="small" style="margin-top:30px">Document de jeu, sans valeur officielle.</p>`);
 }
-export async function monthReport(offset = 0) {
+// Tous les grades déjà atteints ont leur diplôme (même ceux obtenus avant l'enregistrement des dates)
+export const diplomasOwned = () => P.GRADES.map((g, i) => i).filter((i) => i <= P.rank());
+export function printAllDiplomas() {
+  const p = state();
+  const one = (r) => { const g = P.GRADES[r]; return `<div class="small">URGENCE 18 · Centre de traitement de l'alerte (fictif)</div>
+    <h1>DIPLÔME</h1><h2>de ${esc(g.nom)}</h2><p>Il est attesté que</p><div class="name">${esc(p.name)}</div>
+    <p>matricule <b>${esc(account?.matricule || '—')}</b>, a obtenu le grade de <b>${esc(g.nom)}</b><br>le ${fdate(p.diplomas[r] || Date.now())}.</p>
+    <p class="small">${esc(RESP[r] || '')}</p><div class="sign"><span>Le chef de salle</span><span>Le directeur du centre</span></div>
+    <p class="small" style="margin-top:30px">Document de jeu, sans valeur officielle.</p>`; };
+  printDoc('Mes diplômes', diplomasOwned().map(one).join('<div style="page-break-after:always"></div>'));
+}export async function monthReport(offset = 0) {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - offset);
   const key = d.toLocaleDateString('sv-SE').slice(0, 7);
   const ms = (await P.listMissions()).filter((m) => new Date(m.date).toLocaleDateString('sv-SE').slice(0, 7) === key);
@@ -375,8 +385,17 @@ export function showRewards() {
           el('span', { class: 'rare-ico' }, p.rare[s.id] ? s.emoji : '❔'), el('b', {}, p.rare[s.id] ? s.titre : '???'),
           el('small', { class: 'muted' }, p.rare[s.id] ? `Trouvé le ${new Date(p.rare[s.id]).toLocaleDateString('fr-FR')}` : 'Pas encore trouvé')))),
         el('p', { class: 'muted small' }, 'Ils tombent au hasard en garde, et sont toujours jouables dans « Missions → Appels insolites ».')),
-      section('📜 Diplômes et rapports',
-        el('div', { class: 'docs' }, ...P.GRADES.map((g, i) => (p.diplomas[i] ? el('button', { class: 'btn sm', onclick: () => printDiploma(i) }, `🎓 ${g.nom}`) : null))),
+      section(`📜 Mes diplômes (${diplomasOwned().length}/${P.GRADES.length + (p.titles?.gardien ? 1 : 0)})`,
+        el('p', { class: 'muted small' }, 'Tous les diplômes que vous avez obtenus. Cliquez sur « Réimprimer » pour les imprimer à nouveau (ou les enregistrer en PDF).'),
+        el('div', { class: 'dip-list' }, ...P.GRADES.map((g, i) => {
+          const got = i <= P.rank();
+          return el('div', { class: `dip ${got ? 'got' : ''}` }, el('span', { class: 'dip-ico' }, got ? '🎓' : '🔒'),
+            el('div', {}, el('b', {}, g.nom), el('small', { class: 'muted' }, got ? (p.diplomas[i] ? `Obtenu le ${fdate(p.diplomas[i])}` : 'Obtenu') : 'Pas encore obtenu : réussissez l\'examen de grade')),
+            got ? el('button', { class: 'btn sm', onclick: () => printDiploma(i) }, '🖨 Réimprimer') : null);
+        }),
+        p.titles?.gardien ? el('div', { class: 'dip got' }, el('span', { class: 'dip-ico' }, '🏅'), el('div', {}, el('b', {}, 'Diplôme d\'honneur — un an de garde'), el('small', { class: 'muted' }, `Obtenu le ${fdate(p.titles.gardien)}`)),
+          el('button', { class: 'btn sm', onclick: printLoyalty }, '🖨 Réimprimer')) : null),
+        diplomasOwned().length > 1 ? el('div', { class: 'docs' }, el('button', { class: 'btn sm', onclick: printAllDiplomas }, '🖨 Imprimer tous mes diplômes')) : null,
         el('div', { class: 'docs' }, el('button', { class: 'btn sm', onclick: () => printMonthReport(0) }, '📄 Rapport de ce mois'), el('button', { class: 'btn sm', onclick: () => printMonthReport(1) }, '📄 Rapport du mois dernier')))));
   ui.showModal(content);
 }

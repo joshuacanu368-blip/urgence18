@@ -4,7 +4,7 @@ import { SCENARIOS, byId } from './data/scenarios.js';
 import { makeCaller, randomName } from './data/people.js';
 import { currentSeason } from './data/scenarios-extra.js';
 import { buildFleet, scenarioPostes, requiredFor, servicesOfKey, SERVICES, VEHICLE_TYPES, posteServices } from './data/stations.js';
-import { answer, spontaneous, introLine } from './dialogue.js';
+import { answer, spontaneous, introLine, gestureProgress, GESTES } from './dialogue.js';
 import { rephrase } from './ai.js';
 import { COMMUNES, NEIGHBORS, randomAddress } from './location.js';
 import { speak, stopSpeaking, voiceState } from './voice.js';
@@ -102,6 +102,7 @@ function withVariant(base) {
 }
 
 async function chooseLocation(tpl, opts = {}) {
+  if (opts.loc) return { ...opts.loc }; // appel en doublon : même endroit que l'affaire principale
   try {
     const commune = opts.commune || tpl.commune;
     if (commune) return await randomAddress({ commune, type: tpl.lieu === 'rue' ? 'street' : 'housenumber' });
@@ -149,10 +150,10 @@ export async function newCall(opts = {}) {
   const { tpl, vid } = withVariant(opts.tplId ? byId[opts.tplId] : pickTemplate());
   rememberMission(tpl, vid);
   const caller = makeCaller(pick(tpl.profils));
-  const v = tpl.setup ? tpl.setup() : {};
+  const v = { ...(tpl.setup ? tpl.setup() : {}), ...(opts.v || {}) }; // doublon : même situation (commerce, étage, victime…) que l'affaire principale
   if (v.self) { const g = caller.gender; Object.assign(v, { g, il: g === 'f' ? 'elle' : 'il', Il: g === 'f' ? 'Elle' : 'Il', le: g === 'f' ? 'la' : 'le', e: g === 'f' ? 'e' : '' }); }
   v.il ||= 'il'; v.Il ||= 'Il'; v.le ||= 'le'; v.e ??= '';
-  v.victimeNom = randomName(v.g || 'm');
+  v.victimeNom ||= randomName(v.g || 'm');
   v.ce = caller.gender === 'f' ? 'e' : '';
   let loc = await chooseLocation(tpl, opts);
   if (!loc) { bus.emit('notify', { kind: 'err', text: 'Impossible de générer un lieu (répertoire d\'adresses vide ?)' }); return null; }
@@ -167,7 +168,7 @@ export async function newCall(opts = {}) {
     events: (tpl.events || []).map((e) => ({ ...e, roll: e.chanceOf == null || Math.random() < e.chanceOf })), activeEvents: [],
     ticket: newTicket(), location: null, engaged: [], engageAt: null, engageLog: [], renforts: [], radioIds: [],
     phase: 'appel', lastOperatorAt: 0, lastCallerAt: 0, mode: G.mode, notes: [],
-    poste: G.poste, informed: new Set(), autoEngaged: [], parentId: opts.parentId || null,
+    poste: G.poste, informed: new Set(), autoEngaged: [], parentId: opts.parentId || null, dupOf: opts.dupOf || null,
   };
   call.hasType = (t) => call.engaged.some((id) => fleet.vehicle(id)?.type === t);
   if (tpl.flagsInit) Object.assign(call.flags, tpl.flagsInit);
@@ -230,7 +231,7 @@ export function pickup(id) {
   beep.pickup();
   addLine(call, 'sys', `Communication établie avec le ${call.caller.phone}.`);
   const greet = { 112: '112, bonjour, quelle est votre urgence ?', 18: 'Sapeurs-pompiers, bonjour.', 17: 'Police secours, bonjour.', 15: 'SAMU, bonjour.' }[call.poste] || 'Sapeurs-pompiers, bonjour.';
-  scheduleWave(call);
+  scheduleWave(call); scheduleDoublons(call);
   addLine(call, 'op', greet);
   call.lastOperatorAt = Date.now();
   setTimeout(() => {
@@ -277,16 +278,50 @@ export function hangup(id) {
   addLine(call, 'sys', `Fin de communication (durée ${Math.round((call.endAt - call.pickupAt) / 1000)} s).`);
   makeBilan(call); // bilan enregistré automatiquement
   bus.emit('call:update', call);
+  if (call.linkedTo) { close(call, 'rattaché'); return; } // appel rattaché : l'affaire principale continue
   maybeFinish(call);
 }
 
+// ------------------------------------------------------------------
+// Appels en doublon (prise d'otages, feu d'immeuble, accident…) : d'autres personnes appellent pour le même
+// événement. On les rattache à l'affaire déjà ouverte : une seule fiche, pas de nouveaux moyens.
+// ------------------------------------------------------------------
+function scheduleDoublons(call) {
+  if (call.dupOf || call.doublonsScheduled || !call.tpl.doublons) return;
+  call.doublonsScheduled = true;
+  for (const d of call.tpl.doublons) {
+    if (Math.random() > (d.chance ?? 1)) continue;
+    // ils appellent pendant qu'on est déjà en ligne : plusieurs appels en même temps
+    setTimeout(() => { if (G.mode && !call.closedAt) newCall({ tplId: d.tpl, loc: call.loc, v: call.v, dupOf: call.id, parentId: call.id }); }, d.after * 1000);
+  }
+}
+const rootOf = (c) => c.dupOf || c.id;
+export const linkTargets = (call) => (call ? G.calls.filter((c) => c.id !== call.id && !c.closedAt && !c.linkedTo && c.pickupAt) : []);
+export const canLink = (call) => !!call && !call.closedAt && !call.linkedTo && !!call.pickupAt && !call.engaged.length && linkTargets(call).length > 0;
+export function linkCall(id, toId) {
+  const call = callById(id), main = callById(toId);
+  if (!canLink(call) || !main || !linkTargets(call).includes(main)) return false;
+  call.linkedTo = main.id; call.linkedCall = main;
+  call.linkRight = !!call.dupOf && call.dupOf === rootOf(main);
+  // une seule fiche : ce que l'on note pendant cet appel complète la fiche de l'affaire
+  const mine = call.ticket;
+  call.ticket = main.ticket;
+  if (mine.nom && !main.ticket.infos?.includes(mine.nom)) main.ticket.infos = `${main.ticket.infos ? main.ticket.infos + '\n' : ''}Autre appelant : ${mine.nom} (${call.caller.phone})`;
+  (main.linked ||= []).push(call.id);
+  addLine(call, 'sys', `🔗 Appel rattaché à l'affaire ${main.num} : vous complétez la même fiche, inutile d'engager d'autres moyens.`);
+  addLine(main, 'sys', `🔗 Un autre appel (${call.caller.phone}) a été rattaché à cette affaire.`);
+  bus.emit('notify', { kind: 'ok', text: `Appel ${call.num} rattaché à l'affaire ${main.num}.` });
+  bus.emit('call:update', call); bus.emit('call:update', main);
+  if (['ended', 'missed'].includes(call.status)) close(call, 'rattaché');
+  return true;
+}
 // ------------------------------------------------------------------
 // Transférer l'appel (postes 15, 17, 18) : l'appel n'est pas pour nous, on le passe au bon centre
 // au lieu de remplir la fiche. Bien noté si c'était le bon centre, pénalisé si l'appel était pour nous.
 // ------------------------------------------------------------------
 const POSTE_OF = { pompiers: '18', police: '17', samu: '15' };
 export const transferTargets = (call) => (call && call.poste && call.poste !== '112' ? ['18', '17', '15'].filter((p) => p !== call.poste) : []);
-export const canTransfer = (call) => !!call && !call.closedAt && ['active', 'hold'].includes(call.status) && transferTargets(call).length > 0;
+export const canTransfer = (call) => !!call && !call.closedAt && !call.linkedTo && ['active', 'hold'].includes(call.status) && transferTargets(call).length > 0;
 export function transferRight(call, to) { const p = scenarioPostes(call.tpl); return p.includes(to) && !p.includes(call.poste); }
 export function transfer(id, to) {
   const call = callById(id);
@@ -376,6 +411,25 @@ function callerSays(call, raw, { evt = false, emotion = {} } = {}) {
 const isSpeaking = (call) => voiceState.ttsEnabled && Date.now() < (call.speakUntil || 0);
 bus.on('tts:end', () => { const c = activeCall(); if (c) c.speakUntil = 0; });
 
+// Geste en cours : quelques secondes plus tard, l'appelant dit où il en est (« je masse toujours… je continue ? »)
+const quietLine = (call) => call.status === 'active' && G.activeId === call.id && !call.closedAt && Date.now() - (call.lastOperatorAt || 0) > 4000 && !isSpeaking(call);
+function scheduleGesture(call, a, n) {
+  const wait = (a === 'cpr' ? 22000 : 15000) + randInt(0, 6000);
+  setTimeout(() => {
+    if (call.closedAt || call.status !== 'active' || call.onSceneAt) return;
+    if (!quietLine(call)) { if (n < 6) scheduleGesture(call, a, n); return; } // on attend un moment calme
+    const line = gestureProgress(call, a, n);
+    if (!line) return;
+    callerSays(call, line, { emotion: { stressed: a === 'cpr' } });
+    scheduleGesture(call, a, n + 1);
+  }, wait);
+}
+// Il attend toujours qu'on lui explique comment faire
+function remindHowto(call, a) {
+  if (call.gestures?.[a]?.state !== 'asking' || call.closedAt || call.status !== 'active') return;
+  if (!quietLine(call)) { setTimeout(() => remindHowto(call, a), 5000); return; }
+  callerSays(call, pick([`Vous pouvez m'expliquer comment faire ? Je sais pas faire…`, `Dites-moi comment je fais, s'il vous plaît !`, `Allô ? Je fais comment, concrètement ?`]), { emotion: { annoyed: true } });
+}
 // Message de l'opérateur -> réponse de l'appelant
 export async function operatorSays(text) {
   const call = activeCall();
@@ -393,6 +447,8 @@ export async function operatorSays(text) {
   // l'appelant panique trop pour répondre : on explique pourquoi (une fois par appel)
   if ((call.counters.panicBlocks || 0) > panicBefore && !call.flags.panicHint) { call.flags.panicHint = true; setTimeout(() => addLine(call, 'sys', '💡 L\'appelant panique trop pour répondre : rassurez-le d\'abord (« Calmez-vous, je suis là, les secours arrivent ») puis reposez votre question.'), 1800); }
   for (const k of res.revealedNow) bus.emit('call:fact', { call, key: k });
+  for (const a of res.gestures || []) scheduleGesture(call, a, 0);
+  for (const [a, st] of Object.entries(call.gestures || {})) if (st.state === 'asking' && !st.reminder) { st.reminder = true; setTimeout(() => remindHowto(call, a), 20000); }
   bus.emit('call:typing', { call, on: true });
   const started = Date.now();
   let reply = res.text;

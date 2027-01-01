@@ -4,7 +4,7 @@ import { QUALIF, GRAVITE, SHORTCUTS, BASE_MOYENS } from './data/qualif.js';
 import { posteServices, serviceOf, SERVICES } from './data/stations.js';
 import { ADVICE_LABELS } from './dialogue.js';
 
-let current = null;
+let current = null, lastLinked = null;
 
 // Moyens proposés à partir de la fiche (motif + raccourcis)
 // (seulement ce que le poste engage lui-même ; le reste est demandé au service partenaire)
@@ -81,8 +81,12 @@ export function renderTicket(call) {
     box.querySelectorAll('input, select, textarea, button').forEach((x) => { x.disabled = true; });
     return;
   }
+  // Appel rattaché à une affaire : on complète la fiche de cette affaire (une seule fiche pour tous les appels)
+  if (call.linkedCall) { lastLinked = call; call = call.linkedCall; } else if (lastLinked?.linkedCall !== call || lastLinked.closedAt) lastLinked = null;
   current = call;
   $('#ticketNum').textContent = `N° ${call.num}`;
+  if (lastLinked) box.append(el('div', { class: 'fiche-linked' }, `🔗 Appel du ${lastLinked.caller.phone} rattaché à cette affaire : vous complétez la même fiche.`));
+  else if (call.linked?.length) box.append(el('div', { class: 'fiche-linked' }, `🔗 ${call.linked.length + 1} appels pour cette affaire (fiche commune).`));
   // Le type de fiche (pompiers, police ou secours médical) suit tout seul la nature choisie : plus besoin de le choisir
   call.ticket.ficheType = ficheTypeFor(call.ticket, call.poste);
   box.append(statusStrip(call), typeBar(call), ...sections(call), transmission(call));

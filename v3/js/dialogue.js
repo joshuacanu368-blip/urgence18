@@ -192,6 +192,62 @@ const ADVICE_ACK = {
   no_confront: ['D\'accord, je fais rien.', 'Oui, oui, je bouge pas.', 'D\'accord, je les laisse.'],
 };
 
+// ------------------------------------------------------------------
+// Gestes guidés (V3) : l'appelant fait le geste et dit qu'il le fait… ou il ne sait pas comment faire
+// et demande des explications. Tant qu'on ne lui a pas expliqué, le geste n'est pas fait.
+// ------------------------------------------------------------------
+export const GESTES = {
+  cpr: {
+    howto: ['Un massage ? Mais je sais pas faire ! Comment je fais ?', 'J\'appuie où ? Je sais pas comment on fait, dites-moi !', 'Je… j\'ai jamais fait ça… je fais comment ?'],
+    guide: /(milieu de la poitrine|centre de la poitrine|sternum|mains? l'une sur l'autre|talon de la main|bras tendus|enfonce\w*|appuyez (fort|bien)|comptez|compter|rythme|5 (a 6 )?cm|100|120|fort et vite|allonge\w* sur le dos|sur le dos)/,
+    done: ['D\'accord… les mains au milieu de la poitrine, bras tendus… j\'appuie fort… un, deux, trois, quatre…', 'OK… comme ça… j\'appuie, je compte… un, deux, trois…'],
+    progress: ['… vingt-huit, vingt-neuf, trente… Je continue ? Il ne se passe rien !', 'Je masse toujours… je commence à fatiguer… je continue ?', 'J\'appuie fort, je compte… ils arrivent quand ?'], repeat: 3,
+  },
+  pls: {
+    howto: ['Sur le côté ? Mais je {le} tourne comment ?', 'La PLS… je sais plus comment on fait, vous pouvez m\'expliquer ?'],
+    guide: /(bras|genou|jambe|main (sous|contre) (sa|la) joue|tirez|faites (le|la) rouler|tournez (le|la) vers vous|tete (en arriere|basculee)|bouche (vers le sol|ouverte)|sur le cote)/,
+    done: ['D\'accord… le bras… la jambe pliée… je {le} tourne vers moi… voilà, {il} est sur le côté.'],
+    progress: ['Voilà, {il} est sur le côté. {Il} respire toujours, je crois.', '{Il} est bien sur le côté… qu\'est-ce que je fais maintenant ?'],
+  },
+  compress: {
+    howto: ['J\'appuie avec quoi ? Et où exactement ?', 'Comment je fais pour arrêter le sang ? J\'ai rien ici !'],
+    guide: /(linge|serviette|tissu|torchon|t shirt|vetement|main|appuyez|fort|directement sur|plaie|ne relachez)/,
+    done: ['D\'accord, je mets une serviette et j\'appuie fort dessus… voilà.'],
+    progress: ['J\'appuie toujours… ça saigne un peu moins, je crois.', 'J\'appuie fort, la serviette est pleine de sang… je continue ?'],
+  },
+  breath_check: {
+    howto: ['Comment je vois s\'il respire ? Je fais comment ?'],
+    guide: /(joue|oreille|bouche|ventre|poitrine|souleve|regardez|ecoutez|sentez|souffle|10 secondes|dix secondes)/,
+    done: ['D\'accord… je me penche… je regarde son ventre…'],
+  },
+  position: {
+    howto: ['Je l\'installe comment ? Assis ou allongé ?'],
+    guide: /(assis|assise|allong|sur le dos|demi|jambes|coussin|adoss|contre le mur)/,
+    done: ['D\'accord, je l\'installe comme vous dites… voilà.'],
+    progress: ['{Il} est installé{e}, {il} a l\'air un peu mieux comme ça.'],
+  },
+  cool: {
+    howto: ['Sous l\'eau ? Combien de temps ? Chaude ou froide ?'],
+    guide: /(froide|fraiche|tiede|minutes?|longtemps|robinet|douche|\d+)/,
+    done: ['D\'accord, sous l\'eau fraîche… je laisse couler.'],
+    progress: ['Ça coule toujours sous l\'eau fraîche, ça a l\'air de {le} soulager.'],
+  },
+  lid: {
+    howto: ['Un couvercle ? Mais si je m\'approche ça brûle ! Je fais comment ?'],
+    guide: /(couvercle|torchon|glissez|pose\w*|eteignez|coupez|plaque|gaz|ne soulevez pas)/,
+    done: ['D\'accord… je coupe la plaque… je pose le couvercle… voilà, ça a l\'air de s\'étouffer.'],
+  },
+};
+// L'appelant demande plus souvent comment faire s'il panique, s'il est âgé ou confus
+const howtoChance = (c, a) => c.howtoChance ?? Math.min(0.8, ({ panique: 0.5, agee: 0.5, confus: 0.55, ado: 0.45, calme: 0.15 }[c.caller?.profile] ?? 0.3) + (a === 'cpr' ? 0.15 : 0));
+// Nouvelle nouvelle du geste en cours (dite par l'appelant quelques secondes plus tard)
+export function gestureProgress(c, a, n = 0) {
+  const g = GESTES[a], st = c.gestures?.[a];
+  if (!g?.progress || st?.state !== 'doing' || n >= (g.repeat || 1)) return null;
+  if (a === 'cpr' && !c.flags?.arret) return null;
+  return stylize(cap(fill(g.progress[Math.min(n, g.progress.length - 1)] ?? pick(g.progress), c.v)), c.caller, c.stress);
+}
+
 // La question parle d'une chose que l'appelant connaît déjà (« il transpire ? » alors qu'il a dit « il est pâle et il transpire ») :
 // on cherche les mots importants de la question dans ce qu'il sait, et il répond avec cette information.
 const STOP = new Set(['est', 'elle', 'vous', 'votre', 'quelque', 'chose', 'maintenant', 'encore', 'toujours', 'personne', 'monsieur', 'madame', 'combien', 'comment', 'quand', 'pourquoi', 'quoi', 'avez', 'etes', 'sont', 'fait', 'faire', 'dire', 'pouvez', 'savez', 'cette', 'dans', 'avec', 'pour', 'plus', 'tout', 'tres', 'bien', 'alors', 'est-ce', 'quel', 'quelle']);
@@ -518,21 +574,40 @@ export function answer(c, text) {
   if (intents.social.includes('end')) { c.flags.byeSaid = true; parts.push(pick(['D\'accord, merci beaucoup.', 'Merci, au revoir.', 'Merci… faites vite s\'il vous plaît.'])); }
 
   // Conseils de l'opérateur
-  const acks = [];
+  const acks = [], gestures = [], howLines = []; // howLines : « comment je fais ? », « voilà, je le fais » (jamais résumés)
+  c.gestures ||= {};
+  const said = ' ' + elide(norm(text)) + ' ';
+  // le geste est vraiment fait : l'événement en attente est résolu, le massage a commencé…
+  const doGesture = (a) => {
+    for (const ev of c.activeEvents) if (!ev.handled && ev.need?.includes(a)) { ev.handled = true; ev.handledAt = Date.now(); c.stress = clamp(c.stress - 10, 5, 100); }
+    if (a === 'cpr' && c.flags.arret) c.flags.cprStarted = true;
+  };
+  // il avait demandé comment faire : on lui explique -> il le fait et le dit
+  for (const [a, st] of Object.entries(c.gestures)) {
+    if (st.state !== 'asking') continue;
+    if (GESTES[a].guide.test(said)) { st.state = 'doing'; st.at = Date.now(); doGesture(a); gestures.push(a); howLines.push(fill(pick(GESTES[a].done), c.v)); c.counters.guided = (c.counters.guided || 0) + 1; }
+    else if (intents.advice.includes(a)) howLines.push(pick(['Mais comment ? Expliquez-moi, je sais pas faire !', 'Oui mais je fais comment ? Dites-moi étape par étape !']));
+  }
   for (const a of intents.advice) {
+    if (a === 'compress' && (intents.advice.includes('cpr') || c.gestures.cpr)) continue; // « appuyez fort » pendant le massage : ce n'est pas une compression de plaie
     const already = c.advice.has(a);
     c.advice.add(a);
     for (const eq of ADVICE_EQUIV[a] || []) c.advice.add(eq);
     c.adviceTimes[a] ||= Date.now();
-    // événement en attente résolu ?
-    for (const ev of c.activeEvents) if (!ev.handled && ev.need?.includes(a)) { ev.handled = true; ev.handledAt = Date.now(); c.stress = clamp(c.stress - 10, 5, 100); }
-    if (a === 'cpr' && c.flags.arret) c.flags.cprStarted = true;
+    if (c.gestures[a]) { if (c.gestures[a].state === 'doing' && chance(0.3)) acks.push(pick(['Oui, c\'est ce que je fais.', 'Je le fais, je le fais !'])); continue; }
+    if (GESTES[a]) {
+      // il ne sait pas faire (sauf si on vient de lui expliquer en détail dans la même phrase)
+      if (!GESTES[a].guide.test(said.replace(ADVICE.find(([id]) => id === a)[1], ' ')) && chance(howtoChance(c, a))) { c.gestures[a] = { state: 'asking', at: Date.now() }; howLines.push(fill(pick(GESTES[a].howto), c.v)); c.stress = clamp(c.stress + 5, 0, 100); continue; }
+      c.gestures[a] = { state: 'doing', at: Date.now() }; gestures.push(a);
+    }
+    doGesture(a);
     if (!already || chance(0.3)) acks.push(fill(pick(ADVICE_ACK[a] || ['D\'accord.']), c.v));
     if (['help_coming', 'stay_line', 'calm_talk'].includes(a)) c.stress = clamp(c.stress - 8, 5, 100);
   }
   // plusieurs consignes d'un coup : réponse naturelle et courte
   if (acks.length > 2) parts.push(pick(['D\'accord, je fais tout ça.', 'OK… d\'accord, je m\'en occupe.', 'Oui, oui, d\'accord, je fais ce que vous dites.']));
   else parts.push(...acks);
+  parts.push(...howLines);
 
   // Relecture d'adresse
   const rb = checkReadback(text, c);
@@ -600,7 +675,7 @@ export function answer(c, text) {
   // soulagement : on vient de le rassurer / de lui annoncer les secours alors qu'il était tendu
   if (!emotion.annoyed && stressBefore > 50 && c.stress <= stressBefore - 8) emotion.relieved = true;
   if (intents.social.includes('reassure')) c.annoyance = Math.max(0, c.annoyance - 10);
-  return { text: out, intents, revealedNow, firstTurn, emotion };
+  return { text: out, intents, revealedNow, firstTurn, emotion, gestures };
 }
 
 // Réplique spontanée (événement dynamique, silence…)

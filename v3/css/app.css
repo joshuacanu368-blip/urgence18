@@ -732,3 +732,8 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 /* transfert d'appel vers un autre centre (postes 15, 17, 18) */
 .cb-actions:has(.cb-transfer:not(.hidden)) { flex-wrap: wrap !important; }
 .cb-transfer { display: flex; gap: 4px; flex: 1 1 100%; order: 10; } .cb-transfer .btn { flex: 1 1 0; }
+.cb-actions:has(#cbLink:not(.hidden)) { flex-wrap: wrap !important; }
+.fiche-linked { margin: 4px 0; padding: 6px 8px; border-left: 3px solid var(--amber); background: rgba(255,180,0,.08); font-size: 13px; }
+/* diplômes (récompenses) */
+.dip-list { display: grid; gap: 4px; margin: 6px 0; } .dip { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; opacity: .55; }
+.dip.got { opacity: 1; } .dip-ico { font-size: 20px; text-align: center; } .dip small { display: block; }

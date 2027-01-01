@@ -21,6 +21,7 @@
     <div class="brand"><span class="logo">18</span><div><b>URGENCE 18 <span class="v3-tag">V3</span></b><small id="cityLabel">CTA-CODIS · ma ville</small></div></div>
     <div class="top-mid">
       <span id="posteBadge" class="badge poste">POSTE 112</span>
+      <button class="btn sm ghost" id="btnChangePoste" title="Revenir à l'écran du début pour choisir un autre poste (112, 18, 17, 15) ou un autre mode">🔄 Changer de poste</button>
       <span id="modeBadge" class="badge">—</span>
       <span id="clock" class="clock">--:--:--</span>
       <span id="seasonBadge" class="badge season" title="Saison : les appels de saison arrivent plus souvent">—</span>
@@ -72,6 +73,7 @@
             <button class="btn hidden" id="btnJoker" title="Joker conseil : le chef vous souffle une question importante">💡 Joker</button>
             <button class="btn hidden" id="btnExpress" title="Renfort express : les engins engagés sur cet appel partent tout de suite">🚒 Express</button>
             <button class="btn hidden" id="btnRecall" title="Rappeler le requérant (l'appel en cours est mis en attente)">📞 Rappeler</button>
+            <span id="cbLink" class="cb-transfer hidden" title="Cet appel parle d'un événement déjà en cours ? Rattachez-le à cette affaire : une seule fiche, pas de moyens en double"></span>
             <span id="cbTransfer" class="cb-transfer hidden" title="L'appel n'est pas pour votre centre ? Transférez-le au bon service au lieu de remplir la fiche"></span>
             <button class="btn danger" id="btnHangup">Raccrocher</button>
           </div>

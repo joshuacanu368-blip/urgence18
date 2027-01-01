@@ -1,6 +1,6 @@
 // URGENCE 18 — interface : relie téléphonie, conversation, voix, localisation, carte, moyens, radio, notation.
 import { $, $$, el, esc, bus, fmtDuration, fmtTime, fmtDate, fmtDist, haversine, toast, sim, api } from './util.js';
-import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack, transfer, canTransfer, transferTargets } from './game.js';
+import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hangup, select, operatorSays, tick, confirmLocation, engage, close, startMode, informService, locateCaller, addLine, ringState, muteRing, setPace, callNow, CALL_PACE, pickFresh, callBack, cancelCallBack, canCallBack, transfer, canTransfer, transferTargets, linkCall, canLink, linkTargets } from './game.js';
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account, renewCode, ensureCode, showCode } from './auth.js';
@@ -270,7 +270,7 @@ function renderCalls() {
     box.append(el('div', { class: `call ${state} ${c.id === G.activeId ? 'sel' : ''}`, dataset: { id: c.id }, onclick: () => { select(c.id); } },
       el('span', { class: 'num' }, c.line ? el('span', { class: 'line' }, `L${c.line}`) : null, c.caller.phone), el('span', { class: 'st' }, c.closedAt ? 'CLÔTURÉ' : ST_LABEL[c.status]),
       el('div', { class: 'meta' }, el('span', {}, `${who} · ${c.num}`), el('span', { class: 'timer' }, callTimerText(c))),
-      el('div', { class: 'meta' }, el('span', {}, c.ticket.motif || (c.pickupAt ? c.phase : '—')), el('span', {}, c.engaged.length ? `${c.engaged.length} engin${c.engaged.length > 1 ? 's' : ''}` : '')),
+      el('div', { class: 'meta' }, el('span', {}, c.ticket.motif || (c.pickupAt ? c.phase : '—')), el('span', {}, c.linkedCall ? `🔗 affaire ${c.linkedCall.num.slice(-3)}` : c.linked?.length ? `🔗 ${c.linked.length + 1} appels` : c.engaged.length ? `${c.engaged.length} engin${c.engaged.length > 1 ? 's' : ''}` : '')),
       btns.childNodes.length ? btns : null));
   }
 }
@@ -288,6 +288,14 @@ function renderCallerBar() {
   $('#btnHangup').disabled = !['active', 'hold', 'calling'].includes(c.status);
   $('#btnHangup').textContent = c.status === 'calling' ? 'Annuler le rappel' : 'Raccrocher';
   $('#btnRecall').classList.toggle('hidden', !canCallBack(c));
+  // plusieurs appels pour le même événement : on rattache celui-ci à l'affaire déjà ouverte
+  const lkBox = $('#cbLink'), lkOk = canLink(c), lkList = lkOk ? linkTargets(c) : [], lkKey = lkOk ? `${c.id}|${lkList.map((x) => x.id).join(',')}` : '';
+  lkBox.classList.toggle('hidden', !lkOk);
+  if (lkBox.dataset.k !== lkKey) {
+    lkBox.dataset.k = lkKey; lkBox.innerHTML = '';
+    lkBox.append(...lkList.slice(0, 3).map((m) => el('button', { type: 'button', class: 'btn sm', title: `Même événement que l'affaire ${m.num} (${m.ticket.motif || m.tpl.titre}, ${m.location?.label || m.ticket.adresse || 'adresse à valider'}) : une seule fiche, pas de moyens en double`,
+      onclick: () => { if (linkCall(c.id, m.id)) renderTicket(activeCall()); } }, `🔗 Rattacher à l'affaire ${m.num.slice(-3)}${m.ticket.motif ? ` · ${m.ticket.motif}` : ''}`)));
+  }
   // postes 15, 17, 18 : l'appel n'est pas pour nous -> on le transfère au bon centre
   const trBox = $('#cbTransfer'), trOk = canTransfer(c), trKey = trOk ? `${c.id}|${c.status}` : '';
   trBox.classList.toggle('hidden', !trOk);
@@ -806,7 +814,7 @@ bus.on('notify', notify);
 async function onClosed(call) {
   const res = evaluate(call);
   res.mode = call.mode; res.maxSimultaneous = G.maxSim || 1;
-  res.gain = earn(res.transferred ? Math.min(res.note, 10) : res.note); // l'affaire rapporte de l'argent au centre (un appel transféré rapporte peu : c'est un autre centre qui le traite)
+  res.gain = earn(res.transferred || res.reduced ? Math.min(res.note, 10) : res.note); // l'affaire rapporte de l'argent au centre (un appel transféré rapporte peu : c'est un autre centre qui le traite)
   res.callBilan = call.bilan?.text || ''; res.bilanSentTo = call.bilan?.sentTo || []; // (« bilan » = compte rendu des équipes, ne pas écraser)
   evaluations[call.id] = res;
   // Affaire clôturée : la fiche se vide (on passe à l'appel suivant s'il y en a un, sinon fiche vierge).
@@ -1260,6 +1268,13 @@ function bindUI() {
   window.addEventListener('resize', () => M.refreshSize());
   $('#btnHold').addEventListener('click', () => { const c = activeCall(); if (!c) return; c.status === 'hold' ? resume(c.id) : hold(c.id); });
   $('#btnHangup').addEventListener('click', () => { const c = activeCall(); if (c) hangup(c.id); });
+  // Revenir à l'écran du début (choix du poste et du mode), par exemple pour passer du SAMU aux pompiers
+  $('#btnChangePoste').addEventListener('click', () => {
+    if (!G.mode) { showStart(); return; }
+    const open = G.calls.filter((c) => !c.closedAt).length;
+    if (open && !confirm(`Revenir à l'écran du début ?\n\n${open} appel${open > 1 ? 's' : ''} ou intervention${open > 1 ? 's' : ''} en cours ${open > 1 ? 'seront arrêtés' : 'sera arrêté'} (les affaires déjà clôturées et votre progression sont gardées).`)) return;
+    location.reload(); // repart proprement : le jeu rouvre l'écran du début
+  });
   $('#btnRecall').addEventListener('click', () => { const c = activeCall(); if (c) doCallBack(c.id); });
   $('#btnJoker').addEventListener('click', () => { const m = R.useJoker(activeCall()); if (m) toast(m, 'ok', 8000); renderCallerBar(); });
   $('#btnExpress').addEventListener('click', () => { if (R.useExpress(activeCall())) toast('🚒 Renfort express : les engins que vous engagerez sur cet appel partiront tout de suite.', 'ok', 7000); renderCallerBar(); });
