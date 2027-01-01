@@ -59,7 +59,7 @@ function checkPwd(p, p2) {
   if ((p || '').length < 6) throw new Error('Le mot de passe doit faire au moins 6 caractères.');
   if (p2 !== undefined && p !== p2) throw new Error('Les deux mots de passe ne sont pas identiques.');
 }
-const offlineMsg = 'Pas d\'Internet : cette étape a besoin d\'une connexion. Réessayez une fois connecté.';
+const offlineMsg = 'Le serveur des comptes ne répond pas (pas d\'Internet, ou serveur momentanément en pause). Réessayez dans quelques minutes.';
 const nice = (e) => new Error(e.code === 'offline' ? offlineMsg : e.message);
 
 // Compte enregistré sur l'appareil (créé ou mis à jour) une fois le compte en ligne validé
@@ -132,7 +132,7 @@ export async function login(id, pwd, remember = true) {
   } catch (e) {
     if (e.code === 'offline') { // hors ligne : on joue avec le compte de l'appareil
       if (okLocal) { openSession(local, remember); return { acc: local }; }
-      throw new Error(local ? 'Mot de passe incorrect.' : 'Pas d\'Internet : impossible de retrouver votre compte en ligne. Réessayez une fois connecté.');
+      throw new Error(local ? 'Mot de passe incorrect.' : 'Le serveur des comptes ne répond pas (pas d\'Internet, ou serveur momentanément en pause) : impossible de retrouver votre compte en ligne. Réessayez dans quelques minutes.');
     }
     if (e.code !== 'badlogin' && e.code !== 'notconfirmed') throw e;
   }
