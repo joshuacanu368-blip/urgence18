@@ -18,7 +18,7 @@ Le cloud utilisé est **Supabase**, offre gratuite (aucune carte bancaire demand
 ## 2. Créer la table
 
 1. Menu de gauche → **SQL Editor** → **New query**.
-2. Copier-coller tout le contenu du fichier `cloud/supabase.sql`, puis **Run**.
+2. Copier-coller tout le contenu du fichier `cloud/supabase-tout.sql` (toutes les tables V2 + V3), puis **Run**.
    Il doit afficher « Success. No rows returned ».
 
 ## 3. Pas d'e-mail de confirmation
@@ -38,7 +38,7 @@ Ces deux valeurs sont **publiques** (elles sont faites pour être dans un site w
 
 ## À savoir
 
-- Sur l'offre gratuite, un projet qui n'est **pas utilisé pendant 7 jours** est mis en pause : il suffit de
-  cliquer sur **Restore project** dans Supabase. Le jeu continue de marcher en local pendant ce temps.
+- Sur l'offre gratuite, un projet qui n'est **pas utilisé pendant 7 jours** est mis en pause. Le robot GitHub
+  `.github/workflows/garder-comptes-actifs.yml` l'en empêche (une petite requête tous les 2 jours). Sinon : **Restore project** dans Supabase. Le jeu continue de marcher en local pendant ce temps.
 - Les comptes déjà créés sur un appareil : Réglages → Compte → **Mettre en ligne** (avec le mot de passe),
   ou simplement se déconnecter puis se reconnecter.
