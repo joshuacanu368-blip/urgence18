@@ -104,7 +104,9 @@ function powerOff() {
 function holdButton(b, ms, go, progress, tap = null) {
   let t = null, t0 = 0, raf = 0;
   const stop = () => { clearTimeout(t); cancelAnimationFrame(raf); t = null; progress?.(0); b.classList.remove('on'); };
-  if (tap) b.addEventListener('pointerup', () => { if (t && performance.now() - t0 < 450) { stop(); tap(); } }); // appui court
+  let tapped = 0;
+  const maybeTap = () => { if (t && performance.now() - t0 < 800) { stop(); tapped = performance.now(); tap(); } };
+  if (tap) { b.addEventListener('pointerup', maybeTap); b.addEventListener('touchend', maybeTap); b.addEventListener('click', () => { if (performance.now() - tapped > 1000 && performance.now() - t0 < 1500 && !b.classList.contains('on')) { tapped = performance.now(); tap(); } }); } // appui court
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); ctx(); b.classList.add('on'); t0 = performance.now(); const step = () => { progress?.(Math.min(1, (performance.now() - t0) / ms)); raf = requestAnimationFrame(step); }; step(); t = setTimeout(() => { stop(); go(); }, ms); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
   b.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) go(); });
@@ -112,8 +114,14 @@ function holdButton(b, ms, go, progress, tap = null) {
 holdButton($('#power'), 1000, () => (S.on ? powerOff() : powerOn()), (p) => { $('#powerFill').style.width = `${p * 100}%`; });
 holdButton($('#sos'), 1000, () => { if (!S.on || S.booting) return; if (!pcOn()) { sound.deny(); return; } sound.sos(); vib([300, 100, 300, 100, 300]); S.link.send('sos', { ch: S.ch }); flash('APPEL D\'URGENCE', el('div', { class: 'big' }, 'Silence radio demandé à toutes les équipes'), 2600, 'al'); },
   null, () => { // appui court sur le bouton orange : les Paramètres de l'appli
-    if (APP && typeof window.U18Android.settings === 'function') window.U18Android.settings();
-    else flash('BOUTON ORANGE', APP ? 'Mettez l\'appli à jour pour avoir les Paramètres. Maintenez 1 s : appel d\'urgence.' : 'Maintenez 1 seconde : appel d\'urgence. (Les Paramètres sont dans l\'appli Android.)', 2600);
+    if (APP && typeof window.U18Android.settings === 'function') { window.U18Android.settings(); return; }
+    let v = ''; try { v = window.U18Android?.version?.() || ''; } catch { /* rien */ }
+    const box = el('div', { class: 'tt dim' }, el('div', { class: 'tt-bub', style: 'left:12px;right:12px;top:50%;transform:translateY(-50%)' },
+      el('h3', {}, '⚙ Paramètres'),
+      el('p', {}, APP ? `Les Paramètres arrivent avec la version 1.2 de l'appli. Vous avez la version ${v || 'ancienne'}. Installez la mise à jour (réglages gardés). Maintenir ce bouton 1 seconde : appel d'urgence.` : 'Les Paramètres sont dans l\'appli Android URGENCE 18 Radio. Ici, maintenir ce bouton 1 seconde fait l\'appel d\'urgence.'),
+      el('div', { class: 'tt-b' }, el('button', { class: 'tt-skip', onclick: () => box.remove() }, 'Fermer'), el('span', { class: 'sp' }), APP || /android/i.test(navigator.userAgent) ? el('button', { class: 'tt-go', onclick: () => { box.remove(); location.href = 'https://joshuacanu368-blip.github.io/urgence18/app/radio-android.html'; } }, 'Mettre à jour') : null)));
+    for (const ev of ['pointerdown', 'pointerup', 'touchstart']) box.addEventListener(ev, (e) => e.stopPropagation());
+    document.body.append(box);
   });
 
 // ---------- Liaison ----------

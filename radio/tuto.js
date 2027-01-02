@@ -29,6 +29,9 @@ const NEWS = {
     { sel: '#sos', title: 'Nouveau : le bouton orange', text: 'Un appui ouvre les Paramètres de l\'appli. Le maintenir 1 seconde fait toujours l\'appel d\'urgence.' },
     { sel: '#sos', title: 'Nouveau : mises à jour dans l\'appli', text: 'Plus besoin de réinstaller : quand une nouvelle version sort, l\'appli propose « Mettre à jour » et s\'installe toute seule. Vous pouvez aussi vérifier depuis les Paramètres.' },
   ],
+  '1.3': [
+    { sel: '#sos', title: 'Bouton orange plus facile', text: 'Un appui court sur le bouton orange ouvre les Paramètres, même si le doigt bouge un peu.' },
+  ],
 };
 
 let on = false;

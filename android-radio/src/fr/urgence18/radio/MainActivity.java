@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE); // toujours la radio la plus récente du site (sans Internet : copie intégrée)
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); // mode Wi-Fi : liaison « ws:// » vers l'ordinateur
         s.setUserAgentString(s.getUserAgentString() + " U18Radio/" + version());
