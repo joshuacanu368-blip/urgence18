@@ -249,7 +249,7 @@ function qualifSections(call) {
     el('div', { class: 'grid3' },
       field('victimes', 'Nombre de victimes', { ph: 'ex : 1' }), select('sexe', 'Sexe', FICHE.sexe, null, false), field('age', 'Âge (approx.)', { ph: 'ex : 75 ans' })),
     g('grid3', select('conscience', 'Conscience', FICHE.conscience, null, false), select('respiration', 'Respiration', FICHE.respiration, null, false), select('saignement', 'Saignement', FICHE.saignement, null, false)),
-    g('grid2', field('douleur', 'Plaintes / douleurs', { ph: 'ex : douleur poitrine' }), field('antecedents', 'Antécédents / traitements', { ph: 'ex : cardiaque, sous anticoagulants' })));
+    g('grid3', field('douleur', 'Plaintes / douleurs', { ph: 'ex : douleur poitrine' }), select('intensite', 'Douleur (0 à 10)', FICHE.intensite, null, false), field('antecedents', 'Antécédents / traitements', { ph: 'ex : cardiaque, sous anticoagulants' })));
   const env = el('fieldset', {}, el('legend', {}, '5 · Environnement et risques'),
     el('div', { class: 'grid2' },
       select('danger', 'Danger sur place', FICHE.danger, null, false), field('vehicules', 'Véhicules impliqués', { ph: 'ex : 1 VL' })),

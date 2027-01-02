@@ -391,8 +391,10 @@ function newFiche(c, manual = false) {
 function autoNewFiche(c) {
   if (c.ficheDone || c.status !== 'ended' || G.activeId !== c.id) return;
   if (!c.engaged.length && !c.informed?.size) return;
-  clearTimeout(c._ficheT);
-  c._ficheT = setTimeout(() => { if (c.status === 'ended' && G.activeId === c.id) newFiche(c); }, 2500);
+  if (c._ficheT) return; // déjà programmé
+  // on laisse le temps de finir et de transmettre la fiche (2 min) ; tant que l'opérateur écrit dedans, on attend encore
+  const later = () => { c._ficheT = setTimeout(() => { if (c.ficheDone || c.status !== 'ended' || G.activeId !== c.id) return; if (document.activeElement?.closest?.('#ticket')) later(); else newFiche(c); }, 120000); };
+  later();
 }
 bus.on('fiche:done', (c) => newFiche(c, true));
 // Transmission de la fiche aux engins en route (bouton de la fiche ou de l'onglet Interventions)
@@ -738,12 +740,12 @@ function renderInterventions() {
   box.innerHTML = '';
   if (!list.length) { box.append(el('div', { class: 'empty' }, 'Aucune intervention en cours.')); return; }
   for (const c of list) {
-    const done = c.phase === 'terminée';
+    const done = c.phase === 'terminée' || !!c.closedAt;
     box.append(el('div', { class: `icard ${done ? 'done' : ''} ${c.id === G.activeId ? 'sel' : ''}`, onclick: () => { select(c.id); if (c.location) M.focus([c.location.lat, c.location.lon], 14); } },
       el('div', { style: 'display:flex;justify-content:space-between' }, el('b', {}, `${c.num} — ${c.ticket.motif || 'Non qualifié'}`), el('span', { class: 'muted' }, c.phase)),
       el('small', { class: 'muted' }, c.location?.label || ''),
       el('div', { class: 'vs' }, ...c.engaged.map((id) => { const v = fleet.vehicle(id); return el('span', { class: 'vchip', style: `background:${STATUS[v.status].color}`, title: STATUS[v.status].label }, `${v.id}${v.move && v.eta ? ' ' + fmtDuration((v.eta - Date.now()) / 1000) : ''}`); })),
-      el('div', { class: 'i-fiche' }, el('button', { class: 'btn sm', 'data-v3d': c.id, title: 'Voir l\'intervention en 3D : la situation sur place, puis les secours qui interviennent' }, '🎥 Voir en 3D')),
+      done ? null : el('div', { class: 'i-fiche' }, el('button', { class: 'btn sm', 'data-v3d': c.id, title: 'Voir l\'intervention en 3D : la situation sur place, puis les secours qui interviennent' }, '🎥 Voir en 3D')),
       canCallBack(c) ? el('div', { class: 'i-fiche' }, el('button', { class: 'btn sm', onclick: (e) => { e.stopPropagation(); doCallBack(c.id); } }, '📞 Rappeler le requérant'), c.flags.wrongPlace && !c.flags.foundPlace ? el('span', { class: 'warn-txt small' }, ' lieu introuvable : vérifiez l\'adresse') : null) : null,
       !done && fleet.unitsToInform(c).length ? el('div', { class: 'i-fiche' }, el('button', { class: 'btn ok sm', onclick: (e) => { e.stopPropagation(); sendFiche(c); } }, c.ficheSent ? '📻 Renvoyer la fiche à jour' : '📻 Transmettre la fiche aux engins'), c.ficheSent ? el('span', { class: 'muted small' }, ` transmise à ${fmtTime(c.ficheSent.at)}`) : null) : null,
       ...c.renforts.filter((r) => !r.decision).map((r) => el('div', { class: 'rf-inline' }, el('span', {}, `Renfort demandé : ${Object.entries(r.types).map(([t, n]) => `${n} ${t}`).join(', ')}`), renfortButtons(c, r)))));
@@ -754,10 +756,12 @@ function renderInterventions() {
 let v3dOpen = null;
 async function open3dFor(id) {
   unlockAudio();
+  const c0 = G.calls.find((x) => x.id === id);
+  if (!c0 || c0.closedAt || c0.phase === 'terminée') { toast('Cette intervention est terminée : il n\'y a plus rien à voir en 3D.', 'warn'); return; }
   try {
     const m = await import('./scene3d/viewer.js');
     v3dOpen?.close?.();
-    v3dOpen = m.open3d({ getCall: () => G.calls.find((x) => x.id === id), vehicle: fleet.vehicle, STATUS, fmt: fmtDuration });
+    v3dOpen = m.open3d({ getCall: () => G.calls.find((x) => x.id === id), vehicle: fleet.vehicle, STATUS, fmt: fmtDuration, radioLog: () => G.radio.slice(-40) });
   } catch (e) { console.error(e); toast('La vue 3D ne peut pas s\'ouvrir sur cet appareil (3D non prise en charge par le navigateur).', 'err', 6000); }
 }
 document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-v3d]'); if (b) { e.stopPropagation(); open3dFor(b.dataset.v3d); } }, true); // capture : marche aussi dans les bulles de la carte
