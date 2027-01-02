@@ -18,7 +18,7 @@ export function ctx() {
 export const speaker = () => { ctx(); return out.input; };
 export const setVolume = (v) => { fx.volume = v; if (out) out.gain.value = v; };
 
-function tone(f, at, dur, { gain = 0.3, type = 'sine', to = null } = {}) {
+export function tone(f, at, dur, { gain = 0.3, type = 'sine', to = null } = {}) {
   const a = ctx(), t = a.currentTime + 0.01 + at, g = a.createGain();
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.006);
   g.gain.setValueAtTime(gain, t + Math.max(0.008, dur - 0.008)); g.gain.linearRampToValueAtTime(0.0001, t + dur);

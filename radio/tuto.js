@@ -20,7 +20,7 @@ const STEPS = [
   { sel: '#yes', title: 'Touche verte', text: '« Reçu » pour un message, ou « Accorder » pour une demande de renfort.' },
   { sel: '#no', title: 'Touche rouge', text: 'Couper la voix, refuser un renfort, ou revenir en arrière.' },
   { sel: '#keys', title: 'Le clavier', text: '1 à 9 : messages prêts (Reçu, Répétez, Position, Bilan…). * verrouille le clavier, 0 ouvre l\'historique, # fait réécouter le dernier message.' },
-  { sel: '#sos', title: 'Le bouton orange', text: APP ? 'Touchez-le : il ouvre les Paramètres de l\'appli (mises à jour, bip du micro, écran allumé, vibrations, et ce didacticiel). Maintenez-le 1 seconde : appel d\'urgence à toutes les équipes.' : 'Maintenez-le 1 seconde : appel d\'urgence à toutes les équipes. Dans l\'appli Android, un simple appui ouvre aussi les Paramètres.' },
+  { sel: '#sos', title: 'Le bouton orange', text: APP ? 'Touchez-le : il ouvre les Paramètres (sons quand quelqu\'un parle, alarmes, fonction des touches 1 à 9 comme « code rouge à toutes les unités », batterie, mises à jour de l\'appli, et ce didacticiel). Maintenez-le 1 seconde : appel d\'urgence à toutes les équipes.' : 'Touchez-le : il ouvre les Paramètres (sons, alarmes, fonction des touches 1 à 9). Maintenez-le 1 seconde : appel d\'urgence à toutes les équipes.' },
   { title: '✅ C\'est parti', text: APP ? 'Allumez la radio, scannez le QR code du jeu et bonne garde ! Le didacticiel se relance depuis le bouton orange (Paramètres).' : 'Allumez la radio, tapez le code du jeu et bonne garde !' },
 ];
 // nouveautés par version de l'appli Android
@@ -28,6 +28,10 @@ const NEWS = {
   '1.2': [
     { sel: '#sos', title: 'Nouveau : le bouton orange', text: 'Un appui ouvre les Paramètres de l\'appli. Le maintenir 1 seconde fait toujours l\'appel d\'urgence.' },
     { sel: '#sos', title: 'Nouveau : mises à jour dans l\'appli', text: 'Plus besoin de réinstaller : quand une nouvelle version sort, l\'appli propose « Mettre à jour » et s\'installe toute seule. Vous pouvez aussi vérifier depuis les Paramètres.' },
+  ],
+  '1.4': [
+    { sel: '#sos', title: 'Nouveau : Paramètres de la radio', text: 'Bouton orange : choisissez le son quand quelqu\'un parle, le son des alarmes, et ce que fait chaque touche 1 à 9 (par exemple « À toutes les unités : code rouge », avec alarme).' },
+    { sel: '.bezel', title: 'Nouveau : vraie batterie', text: 'La batterie de la radio suit maintenant celle du téléphone, avec le pourcentage en haut de l\'écran.' },
   ],
   '1.3': [
     { sel: '#sos', title: 'Bouton orange plus facile', text: 'Un appui court sur le bouton orange ouvre les Paramètres, même si le doigt bouge un peu.' },

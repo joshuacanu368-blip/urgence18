@@ -276,6 +276,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void srStart(String lang, boolean interim) { runOnUiThread(() -> reco.start(lang, interim, !online())); }
         @JavascriptInterface public void srStop() { runOnUiThread(reco::stop); }
         @JavascriptInterface public void srCancel() { runOnUiThread(reco::cancel); }
+        @JavascriptInterface public int battery() {
+            try { Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)); int l = b.getIntExtra("level", -1), s = b.getIntExtra("scale", 100); return l < 0 || s <= 0 ? -1 : l * 100 / s; } catch (Exception e) { return -1; }
+        }
         @JavascriptInterface public void settings() { runOnUiThread(MainActivity.this::reglages); }
         @JavascriptInterface public void vibrate(String json) {
             if (!prefs().getBoolean("vib", true)) return;

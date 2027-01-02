@@ -77,7 +77,7 @@ function onMessage(p) {
   if (p.ty === 'ping' && Date.now() - pinged > 4000) { pinged = Date.now(); host.link.send('ping'); } // réponse directe : marche même si l'onglet du jeu est caché
   if (p.ty === 'chan') bus.emit('radiolink', host);
   else if (p.ty === 'ptt') { ph.tx = !!p.on; bus.emit('radiolink', host); }
-  else if (p.ty === 'tx' && typeof p.text === 'string') { ph.tx = false; operatorRadio(p.text, ph.ch || 1, { src: id }); bus.emit('radiolink', host); }
+  else if (p.ty === 'tx' && typeof p.text === 'string') { ph.tx = false; operatorRadio(p.text, +p.ch >= 1 && +p.ch <= 8 ? +p.ch : ph.ch || 1, { src: id }); // canal demandé (touche « à toutes les unités » : canal Commun) bus.emit('radiolink', host); }
   else if (p.ty === 'sos') operatorSOS(ph.ch || 1, id);
   else if (p.ty === 'rf') {
     const c = G.calls.find((x) => x.renforts.some((r) => r.id === p.id)); if (!c) return;

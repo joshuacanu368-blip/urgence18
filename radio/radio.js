@@ -4,6 +4,7 @@ import { makeLink, validCode, prettyCode, muDecode, fromB64, parseAddr, viaTag }
 import { Ptt, pttSupported } from '../../v3/js/ptt.js';
 import { sound, setVolume, noise, ctx, speaker } from '../../v3/js/radiofx.js';
 import { offerTuto } from './tuto.js';
+import { loadPrefs, applySounds, openSettings } from './settings.js';
 
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,6 +14,11 @@ const LABELS = ['Reçu', 'Répétez', 'Position', 'Bilan', 'Délai', 'Accordé',
 const DEFAULT = ['Commun', 'Pompiers', 'Police', 'SAMU', 'Inter 1', 'Inter 2', 'Inter 3', 'Inter 4'].map((nom, i) => ({ n: i + 1, nom, titre: nom, c: 0, l: [] }));
 
 const APP = !!window.U18Android; // dans l'appli Android URGENCE 18 Radio
+let PREFS = loadPrefs();
+function applyPrefs() { // touches 1 à 9 et sons choisis dans les Paramètres
+  PREFS.keys.forEach((k, i) => { QUICK[i] = k.t; LABELS[i] = k.l; const b = document.querySelector(`#keys button[data-k="${i + 1}"]`); if (b) { b.querySelector('small').textContent = k.l; b.setAttribute('aria-label', `Touche ${i + 1} : ${k.l}`); } });
+  applySounds(PREFS);
+}
 const S = { on: false, booting: false, code: null, via: null, link: null, up: false, pcAt: 0, ch: 1, vol: +(LS.get('u18-radio-vol') ?? 7), view: 'home', sel: 0, log: [], channels: DEFAULT, poste: '', batt: 1, digits: '', lock: false, tx: null, rx: null, alert: null, flash: null };
 if (!(S.vol >= 0 && S.vol <= 10)) S.vol = 7;
 const pcOn = () => S.up && Date.now() - S.pcAt < 32000;
@@ -27,14 +33,14 @@ addEventListener('resize', fit); fit();
 // ---------- Écran ----------
 const topBar = () => el('div', { class: 's-top' }, el('span', { class: 'bars', title: 'Liaison' }, ...[1, 2, 3, 4].map((i) => el('i', { class: pcOn() || (S.up && i < 2) ? 'on' : '' }))),
   el('span', {}, pcOn() ? 'Ordi connecté' : S.code ? 'Ordi non trouvé' : 'Sans liaison'), el('span', { class: 'sp' }), S.lock ? el('span', {}, 'Verrou') : null, S.vol === 0 ? el('span', {}, 'Muet') : null,
-  el('span', { class: `batt ${S.batt < 0.2 ? 'low' : ''}` }, el('i', { style: `width:${Math.round(S.batt * 100)}%` })), el('span', {}, new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })));
+  PREFS.pct ? el('span', { class: 'pct' }, `${Math.round(S.batt * 100)} %`) : null, el('span', { class: `batt ${S.batt < 0.2 ? 'low' : ''}` }, el('i', { style: `width:${Math.round(S.batt * 100)}%` })), el('span', {}, new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })));
 const soft = (l = '', r = '') => el('div', { class: 's-soft' }, el('span', {}, l), el('span', {}, r));
 const banner = (t, c = '') => el('div', { class: `s-ban ${c}` }, t);
 const hm = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const who = (m) => (m.mine ? (m.by === S.link?.id ? 'Vous' : m.by === 'pc' ? 'Vous (ordi)' : 'Autre radio') : m.from);
 
 function lists() {
-  if (S.view === 'quick') return { title: 'Messages prêts', items: QUICK.map((q, i) => [i + 1, q]), ok: (i) => { home(); transmit(QUICK[i]); }, l: 'Envoyer' };
+  if (S.view === 'quick') return { title: 'Messages prêts', items: QUICK.map((q, i) => [i + 1, q]), ok: (i) => { home(); sendKey(i); }, l: 'Envoyer' };
   if (S.view === 'chans') return { title: 'Canaux', items: S.channels.map((c) => [c.n, c.titre, c.c]), ok: (i) => { home(); setChannel(i + 1); }, l: 'Choisir' };
   if (S.view === 'who') { const c = chan(); return { title: `Canal ${S.ch} : ${c.c} équipe${c.c > 1 ? 's' : ''}`, items: c.l.length ? c.l.map(([id, st]) => ['', id, st]) : [['', 'Personne sur ce canal']], ok: () => home(), l: 'OK' }; }
   if (S.view === 'log') { const l = S.log.filter(hears).slice().reverse(); return { title: 'Historique', items: l.length ? l.map((m) => ['', `${who(m)} : ${m.text}`, hm(m.t)]) : [['', 'Aucun message']], ok: (i) => { const m = l[i]; home(); if (m) replay(m); }, l: 'Écouter' }; }
@@ -113,16 +119,7 @@ function holdButton(b, ms, go, progress, tap = null) {
 }
 holdButton($('#power'), 1000, () => (S.on ? powerOff() : powerOn()), (p) => { $('#powerFill').style.width = `${p * 100}%`; });
 holdButton($('#sos'), 1000, () => { if (!S.on || S.booting) return; if (!pcOn()) { sound.deny(); return; } sound.sos(); vib([300, 100, 300, 100, 300]); S.link.send('sos', { ch: S.ch }); flash('APPEL D\'URGENCE', el('div', { class: 'big' }, 'Silence radio demandé à toutes les équipes'), 2600, 'al'); },
-  null, () => { // appui court sur le bouton orange : les Paramètres de l'appli
-    if (APP && typeof window.U18Android.settings === 'function') { window.U18Android.settings(); return; }
-    let v = ''; try { v = window.U18Android?.version?.() || ''; } catch { /* rien */ }
-    const box = el('div', { class: 'tt dim' }, el('div', { class: 'tt-bub', style: 'left:12px;right:12px;top:50%;transform:translateY(-50%)' },
-      el('h3', {}, '⚙ Paramètres'),
-      el('p', {}, APP ? `Les Paramètres arrivent avec la version 1.2 de l'appli. Vous avez la version ${v || 'ancienne'}. Installez la mise à jour (réglages gardés). Maintenir ce bouton 1 seconde : appel d'urgence.` : 'Les Paramètres sont dans l\'appli Android URGENCE 18 Radio. Ici, maintenir ce bouton 1 seconde fait l\'appel d\'urgence.'),
-      el('div', { class: 'tt-b' }, el('button', { class: 'tt-skip', onclick: () => box.remove() }, 'Fermer'), el('span', { class: 'sp' }), APP || /android/i.test(navigator.userAgent) ? el('button', { class: 'tt-go', onclick: () => { box.remove(); location.href = 'https://joshuacanu368-blip.github.io/urgence18/app/radio-android.html'; } }, 'Mettre à jour') : null)));
-    for (const ev of ['pointerdown', 'pointerup', 'touchstart']) box.addEventListener(ev, (e) => e.stopPropagation());
-    document.body.append(box);
-  });
+  null, () => openSettings((p) => { PREFS = p; applyPrefs(); draw(); })); // appui court : les Paramètres
 
 // ---------- Liaison ----------
 function connect(code, via = null) {
@@ -223,9 +220,14 @@ const replay = (m) => { cutSpeech(false); setTimeout(() => { queue.unshift({ ...
 
 // ---------- Émission ----------
 const ptt = pttSupported ? new Ptt() : null;
-function transmit(text) {
+function sendKey(i) { // touche 1 à 9 (fonction choisie dans les Paramètres)
+  const k = PREFS.keys[i]; if (!k) return;
+  if (k.alarm && pcOn()) { sound.alarm(); vib([300, 100, 300]); }
+  transmit(k.t, k.all ? 1 : S.ch);
+}
+function transmit(text, ch = S.ch) {
   if (!pcOn()) { sound.deny(); flash('PAS DE LIAISON', 'L\'ordinateur n\'est pas connecté : message non envoyé.', 2000, 'al'); return; }
-  cutSpeech(); S.link.send('tx', { text, ch: S.ch }); sound.end(); flash('MESSAGE ENVOYÉ', [el('div', { class: 'dim' }, `Canal ${S.ch} · ${chan().nom}`), el('p', { class: 'rxt' }, text)], 1500, 'tx');
+  cutSpeech(); S.link.send('tx', { text, ch }); sound.end(); flash('MESSAGE ENVOYÉ', [el('div', { class: 'dim' }, ch !== S.ch ? `Canal ${ch} · ${S.channels[ch - 1]?.nom || 'Commun'} (toutes les unités)` : `Canal ${S.ch} · ${chan().nom}`), el('p', { class: 'rxt' }, text)], 1500, 'tx');
 }
 function press() {
   if (!S.on || S.booting || S.tx) return;
@@ -300,12 +302,12 @@ function key(k) {
   else if (k === 'left') setChannel(S.ch - 1); else if (k === 'right') setChannel(S.ch + 1);
   else if (k === 'softL') open('quick'); else if (k === 'softR') open('chans', S.ch - 1);
   else if (k === 'ok') open('who');
-  else if (k === 'yes') transmit(QUICK[0]);
+  else if (k === 'yes') sendKey(0);
   else if (k === 'no') { cutSpeech(); home(); }
   else if (k === '#') { const m = S.log.filter((x) => hears(x) && !x.mine).at(-1); if (m) replay(m); else flash('HISTORIQUE', 'Aucun message à réécouter.'); }
   else if (k === '*') { S.lock = !S.lock; flash(S.lock ? 'CLAVIER VERROUILLÉ' : 'CLAVIER DÉVERROUILLÉ', S.lock ? 'Le bouton PARLER marche toujours.' : ''); }
   else if (k === '0') { if (pcOn()) open('log'); else { S.link?.close(); S.link = null; S.code = null; S.via = null; S.up = false; LS.set('u18-radio-code', ''); draw(); } }
-  else if (/^[1-9]$/.test(k)) transmit(QUICK[+k - 1]);
+  else if (/^[1-9]$/.test(k)) sendKey(+k - 1);
 }
 for (const [k, l] of [...LABELS.map((x, i) => [String(i + 1), x]), ['*', 'Verrou'], ['0', 'Historique'], ['#', 'Réécouter']]) $('#keys').append(el('button', { dataset: { k }, 'aria-label': `Touche ${k} : ${l}` }, el('b', {}, k), el('small', {}, l)));
 const bind = (b, k) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); key(k); }); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.repeat) key(k); }); };
@@ -318,7 +320,10 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (S.tx) release(); } else { wl = null; awake(); S.link?.wake(); if (S.up) S.link.send('hello', { ch: S.ch }); } });
 addEventListener('pagehide', () => S.link?.send('bye'));
 addEventListener('hashchange', readCode);
-navigator.getBattery?.().then((b) => { const f = () => { S.batt = b.level; }; f(); b.addEventListener('levelchange', f); }).catch(() => {});
+applyPrefs();
+// batterie : celle du téléphone (l'appli la donne directement ; sinon le navigateur)
+if (typeof window.U18Android?.battery === 'function') { const f = () => { try { const v = +window.U18Android.battery(); if (v >= 0) { S.batt = v / 100; if (!S.tx && !S.rx) draw(); } } catch { /* rien */ } }; f(); setInterval(f, 30000); }
+else navigator.getBattery?.().then((b) => { const f = () => { S.batt = b.level; if (!S.tx && !S.rx) draw(); }; f(); b.addEventListener('levelchange', f); }).catch(() => {});
 function readCode() {
   const a = parseAddr(decodeURIComponent(location.hash.slice(1))) || parseAddr(LS.get('u18-radio-code'));
   if (a) { const same = a.code === S.code && viaTag(a.via) === viaTag(S.via); if (S.on && !same) connect(a.code, a.via); else if (!S.on) { S.code = a.code; S.via = a.via; LS.set('u18-radio-code', a.code + viaTag(a.via)); } }

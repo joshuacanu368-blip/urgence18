@@ -75,4 +75,21 @@ button:focus-visible { outline: 3px solid #8bd3ff; outline-offset: 2px; }
 .tt-bub p { margin: 0 0 12px; line-height: 1.45; font-size: 15px; }
 .tt-b { display: flex; gap: 8px; align-items: center; } .tt-b .sp { flex: 1; }
 .tt-b button { padding: 10px 14px; border-radius: 8px; background: #33383e; font-weight: 600; }
-.tt-b .tt-go { background: #e0701f; color: #fff; } .tt-b .tt-skip { background: transparent; opacity: .8; }
+.tt-b .tt-go { background: #e0701f; color: #fff; } .tt-b .tt-skip { background: transparent; opacity: .8; }/* paramètres de la radio */
+.pct { font-size: 11px; opacity: .9; margin-right: 3px; }
+.st { position: fixed; inset: 0; z-index: 1100; background: rgba(0, 0, 0, .8); overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.st-in { max-width: 520px; margin: 0 auto; padding: 14px 14px 40px; background: #171a1e; min-height: 100%; user-select: text; -webkit-user-select: text; }
+.st-head { display: flex; align-items: center; position: sticky; top: -14px; background: #171a1e; padding: 6px 0; z-index: 1; }
+.st-head h2 { flex: 1; font-size: 19px; color: #ffb36b; margin: 0; } .st-x { font-size: 22px; padding: 6px 12px; }
+.st h3 { margin: 18px 0 8px; font-size: 15px; color: #ff9a4a; border-bottom: 1px solid #333; padding-bottom: 4px; }
+.st-row { margin-bottom: 10px; } .st-row > label { display: block; font-size: 13px; opacity: .8; margin-bottom: 4px; }
+.st-line { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.st select, .st input:not([type]) { flex: 1; min-width: 0; background: #262a30; color: #eef0f2; border: 1px solid #3a4048; border-radius: 8px; padding: 9px; font: inherit; font-size: 14px; touch-action: manipulation; }
+.st input:not([type]) { width: 100%; margin: 5px 0; }
+.st-play, .st-btn { background: #33383e; border-radius: 8px; padding: 9px 12px; font-weight: 600; touch-action: manipulation; }
+.st-btn { display: block; width: 100%; margin: 8px 0; text-align: left; } .st-ok { background: #e0701f; color: #fff; text-align: center; margin-top: 18px; }
+.st-help { font-size: 13px; opacity: .75; margin: 0 0 8px; line-height: 1.4; }
+.st-key { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #2a2e33; } .st-kf { flex: 1; min-width: 0; }
+.st-num { width: 34px; height: 34px; border-radius: 8px; background: #2d3137; display: grid; place-items: center; font-size: 18px; flex: none; }
+.st-key .st-line input { flex: 0 0 110px; margin: 0; }
+.st-chk { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 0; touch-action: manipulation; } .st-chk input { width: 20px; height: 20px; }.st-chk { width: 100%; justify-content: flex-start; text-align: left; flex-direction: row; } .st-chk input { flex: none; margin: 0; order: -1; }
