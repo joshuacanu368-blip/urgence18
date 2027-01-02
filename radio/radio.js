@@ -3,6 +3,7 @@ import { el, $ } from '../../v3/js/util.js';
 import { makeLink, validCode, prettyCode, muDecode, fromB64, parseAddr, viaTag } from '../../v3/js/radiolink.js';
 import { Ptt, pttSupported } from '../../v3/js/ptt.js';
 import { sound, setVolume, noise, ctx, speaker } from '../../v3/js/radiofx.js';
+import { offerTuto } from './tuto.js';
 
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -100,15 +101,20 @@ function powerOff() {
   S.link?.send('bye'); setTimeout(() => { if (!S.on) { S.link?.close(); S.link = null; S.up = false; } }, 300);
   Object.assign(S, { on: false, booting: false, tx: null, rx: null, alert: null, flash: null, view: 'home' }); wl?.release?.().catch(() => {}); draw();
 }
-function holdButton(b, ms, go, progress) {
+function holdButton(b, ms, go, progress, tap = null) {
   let t = null, t0 = 0, raf = 0;
   const stop = () => { clearTimeout(t); cancelAnimationFrame(raf); t = null; progress?.(0); b.classList.remove('on'); };
+  if (tap) b.addEventListener('pointerup', () => { if (t && performance.now() - t0 < 450) { stop(); tap(); } }); // appui court
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); ctx(); b.classList.add('on'); t0 = performance.now(); const step = () => { progress?.(Math.min(1, (performance.now() - t0) / ms)); raf = requestAnimationFrame(step); }; step(); t = setTimeout(() => { stop(); go(); }, ms); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
   b.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) go(); });
 }
 holdButton($('#power'), 1000, () => (S.on ? powerOff() : powerOn()), (p) => { $('#powerFill').style.width = `${p * 100}%`; });
-holdButton($('#sos'), 1000, () => { if (!S.on || S.booting) return; if (!pcOn()) { sound.deny(); return; } sound.sos(); vib([300, 100, 300, 100, 300]); S.link.send('sos', { ch: S.ch }); flash('APPEL D\'URGENCE', el('div', { class: 'big' }, 'Silence radio demandé à toutes les équipes'), 2600, 'al'); });
+holdButton($('#sos'), 1000, () => { if (!S.on || S.booting) return; if (!pcOn()) { sound.deny(); return; } sound.sos(); vib([300, 100, 300, 100, 300]); S.link.send('sos', { ch: S.ch }); flash('APPEL D\'URGENCE', el('div', { class: 'big' }, 'Silence radio demandé à toutes les équipes'), 2600, 'al'); },
+  null, () => { // appui court sur le bouton orange : les Paramètres de l'appli
+    if (APP && typeof window.U18Android.settings === 'function') window.U18Android.settings();
+    else flash('BOUTON ORANGE', APP ? 'Mettez l\'appli à jour pour avoir les Paramètres. Maintenez 1 s : appel d\'urgence.' : 'Maintenez 1 seconde : appel d\'urgence. (Les Paramètres sont dans l\'appli Android.)', 2600);
+  });
 
 // ---------- Liaison ----------
 function connect(code, via = null) {
@@ -312,3 +318,6 @@ function readCode() {
 }
 readCode();
 window.RADIO = { S, transmit, key, press, release }; // pour les essais
+
+// didacticiel (1re fois) ou nouveautés (après une mise à jour de l'appli)
+setTimeout(offerTuto, 700);

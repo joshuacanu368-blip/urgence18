@@ -26,6 +26,7 @@ class Reco implements RecognitionListener {
     final Runnable unmute = new Runnable() { public void run() { mute(false); } };
     void mute(boolean m) {
         h.removeCallbacks(unmute);
+        if (m && !a.prefs().getBoolean("bipOff", true)) return; // réglage : bip gardé
         if (m == muted) return;
         muted = m;
         try { AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE); for (int s : STREAMS) am.adjustStreamVolume(s, m ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0); } catch (Exception e) { }

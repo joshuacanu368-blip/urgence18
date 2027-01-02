@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     Voix voix;
     Reco reco;
     Ble ble;
+    Maj maj;
     volatile boolean forceAssets = Config.TEST;
     volatile Network wifiBound = null;
     PermissionRequest camWait = null;
@@ -62,7 +63,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        maj = new Maj(this);
+        if (prefs().getBoolean("ecran", true)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         voix = new Voix(this);
         reco = new Reco(this);
@@ -111,11 +113,40 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, P_MICRO);
         open(getIntent(), true);
         premiereFois();
-        verifierMaj();
+        if (!maj.resultat(getIntent())) maj.verifier(true);
     }
 
     @Override
-    protected void onNewIntent(Intent i) { super.onNewIntent(i); open(i, false); }
+    protected void onResume() { super.onResume(); if (maj != null) maj.reprise(); }
+
+    SharedPreferences prefs() { return getSharedPreferences("radio", MODE_PRIVATE); }
+
+    /** ⚙ Paramètres de l'appli */
+    void reglages() {
+        SharedPreferences sp = prefs();
+        String[] noms = { "Mises à jour automatiques (au démarrage)", "Couper le bip du micro", "Garder l'écran allumé", "Vibrations" };
+        String[] cles = { "majAuto", "bipOff", "ecran", "vib" };
+        boolean[] val = new boolean[cles.length];
+        for (int i = 0; i < cles.length; i++) val[i] = sp.getBoolean(cles[i], true);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("⚙ Paramètres · version " + version())
+            .setMultiChoiceItems(noms, val, (d, i, on) -> {
+                sp.edit().putBoolean(cles[i], on).apply();
+                if (i == 2) { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+            })
+            .setPositiveButton("🔄 Rechercher une mise à jour", (d, w) -> maj.verifier(false))
+            .setNeutralButton("Plus…", (d, w) -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("⚙ Paramètres")
+                .setItems(new String[]{ "📖 Revoir le didacticiel", "🔐 Autorisations de l'appli (micro, appareil photo, Bluetooth)", "ℹ À propos" }, (d2, k) -> {
+                    if (k == 0) js("window.__u18tuto&&__u18tuto()");
+                    else if (k == 1) { try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { } }
+                    else maj.info("URGENCE 18 Radio", "Version " + version() + "\nLa radio portative du jeu URGENCE 18 (simulation fictive et pédagogique).");
+                }).setNegativeButton("Fermer", null).show())
+            .setNegativeButton("Fermer", null).show();
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); if (maj.resultat(i)) return; open(i, false); }
 
     /** Adresse de la radio dans le lien : urgence18radio://radio?r=123456789~b ou https://…/app/radio/#123456789 */
     static String addrOf(Uri u) {
@@ -199,26 +230,6 @@ public class MainActivity extends Activity {
         d.show();
     }
 
-    /** Nouvelle version de l'appli sur le site ? (au plus une fois par jour) */
-    void verifierMaj() {
-        SharedPreferences sp = getSharedPreferences("radio", MODE_PRIVATE);
-        if (System.currentTimeMillis() - sp.getLong("maj", 0) < 86400000L) return;
-        new Thread(() -> {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(SITE + "/urgence18/app/radio-android.json?t=" + System.currentTimeMillis()).openConnection();
-                c.setConnectTimeout(5000); c.setReadTimeout(5000);
-                String t = new String(readAll(c.getInputStream()), "UTF-8");
-                JSONObject j = new JSONObject(t);
-                sp.edit().putLong("maj", System.currentTimeMillis()).apply();
-                if (j.optLong("versionCode") > versionCode()) runOnUiThread(() -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Nouvelle version")
-                    .setMessage("La version " + j.optString("versionName") + " de l'appli URGENCE 18 Radio est disponible.")
-                    .setPositiveButton("Installer", (x, y) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(SITE + "/urgence18/app/radio-android.html"))); } catch (Exception e) { } })
-                    .setNegativeButton("Plus tard", null).show());
-            } catch (Exception e) { }
-        }).start();
-    }
-
     static byte[] readAll(InputStream in) throws java.io.IOException {
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); byte[] b = new byte[8192]; int n;
         while ((n = in.read(b)) > 0) o.write(b, 0, n);
@@ -264,7 +275,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void srStart(String lang, boolean interim) { runOnUiThread(() -> reco.start(lang, interim, !online())); }
         @JavascriptInterface public void srStop() { runOnUiThread(reco::stop); }
         @JavascriptInterface public void srCancel() { runOnUiThread(reco::cancel); }
+        @JavascriptInterface public void settings() { runOnUiThread(MainActivity.this::reglages); }
         @JavascriptInterface public void vibrate(String json) {
+            if (!prefs().getBoolean("vib", true)) return;
             try {
                 Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE); if (v == null) return;
                 Object o = new org.json.JSONTokener(json).nextValue();
