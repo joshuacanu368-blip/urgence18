@@ -7,7 +7,7 @@ const DEV = VERSION.startsWith('__');
 const CACHE = 'u3-' + VERSION;
 
 const SHELL = [
-  './', 'index.html', 'carte.html', 'js/carte.js', 'js/mapscreen.js', 'js/archive.js', 'manifest.webmanifest', 'version.json', 'css/app.css',
+  './', 'index.html', 'carte.html', 'js/carte.js', 'js/mapscreen.js', 'js/archive.js', 'js/tutorial.js', 'manifest.webmanifest', 'version.json', 'css/app.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/ai.js', 'js/audio.js', 'js/backend.js', 'js/dialogue.js', 'js/emotion.js','js/fleet.js', 'js/game.js',
   'js/location.js', 'js/map.js', 'js/progress.js', 'js/pwa.js','js/scoring.js', 'js/ticket.js', 'js/util.js', 'js/voice.js',

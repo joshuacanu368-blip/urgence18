@@ -808,4 +808,16 @@ body.carte2 #map2 { position: fixed; inset: 0; background: #111315; }
 .c2-wait { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; background: #0c0d0fd9; text-align: center; font-size: 15px; line-height: 1.7; }
 .c2-wait > div { padding: 20px 28px; border: 1px solid var(--line2); background: var(--panel); border-radius: 3px; max-width: 560px; }
 .c2-wait b { font: 600 18px var(--cond); color: var(--green2); } .c2-wait small { color: var(--muted); }
-.c2-wait.hidden { display: none; }
+.c2-wait.hidden { display: none; }/* didacticiel : projecteur sur l'élément + bulle */
+.tour, .tour-ask { position: fixed; inset: 0; z-index: 100000; }
+.tour.dim, .tour-ask { background: rgba(5, 8, 14, .7); }
+.tour-hole { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(5, 8, 14, .7), 0 0 0 3px #f0a21f, 0 0 24px 4px rgba(240, 162, 31, .6); transition: all .25s ease; pointer-events: none; }
+.tour-bubble { position: fixed; background: #1b2230; color: #f1f3f6; border: 1px solid #f0a21f; border-radius: 12px; padding: 14px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .55); max-width: calc(100vw - 24px); transition: top .25s ease, left .25s ease; }
+.tour-bubble.center { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px)); }
+.tour-bubble h3 { margin: 4px 0 6px; font-size: 17px; color: #ffc25a; }
+.tour-bubble p { margin: 0 0 12px; line-height: 1.45; font-size: 14px; }
+.tour-step { font-size: 11px; opacity: .7; text-transform: uppercase; letter-spacing: .04em; }
+.tour-btns { display: flex; gap: 8px; align-items: center; }
+.tour-btns .sp { flex: 1; }
+body.touring #modal.start, body.touring #toasts { display: none; }
+.help-tour { margin: 6px 0 12px; }

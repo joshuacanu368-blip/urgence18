@@ -5,6 +5,7 @@ import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account, renewCode, ensureCode, showCode } from './auth.js';
 import { startArchive, mainCourante, radioHistory, clearRadioHistory, byDay } from './archive.js';
+import { offerTutorial, replayFull, replayNews } from './tutorial.js';
 import { cloudEnabled, cloudLinked, cloudState, pull, push } from './cloud.js';
 import * as R from './rewards.js';
 import { SEASONS, currentSeason } from './data/scenarios-extra.js';
@@ -85,6 +86,9 @@ async function boot() {
   renderIndicators();
   if (!aiState.online) { M.useOffline(); toast('Mode hors ligne : fond de carte simplifié et répertoire d\'adresses intégré.', 'warn', 6000); }
   showStart();
+  // didacticiel : proposé aux nouveaux comptes ; après une mise à jour, visite des nouveautés (toujours possible de passer)
+  let isNew = false; try { isNew = !P.profile?.xp && !(await P.listMissions())?.length; } catch { /* rien */ }
+  setTimeout(async () => { const version = pwa.version || await fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((v) => v.version).catch(() => '0'); offerTutorial({ accountId: acc?.id, version, isNew }); }, 900);
 }
 
 // Les navigateurs ralentissent les minuteries d'un onglet caché (jusqu'à une par minute) : les engins ne partaient plus.
@@ -1274,6 +1278,7 @@ function showHelp() {
   showModal(el('div', {},
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '❓ Aide'),
+    el('div', { class: 'help-tour' }, el('button', { class: 'btn primary', onclick: () => { hideModal(); setTimeout(() => replayFull(), 80); } }, '🎓 Lancer le didacticiel'), ' ', el('button', { class: 'btn', onclick: () => { hideModal(); setTimeout(() => replayNews(pwa.version || '9.9.9'), 80); } }, '✨ Voir les nouveautés')),
     el('h3', {}, 'Déroulement'), el('ol', {},
       ...['Un appel sonne (colonne de gauche, clignote en rouge) : cliquez sur « Décrocher » (ou F4).',
         'Discutez librement avec l\'appelant : micro (🎙 / F2) ou clavier. Il comprend les questions reformulées et révèle les informations progressivement.',
