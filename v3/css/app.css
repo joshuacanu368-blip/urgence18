@@ -182,7 +182,7 @@ a.btn { display: inline-block; text-decoration: none; color: var(--txt); }
   #desk { grid-template-columns: var(--c1, 270px) var(--c2, minmax(420px, 1.1fr)) var(--c3, minmax(360px, .85fr)) var(--c4, minmax(420px, 1fr)); }
 }
 @media (max-width: 1500px) and (min-width: 901px) { .op-card { display: none; } }
-@media (max-width: 1400px) and (min-width: 901px) { .top-right .lbl { display: none; } .inds { display: none; } .brand small { display: none; } }
+@media (max-width: 1400px) and (min-width: 901px) { .top-right .lbl { display: none; } .top-right #btnCalls .lbl, .top-right #btnPause .lbl { display: inline; font-size: 12px; } .inds { display: none; } .brand small { display: none; } }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
 /* liseré de couleur par zone, comme sur les consoles de régulation */
 .panel::before { content: ''; position: absolute; left: 0; top: 0; right: 0; height: 2px; background: var(--zone, var(--line2)); z-index: 2; }
@@ -757,3 +757,5 @@ body.night .leaflet-tile-pane { filter: invert(.92) hue-rotate(180deg) brightnes
 .v3d-list { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 12px; }
 .v3d-list .vchip { color: #fff; font-size: .8rem; padding: 2px 8px; border-radius: 10px; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 .v3d-help { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.75); font-size: .8rem; text-shadow: 0 1px 3px #000; }
+/* boutons « Stop appels » et « Pause du jeu » : allumés quand actifs */
+#btnCalls.on, #btnPause.on { background: #7a2a16; color: #fff; border-color: #e0663d; }

@@ -29,11 +29,12 @@ export const letters = (w) => `. ${w.split('').map((c) => LETTRE_ENGIN[c] || c).
 const LETTRE_SIGLE = { ...Object.fromEntries(Object.entries(NOM_LETTRE).map(([k, v]) => [k, v.toLowerCase()])), A: 'a', S: 'èss', F: 'èf', L: 'èl', M: 'èm', N: 'èn', R: 'èr' };
 const sigle = (w) => w.split('').map((c) => LETTRE_SIGLE[c] || c).join(', ');
 const isVehicle = (w) => VEHICULES.has(w) || !!G?.vehicles?.some((v) => v.type === w);
-const SAY = { SMUR: 'smur', SAMU: 'samu', AMBU: 'ambulance', HELI: 'hélico', BAC: 'bac', GEND: 'gendarmerie', PSIG: 'psig', RAID: 'raid', CODIS: 'codis', OK: 'OK' };
+const SAY = { SMUR: 'smur', SAMU: 'samu', AMBU: 'ambulance', HELI: 'hélico', BAC: 'bac', GEND: 'gendarmerie', PSIG: 'psig', RAID: 'raid', CODIS: 'codis', OK: 'OK', FEU: 'feu', STOP: 'stop', RAS: 'rien à signaler', NON: 'non', OUI: 'oui', SDIS: 'sdis' };
 export function speakable(text) {
   return String(text)
     .replace(/\b(\d{4})-(\d{6})\b/g, (m, a, b) => `${+b.slice(-3)}`) // n° d'affaire : on ne lit que la fin
-    .replace(/\b[A-Z]{2,5}\b/g, (w) => SAY[w] || (isVehicle(w) ? letters(w) : w.length <= 4 ? sigle(w) : w))
+    // tous les sigles (engins, CTA, GIGN, PLS…) : lettre par lettre, comme quand on récite l'alphabet
+    .replace(/\b[A-Z]{2,5}\b/g, (w) => SAY[w] || (isVehicle(w) || w.length <= 4 ? letters(w) : w))
     .replace(/,\s*([.,;:!?])/g, '$1').replace(/\s+\./g, '.').replace(/([:;])\./g, '$1').replace(/\.\.+/g, '.').replace(/^\.\s*/, '').replace(/\s+/g, ' ').trim();
 }// Indicatif lisible : « VSAV 1 ARL » -> « V.S.A.V. 1 d'Arles »
 export function callsign(from) {
@@ -164,15 +165,20 @@ async function say(m, my) {
   if (!('speechSynthesis' in window)) { squelch(); return; }
   for (let w = 0; (voiceState.speaking || speechSynthesis.speaking) && w < 30000; w += 200) await wait(200);
   if (my !== token) return;
+  const pieces = parseVocal(text).filter((s) => s.kind === 'say').map((s) => s.text);
+  for (const piece of pieces.length ? pieces : [text]) {
+  if (my !== token) return;
   await new Promise((resolve) => {
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(piece);
     u.lang = 'fr-FR'; u.rate = 0.98; u.pitch = p.gender === 'f' ? 1.1 : 0.85; u.volume = 0.8;
     const fr = speechSynthesis.getVoices().filter((v) => /^fr/i.test(v.lang));
     if (fr.length) u.voice = fr[from2idx(m.from, fr.length)];
     let done = false; const fin = () => { if (!done) { done = true; resolve(); } };
-    u.onend = u.onerror = fin; setTimeout(fin, 1500 + text.length * 90);
+    u.onend = u.onerror = fin; setTimeout(fin, 1200 + piece.length * 90);
     speechSynthesis.speak(u);
   });
+  await wait(piece.length <= 12 ? 170 : 60);
+  }
   squelch();
   radioVoice.last = { text, engine: 'system', at: Date.now() };
 }

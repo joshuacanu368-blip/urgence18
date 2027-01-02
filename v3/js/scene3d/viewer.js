@@ -8,6 +8,7 @@
 import * as K from './kit.js';
 import { DECORS } from './decors.js';
 import { recipeFor } from './missions.js';
+import { dressSky, makePost } from './fx.js';
 
 const { T, person, updatePerson, vehicle3d, label, fire, updateFire, smoke, updateSmoke, jet, updateJet, sparks, updateSparks, stretcher, plane, at, rnd, tape, boat } = K;
 const ON = ['lieux', 'intervention'];
@@ -559,10 +560,17 @@ export function open3d({ getCall, vehicle, STATUS = {}, fmt = (s) => `${Math.rou
   const wrap = document.createElement('div'); wrap.className = 'v3d';
   wrap.innerHTML = `<div class="v3d-top"><div><b class="v3d-title"></b><small class="v3d-addr"></small></div><div class="v3d-btns"><button class="btn sm" data-a="cam" title="Revenir à la vue de départ">🎯 Recentrer</button><button class="btn sm" data-a="lbl" title="Afficher ou cacher les noms">🏷 Noms</button><button class="btn sm" data-a="spin" title="La caméra tourne toute seule autour de la scène">🔄 Tourner</button><button class="btn sm danger" data-a="close" title="Fermer la vue 3D">✕ Fermer</button></div></div><div class="v3d-phase"></div><div class="v3d-list"></div><div class="v3d-help">Glissez pour tourner · molette ou deux doigts pour zoomer · clic droit ou Maj pour déplacer</div>`;
   document.body.append(wrap);
-  const renderer = new T.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const phone = window.matchMedia('(max-width: 900px)').matches;
+  const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  // qualité : elle baisse toute seule si l'appareil a du mal (finesse de l'image, puis halo, puis ombres)
+  const Q = { pr: Math.min(phone ? 1.5 : 2, devicePixelRatio || 1), ema: 1 / 60, t: 0, lvl: 0 };
+  renderer.setPixelRatio(Q.pr); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.1 : 1.05; wrap.prepend(renderer.domElement);
   const ctx = buildScene(call0, night);
   ctx.radioSeen = Date.now();
+  const sky = dressSky(renderer, ctx.scene, { night, fog: !!ctx.R.fog });
+  let post = null; try { post = makePost(renderer, { night }); } catch { post = null; }
+  const sun = ctx.scene.children.find((o) => o.isDirectionalLight);
   catchUp(ctx, call0, vehicle);
   const cam = new T.PerspectiveCamera(50, 1, 0.1, 700);
   const home = { target: v3(ctx.decor.focus || [0, 1, 0]), pos: v3(ctx.decor.cam || [16, 12, 22]) };
@@ -594,8 +602,10 @@ export function open3d({ getCall, vehicle, STATUS = {}, fmt = (s) => `${Math.rou
   });
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
-  const resize = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setSize(w, h); cam.aspect = w / Math.max(1, h); cam.updateProjectionMatrix(); };
+  const resize = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setSize(w, h); post?.setSize(w, h, renderer.getPixelRatio()); cam.aspect = w / Math.max(1, h); cam.updateProjectionMatrix(); };
   const ro = new ResizeObserver(resize); ro.observe(wrap); resize(); setHome();
+  // ombres plus nettes : le soleil vise le lieu de l'intervention
+  if (sun) { sun.target.position.copy(home.target); sun.position.copy(home.target).add(new T.Vector3(30, 50, 25)); ctx.scene.add(sun.target); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42 }); sun.shadow.camera.updateProjectionMatrix(); }
   // panneau d'état
   const $t = wrap.querySelector('.v3d-title'), $a = wrap.querySelector('.v3d-addr'), $p = wrap.querySelector('.v3d-phase'), $l = wrap.querySelector('.v3d-list');
   let syncT = 0;
@@ -617,14 +627,23 @@ export function open3d({ getCall, vehicle, STATUS = {}, fmt = (s) => `${Math.rou
   let last = performance.now();
   const loop = (now) => {
     if (!alive) return;
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const raw = (now - last) / 1000, dt = Math.min(0.1, raw); last = now;
+    if (raw > 0 && raw < 0.5) { Q.ema += (raw - Q.ema) * 0.05; Q.t += raw; }
+    if (Q.t > 2.5 && Q.ema > 1 / 38 && Q.lvl < 5) { // l'appareil peine : on allège d'un cran
+      Q.t = 0; Q.lvl++;
+      if (Q.lvl === 1 || Q.lvl === 2) { Q.pr = Math.max(0.75, Q.pr * 0.75); renderer.setPixelRatio(Q.pr); resize(); }
+      else if (Q.lvl === 3 && post) post.bloom = false;
+      else if (Q.lvl === 4 && sun) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+      else if (Q.lvl === 5) { post = null; Q.pr = Math.max(0.6, Q.pr * 0.8); renderer.setPixelRatio(Q.pr); resize(); }
+    } else if (Q.t > 2.5) Q.t = 0;
     syncT += dt; if (syncT > 0.5) { syncT = 0; sync(); if (!alive) return; }
     orb.idle += dt; if (orb.spin || orb.idle > 25) { orb.th += dt * 0.07; }
     stepScene(ctx, dt);
     for (const l of ctx.labels) l.visible = labels && (l.parent?.visible !== false);
     place();
     for (const oc of ctx.decor.root.userData.occ || []) oc.o.visible = oc.side > 0 ? cam.position.z < oc.at : cam.position.z > -oc.at;
-    renderer.render(ctx.scene, cam);
+    sky.follow(cam);
+    if (post) post.render(ctx.scene, cam); else { renderer.setRenderTarget(null); renderer.render(ctx.scene, cam); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -632,7 +651,7 @@ export function open3d({ getCall, vehicle, STATUS = {}, fmt = (s) => `${Math.rou
     if (!alive) return;
     alive = false; ro.disconnect(); document.removeEventListener('keydown', onKey);
     ctx.scene.traverse((o) => { if (o.material?.map) o.material.map.dispose(); });
-    renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
+    sky.dispose(); post?.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
   }
-  return { close, ctx };
+  return { close, ctx, quality: Q };
 }

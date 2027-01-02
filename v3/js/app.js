@@ -99,11 +99,11 @@ function applySettings() {
   audioState.ringSound = RING_SOUNDS[s.ringSound] ? s.ringSound : 'console';
   audioState.caserneSound = CASERNE_SOUNDS[s.caserneSound] ? s.caserneSound : 'alarme';
   neural.enabled = s.neural !== false;
-  // remplissage de la fiche : par défaut tout est noté automatiquement (« adresse seulement » : l'appelant patiente plus longtemps)
-  // « adresse seulement » était le réglage d'office sur ordinateur (pas un vrai choix) : une fois, on passe à « tout »
-  if (s.fillMode === 'adresse' && !s.fillAuto2) s.fillMode = 'tout';
-  s.fillAuto2 = true;
-  autoFillState.mode = FILL_MODES[s.fillMode] ? s.fillMode : (s.autoFill === false ? 'rien' : 'tout'); // par défaut la fiche se remplit toute seule (ordinateur et téléphone)
+  // sur ordinateur, c'est à l'opérateur de remplir la fiche (seule l'adresse se remplit toute seule) ; sur téléphone, tout se remplit.
+  // La version 3.5 avait mis « tout » d'office sur ordinateur : on remet « adresse seulement » une fois.
+  const phone = window.matchMedia('(max-width: 900px)').matches;
+  if (!s.fillAuto3) { if (!phone && s.fillMode === 'tout') s.fillMode = 'adresse'; s.fillAuto3 = true; }
+  autoFillState.mode = FILL_MODES[s.fillMode] ? s.fillMode : (s.autoFill === false ? 'rien' : phone ? 'tout' : 'adresse');
   autoFillState.enabled = autoFillState.mode !== 'rien';
   G.patience = autoFillState.mode === 'tout' ? 1 : 1.8;
   radioVoice.enabled = s.radioVoice === true; // la voix radio s'active dans les réglages (bouton « Voix radio »)
@@ -1247,26 +1247,30 @@ function showHelp() {
 // Pause
 // =====================================================================
 let pausedAt = 0;
-const pauseLabel = (icon, txt) => { $('#btnPause').innerHTML = `<span class="ico">${icon}</span><span class="lbl"> ${txt}</span>`; };
+const btnHtml = (icon, txt) => `<span class="ico">${icon}</span><span class="lbl"> ${txt}</span>`;
+// deux boutons séparés : « Stop appels » (le reste continue) et « Pause du jeu » (tout s'arrête)
+function refreshPauseButtons() {
+  const c = $('#btnCalls'), p = $('#btnPause'); if (!c || !p) return;
+  const ch = G.callsPaused ? btnHtml('📞', 'Reprendre les appels') : btnHtml('📵', 'Stop appels');
+  const ph = G.paused ? btnHtml('▶', 'Reprendre le jeu') : btnHtml('⏸', 'Pause du jeu');
+  if (c.innerHTML !== ch) c.innerHTML = ch;
+  if (p.innerHTML !== ph) p.innerHTML = ph;
+  c.classList.toggle('on', !!G.callsPaused); p.classList.toggle('on', !!G.paused);
+}
+setInterval(refreshPauseButtons, 1000);
+function toggleCalls() {
+  if (!G.mode) { toast('La garde n\'a pas encore commencé : choisissez votre poste et un mode pour lancer les appels.', 'warn'); return; }
+  if (G.callsPaused) { G.callsPaused = false; G.cafeUntil = 0; G.nextCallAt = Date.now() + 8000; toast('Les appels reprennent.', 'ok'); }
+  else { G.callsPaused = true; toast('Plus de nouveaux appels. Les engins, la radio et les interventions continuent : vous pouvez gérer la radio tranquillement.', 'warn', 6000); }
+  refreshPauseButtons(); renderIndicators();
+}
 function togglePause() {
   if (!G.mode) { toast('La garde n\'a pas encore commencé : choisissez votre poste et un mode pour lancer les appels.', 'warn'); return; }
-  if (G.callsPaused && !G.paused) { // reprise des appels
-    G.callsPaused = false; G.nextCallAt = Date.now() + 8000; pauseLabel('❚❚', 'Pause');
-    toast('Les appels reprennent.', 'ok'); renderIndicators(); return;
-  }
   if (!G.paused) {
-    // deux sortes de pause : ne plus recevoir d'appels (tout le reste continue) ou tout figer
-    showModal(el('div', {},
-      el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
-      el('h2', {}, '⏸ Pause'),
-      el('div', { class: 'pause-choices' },
-        el('button', { class: 'btn primary big', onclick: () => { hideModal(); G.callsPaused = true; pauseLabel('■', 'Appels en pause'); toast('Plus de nouveaux appels. Les engins, la radio et les interventions continuent : vous pouvez gérer la radio tranquillement.', 'warn', 6000); renderIndicators(); } },
-          '📵 Ne plus recevoir d\'appels', el('small', {}, 'Les engins roulent, la radio parle, vous gérez les interventions en cours.')),
-        el('button', { class: 'btn big', onclick: () => { hideModal(); G.paused = true; pausedAt = Date.now(); stopSpeaking(); stopRadioVoice(); pauseLabel('▶', 'Reprendre'); toast('Simulation en pause.', 'warn'); } },
-          '⏸ Tout mettre en pause', el('small', {}, 'Tout s\'arrête : appels, engins, radio.')))));
+    G.paused = true; pausedAt = Date.now(); stopSpeaking(); stopRadioVoice(); refreshPauseButtons();
+    toast('Jeu en pause : tout est arrêté. Appuyez sur « Reprendre le jeu » pour continuer.', 'warn');
     return;
-  }
-  const d = Date.now() - pausedAt;
+  }  const d = Date.now() - pausedAt;
   for (const v of G.vehicles) { if (v.timer) v.timer.at += d; if (v.eta) v.eta += d; }
   for (const c of G.calls) {
     for (const k of ['firstRingAt', 'ringStart', 'pickupAt', 'holdAt', 'lastOperatorAt', 'lastCallerAt', 'sceneEndAt', 'onSceneAt', 'engageAt']) if (c[k]) c[k] += d;
@@ -1275,7 +1279,7 @@ function togglePause() {
     for (const r of c.renforts) r.at += d;
   }
   if (G.nextCallAt) G.nextCallAt += d;
-  G.paused = false; pauseLabel(G.callsPaused ? '■' : '❚❚', G.callsPaused ? 'Appels en pause' : 'Pause');
+  G.paused = false; refreshPauseButtons();
 }
 
 // =====================================================================
@@ -1340,8 +1344,9 @@ function bindUI() {
   initLayout();
   bus.on('layout', () => M.refreshSize());
   $('#btnPause').addEventListener('click', togglePause);
+$('#btnCalls').addEventListener('click', toggleCalls);
   $('#btnRadioVoice').addEventListener('click', toggleRadioVoice);
-  $('#btnCallNow').addEventListener('click', () => { unlockAudio(); if (!G.mode) { toast('Lancez d\'abord une mission (🎬).', 'warn'); return; } if (G.mode !== 'libre') { G.mode = 'libre'; } if (G.callsPaused) pauseLabel('❚❚', 'Pause'); callNow(); });
+  $('#btnCallNow').addEventListener('click', () => { unlockAudio(); if (!G.mode) { toast('Lancez d\'abord une mission (🎬).', 'warn'); return; } if (G.mode !== 'libre') { G.mode = 'libre'; } callNow(); refreshPauseButtons(); });
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && (G.mode || (startShown && !startOpen()))) { hideModal(); showNextEval(); } });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F2') { e.preventDefault(); toggleMic(); }

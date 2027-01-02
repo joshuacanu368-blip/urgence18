@@ -277,7 +277,9 @@ export function answer(v, text, { end = 0, all = false } = {}) {
   if (has(t, /\bbonne nuit|\bau revoir|\ba plus tard|\ba tout a l'heure|\bbonne soiree|\bbonne journee/)) return 'À bientôt CTA, on reste à l\'écoute.';
   if (has(t, /\b(blague|rigolo|drole)\b/)) return 'Pourquoi les pompiers ont des bretelles rouges ? Pour tenir leur pantalon ! Terminé.';
   if (/^merci( (beaucoup|bien|a vous|cta|les gars|a tous))*$/.test(t)) return pick(['À votre service.', 'De rien, terminé.']);
-  if (/^(ok |oui |c'est )?(bien )?(recu|entendu|compris|note|merci|termine|ok|parfait|d'accord|tres bien|super)( (merci|termine|cta|bien recu|bien|beaucoup|a vous))*$/.test(t)) return ''; // simple accusé de réception
+  if (/^(ok |oui |c'est )?(bien )?(recu|entendu|compris|note|merci|termine|ok|parfait|d'accord|tres bien|super)( (merci|termine|cta|bien recu|bien|beaucoup|a vous))*$/.test(t)) return pick(['OK, bien reçu.', 'Bien reçu, terminé.', 'Reçu CTA, terminé.']); // simple accusé de réception
+  // « Reçu pour la fin d'intervention », « bien reçu votre message », « ok c'est noté pour le bilan »… : l'équipe accuse réception, sans rien inventer
+  if (!q && !ord && /^(ok |oui |alors |bon )?(c'est )?(bien )?(recu|entendu|compris|note|bien note|parfait|d'accord|tres bien|ca marche|roger|pris en compte)\b/.test(t)) return pick(['OK, bien reçu.', 'Bien reçu, terminé.', 'Reçu CTA, terminé.']);
   if (/^(oui|affirmatif|exact|c'est ca|non|negatif)( merci)?$/.test(t)) return /^(non|negatif)/.test(t) ? 'Négatif, bien compris.' : 'Affirmatif, bien compris.';
   if (has(t, /^merci\b(?! de| d')/)) return pick(['À votre service.', 'De rien, terminé.']);
 
@@ -291,5 +293,6 @@ export function answer(v, text, { end = 0, all = false } = {}) {
   if (q) return scene ? pick(['Négatif, on n\'a pas cette information pour l\'instant. On vérifie et on vous rappelle.', 'On ne sait pas encore, on regarde et on vous rappelle tout de suite.']) : notThere(v);
   // Trop court ou pas clair : on fait préciser au lieu de dire oui à tout
   if (t.split(' ').length < 3) return t ? `J'ai entendu « ${quote(raw)} ». Vous pouvez préciser ?` : 'Message haché, répétez s\'il vous plaît.';
-  return pick([`Information reçue : ${quote(raw)}. On en tient compte.`, `Bien noté : ${quote(raw)}. On transmet à l'équipe.`, `Reçu pour ${quote(raw).replace(/^/, '« ')} ». Merci de l'info.`]);
+  // information donnée par le CTA : on accuse réception honnêtement, sans prétendre faire quelque chose
+  return pick([`Bien reçu, c'est noté : ${quote(raw)}.`, `Reçu : ${quote(raw)}. C'est noté.`, `OK, bien reçu : ${quote(raw)}.`]);
 }

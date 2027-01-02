@@ -1,6 +1,10 @@
 package fr.urgence18.radio;
 
+import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -15,7 +19,18 @@ import java.util.ArrayList;
 class Reco implements RecognitionListener {
     final MainActivity a;
     SpeechRecognizer sr;
-    boolean on = false;
+    boolean on = false, muted = false;
+    final Handler h = new Handler(Looper.getMainLooper());
+    // pas de « bip » du téléphone quand le micro s'ouvre ou se ferme : on coupe ces sons le temps de l'écoute
+    static final int[] STREAMS = { AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION };
+    final Runnable unmute = new Runnable() { public void run() { mute(false); } };
+    void mute(boolean m) {
+        h.removeCallbacks(unmute);
+        if (m == muted) return;
+        muted = m;
+        try { AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE); for (int s : STREAMS) am.adjustStreamVolume(s, m ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0); } catch (Exception e) { }
+    }
+    void unmuteSoon() { h.removeCallbacks(unmute); h.postDelayed(unmute, 700); }
 
     Reco(MainActivity a) { this.a = a; }
 
@@ -31,14 +46,15 @@ class Reco implements RecognitionListener {
         i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, a.getPackageName());
         if (offline) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true); // sans Internet : reconnaissance sur le téléphone
         on = true;
-        try { sr.startListening(i); } catch (Exception e) { on = false; send("error", "aborted"); send("end", null); }
+        mute(true);
+        try { sr.startListening(i); } catch (Exception e) { on = false; mute(false); send("error", "aborted"); send("end", null); }
     }
 
     void stop() { if (sr != null && on) sr.stopListening(); }
 
-    void cancel() { if (sr != null && on) { on = false; sr.cancel(); } }
+    void cancel() { if (sr != null && on) { on = false; sr.cancel(); } unmuteSoon(); }
 
-    void close() { try { if (sr != null) sr.destroy(); } catch (Exception e) { } }
+    void close() { mute(false); try { if (sr != null) sr.destroy(); } catch (Exception e) { } }
 
     void send(String ev, String data) { a.call("__u18sr", ev, data); }
 
@@ -55,12 +71,13 @@ class Reco implements RecognitionListener {
     @Override public void onEndOfSpeech() { }
     @Override public void onEvent(int t, Bundle p) { }
     @Override public void onPartialResults(Bundle b) { results(b, false); }
-    @Override public void onResults(Bundle b) { if (!on) return; on = false; results(b, true); send("end", null); }
+    @Override public void onResults(Bundle b) { if (!on) return; on = false; unmuteSoon(); results(b, true); send("end", null); }
 
     @Override
     public void onError(int e) {
         if (!on) return;
         on = false;
+        unmuteSoon();
         String w;
         switch (e) {
             case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: w = "not-allowed"; break;

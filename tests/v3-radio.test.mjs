@@ -54,7 +54,8 @@ test('réponses : bilan, position, essai, accusé de réception', () => {
   assert.match(T.answer(f, 'Faites-moi un bilan'), /dès que possible/);
   call.bilanText = 'Feu éteint.'; assert.match(T.answer(f, 'Quel est le bilan ?'), /Feu éteint/);
   assert.match(T.answer(f, 'Essai radio, me recevez-vous ?'), /cinq sur cinq/i);
-  assert.equal(T.answer(f, 'Bien reçu.'), ''); assert.equal(T.answer(f, 'FPT 1, bien reçu, merci'), '');
+  assert.match(T.answer(f, 'Bien reçu.'), /bien reçu|reçu cta/i); assert.match(T.answer(f, 'FPT 1, bien reçu, merci'), /bien reçu|reçu cta/i);
+  assert.match(T.answer(f, 'Reçu pour la fin d\'intervention'), /bien reçu|reçu cta/i); assert.doesNotMatch(T.answer(f, 'Reçu pour la fin d\'intervention'), /transmet/i);
   assert.match(T.answer(G.vehicles[0], 'Où êtes-vous ?'), /au centre/);
   assert.match(T.answer(f, 'Faites demi-tour'), /déjà engagés/);
 });
@@ -153,7 +154,8 @@ test('VSAV est lu avec toutes ses lettres', async () => {
   const { speakable } = await import('../v3/js/radiovoice.js');
   // chaque lettre d'un engin est dite seule, comme dans l'alphabet : « Vé. Èsse. Ah. Vé. »
   assert.equal(speakable('Départ VSAV 1, départ FPT 2.'), 'Départ. Vé. Èsse. Ah. Vé. 1, départ. Èffe. Pé. Té. 2.');
-  assert.equal(speakable('Pour le CTA.'), 'Pour le cé, té, a.');
+  assert.equal(speakable('Pour le CTA.'), 'Pour le. Cé. Té. Ah.');
+  assert.equal(speakable('Le GIGN arrive.'), 'Le. Jé. I. Jé. Ène. arrive.');
 });
 
 test('la ville suit le compte sur un autre appareil', async () => {

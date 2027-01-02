@@ -147,8 +147,9 @@ function sections(call) {
   // ----- 2. Localisation -----
   const loc = el('fieldset', {}, el('legend', {}, '2 · Localisation'),
     el('div', { class: 'grid2' },
-      field('adresse', 'Adresse (validée sur la carte)', { full: true, ro: true, ph: 'Onglet Localisation → valider' }),
-      field('commune', 'Commune', { ro: true }), field('cp', 'Code postal', { ro: true }),
+      // adresse : à taper soi-même, ou remplie toute seule quand l'appelant la donne et quand on la valide sur la carte
+      field('adresse', 'Adresse', { full: true, ph: 'Tapez-la, ou Localisation → rechercher et valider' }),
+      field('commune', 'Commune'), field('cp', 'Code postal'),
       field('gps', 'Coordonnées GPS', { ro: true }),
       select('lieuType', 'Type de lieu', FICHE.lieuType, null, false),
       el('div', { class: 'f full' }, el('button', { type: 'button', class: `btn ${call.location ? '' : 'primary'} addr-btn`, onclick: () => bus.emit('goto-loc') }, call.location ? 'Modifier la localisation' : 'Rechercher et valider l\'adresse')),
