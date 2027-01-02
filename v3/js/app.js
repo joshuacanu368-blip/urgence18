@@ -5,7 +5,7 @@ import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account, renewCode, ensureCode, showCode } from './auth.js';
 import { startArchive, mainCourante, radioHistory, clearRadioHistory, byDay } from './archive.js';
-import { offerTutorial, replayFull, replayNews } from './tutorial.js';
+import { offerTutorial, replayFull, replayNews, setTourView } from './tutorial.js';
 import { cloudEnabled, cloudLinked, cloudState, pull, push } from './cloud.js';
 import * as R from './rewards.js';
 import { SEASONS, currentSeason } from './data/scenarios-extra.js';
@@ -495,6 +495,7 @@ bus.on('stt:error', (e) => {
 // =====================================================================
 // Navigation téléphone
 // =====================================================================
+setTourView((v) => setView(v)); // didacticiel sur téléphone : il ouvre le bon onglet
 function setView(v) {
   document.body.dataset.view = v;
   $$('#mnav button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
@@ -1220,6 +1221,7 @@ function showSettings() {
   showModal(el('div', {},
     el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
     el('h2', {}, '⚙ Paramètres'),
+    el('div', { class: 'help-tour' }, el('button', { class: 'btn sm', onclick: () => { hideModal(); setTimeout(showHelp, 80); } }, '❓ Aide'), ' ', el('button', { class: 'btn sm primary', onclick: () => { hideModal(); setTimeout(() => replayFull(), 80); } }, '🎓 Didacticiel'), ' ', el('button', { class: 'btn sm', onclick: () => { hideModal(); setTimeout(() => replayNews(pwa.version || '9.9.9'), 80); } }, '✨ Nouveautés')),
     el('h3', {}, '👤 Compte'),
     el('div', { class: 'form-row' }, el('label', {}, account ? `Connecté : ${account.name}${account.email ? ` (${account.email})` : ''} · matricule ${account.matricule}` : 'Non connecté'),
       el('button', { class: 'btn danger sm', onclick: () => { if (confirm('Se déconnecter ? Au prochain lancement, il faudra entrer votre nom et votre mot de passe.')) logout(); } }, 'Se déconnecter')),
