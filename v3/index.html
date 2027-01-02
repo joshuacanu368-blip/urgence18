@@ -121,6 +121,7 @@
       <div id="mapWrap">
         <div id="map"></div>
         <div class="map-tools">
+          <button class="btn ghost sm screen2" id="btnScreen2" title="Ouvrir la carte dans une fenêtre à part, à poser sur votre 2e écran. Ici, la place de la carte affichera alors le tableau de toutes les unités.">🖥 2e écran</button>
           <button class="btn ghost sm" id="btnMeasure" title="Mesurer une distance">📏</button>
           <button class="btn ghost sm" id="btnSectors" title="Afficher les secteurs">▦</button>
           <button class="btn ghost sm" id="btnFocus" title="Centrer sur l'intervention">◎</button>
@@ -155,7 +156,7 @@
     <section id="bottom" class="panel z-radio">
       <div class="radio">
         <div class="panel-h wrap"><span>Radio</span><button class="btn sm" id="btnPhoneRadio" title="Utiliser votre téléphone comme radio portative">📻 Téléphone</button>
-          <span class="ph-tools"><label class="chk"><input type="checkbox" id="radioOnlyCall"> Appel</label> <button class="btn ghost sm" id="btnRadioVoice" title="Entendre (ou non) les messages radio à voix haute">Voix radio</button> <button class="btn ghost sm" id="btnAckAll" title="Acquitter tous les messages radio">Tout reçu</button></span></div>
+          <span class="ph-tools"><label class="chk"><input type="checkbox" id="radioOnlyCall"> Appel</label> <button class="btn ghost sm" id="btnRadioVoice" title="Entendre (ou non) les messages radio à voix haute">Voix radio</button> <button class="btn ghost sm" id="btnAckAll" title="Acquitter tous les messages radio">Tout reçu</button> <button class="btn ghost sm" id="btnRadioHist" title="Tout ce qui a été dit à la radio, y compris les parties précédentes">📜</button></span></div>
         <div id="chanBar" class="chan-bar" role="group" aria-label="Canal écouté"></div>
         <div id="radioLog" class="radio-log"></div>
         <form id="radioTalk" class="radio-talk" autocomplete="off">
@@ -165,7 +166,7 @@
         </form>
       </div>
       <div class="notifs">
-        <div class="panel-h"><span>Main courante</span></div>
+        <div class="panel-h"><span>Main courante</span><button class="btn ghost sm" id="btnMcHist" title="Toute la main courante, y compris les parties précédentes">📜 Historique</button></div>
         <div id="notifLog" class="notif-log"></div>
       </div>
     </section>

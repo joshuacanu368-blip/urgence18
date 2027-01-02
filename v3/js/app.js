@@ -4,6 +4,7 @@ import { G, activeCall, callById, initWorld, newCall, pickup, hold, resume, hang
 import { openWizard } from './wizard.js';
 import { initLayout, editLayout } from './layout.js';
 import { ensureLogin, logout, account, renewCode, ensureCode, showCode } from './auth.js';
+import { startArchive, mainCourante, radioHistory, clearRadioHistory, byDay } from './archive.js';
 import { cloudEnabled, cloudLinked, cloudState, pull, push } from './cloud.js';
 import * as R from './rewards.js';
 import { SEASONS, currentSeason } from './data/scenarios-extra.js';
@@ -15,6 +16,7 @@ import { infoItems, makeBilan, transmitBilan, bilanTargets } from './bilan.js';
 import { neural, checkInstalled, download, removeVoices, PACKS, MODELS, installedVoices, neuralReady, warmUp, testVoice } from './neural.js';
 import * as fleet from './fleet.js';
 import * as M from './map.js';
+import { initMapScreen } from './mapscreen.js';
 import { renderTicket, refreshDuration, refreshFicheMeta, proposedMeans, partnerServices } from './ticket.js';
 import { extractAddress, searchAddress } from './location.js';
 import { voiceState, startListening, stopListening, setHandsFree, speak, stopSpeaking } from './voice.js';
@@ -35,6 +37,7 @@ import { initRadioUI, renderChannels } from './radioui.js';
 import { restoreRoom } from './radiohost.js';
 import { tuned, hears } from './channels.js';
 import { chatter, chatterTick } from './radiotalk.js';
+import './tactical.js'; // trafic tactique sur les canaux d'intervention
 
 const selected = new Set();
 const evaluations = {}; // callId -> résultat
@@ -56,6 +59,7 @@ async function boot() {
   M.initMap();
   initWorld();
   M.drawStations();
+  initMapScreen(); // carte sur un 2e écran (fenêtre à part) + tableau des unités
   await P.loadProfile(acc);
   R.setUI({ showModal, hideModal }); await R.init(); // récompenses (roue, colis, série, examens…)
   document.body.classList.add(`season-${currentSeason()}`);
@@ -498,7 +502,7 @@ function updateBadges() {
   $('#mbAppels').classList.toggle('hidden', !G.calls.some((c) => c.status === 'ringing'));
 }
 bus.on('goto-loc', () => { if (isMobile()) setView('conv'); document.querySelector('[data-tab="loc"]').click(); });
-bus.on('radio', (m) => { if (m.kind !== 'causerie' && isMobile() && document.body.dataset.view !== 'radio') $('#mbRadio').classList.remove('hidden'); });
+bus.on('radio', (m) => { if (!['causerie', 'tactique'].includes(m.kind) && isMobile() && document.body.dataset.view !== 'radio') $('#mbRadio').classList.remove('hidden'); });
 // Réglages → Compte : état de la synchronisation en ligne
 const CLOUD_TXT = { ok: '☁️ Synchronisé en ligne', sync: '☁️ Synchronisation…', offline: '☁️ Hors ligne : la synchro se fera au retour d\'Internet', error: '☁️ Problème de synchronisation', off: '☁️ En ligne' };
 function cloudRow() {
@@ -811,12 +815,13 @@ function radioRow(m) {
     el('span', { class: 'txt' }, `${m.callNum ? `[${m.callNum}] ` : ''}${m.text}`),
     rf?.r ? renfortButtons(rf.c, rf.r)
       : m.recall && canCallBack(callById(m.callId)) ? el('span', {}, el('button', { class: 'btn sm', onclick: (e) => { e.stopPropagation(); if (!m.ack) fleet.ackRadio(m.id); doCallBack(m.callId); } }, '📞 Rappeler'), m.ack ? null : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'))
-      : m.ack ? el('span', { class: 'acked' }, ['alerte', 'cta', 'causerie'].includes(m.kind) || m.direct ? '' : 'reçu') : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'));
+      : m.ack ? el('span', { class: 'acked' }, ['alerte', 'cta', 'causerie', 'tactique'].includes(m.kind) || m.direct ? '' : 'reçu') : el('button', { class: 'btn sm ack', onclick: () => { fleet.ackRadio(m.id); } }, 'Reçu'));
 }
 function renderRadio() {
   const box = $('#radioLog');
   const only = $('#radioOnlyCall').checked;
   box.innerHTML = '';
+  if (!only) box.append(...pastRadioRows());
   for (const m of G.radio) if ((!only || m.callId === G.activeId) && hears(tuned.pc, m)) box.append(radioRow(m));
   box.scrollTop = box.scrollHeight;
 }
@@ -838,6 +843,47 @@ function notify({ kind = 'info', text }) {
   if (kind === 'warn' || kind === 'err') toast(text, kind);
 }
 bus.on('notify', notify);
+
+// ---------- Archives : main courante et radio des parties précédentes ----------
+const SESSION_T0 = Date.now();
+const dayTime = (t) => `${new Date(t).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} ${fmtTime(t)}`;
+function showPastMainCourante() {
+  const box = $('#notifLog'); if (!box || box.dataset.past) return; box.dataset.past = '1';
+  const past = mainCourante().filter((e) => e.t < SESSION_T0).slice(-40); if (!past.length) return;
+  const frag = document.createDocumentFragment();
+  for (const e of past) frag.append(el('div', { class: `nmsg old ${e.kind}` }, `${dayTime(e.t)} ${e.text}`));
+  frag.append(el('div', { class: 'sep-old' }, '— fin des parties précédentes · 📜 Historique pour tout voir —'));
+  box.prepend(frag);
+}
+function pastRadioRows() {
+  const past = radioHistory().filter((m) => m.t < SESSION_T0).slice(-30); if (!past.length) return [];
+  return [...past.map((m) => el('div', { class: 'rmsg old' }, el('span', { class: 'who' }, `${dayTime(m.t)} ${m.mine ? 'CTA' : m.from}`), el('span', { class: 'txt' }, `${m.num ? `[${m.num}] ` : ''}${m.text}`))),
+    el('div', { class: 'sep-old' }, '— radio des parties précédentes —')];
+}
+function openArchive(which) {
+  const radio = which === 'radio';
+  const list = radio ? radioHistory() : mainCourante();
+  const q = el('input', { placeholder: 'Rechercher (numéro d\'affaire, engin, mot…)', class: 'arch-q' });
+  const body = el('div', { class: 'arch-body' });
+  const draw = () => {
+    const s = q.value.trim().toLowerCase(); body.innerHTML = '';
+    const items = list.filter((e) => !s || `${e.text} ${e.from || ''} ${e.num || ''}`.toLowerCase().includes(s));
+    if (!items.length) { body.append(el('p', { class: 'dim' }, list.length ? 'Rien ne correspond à la recherche.' : 'Rien d\'enregistré pour l\'instant.')); return; }
+    for (const g of byDay(items).reverse()) {
+      body.append(el('h4', {}, g.day));
+      for (const e of g.items) body.append(el('div', { class: radio ? 'rmsg' : `nmsg ${e.kind}` }, radio ? [el('span', { class: 'who' }, `${fmtTime(e.t)} ${e.mine ? 'CTA' : e.from}${e.ch ? ` · canal ${e.ch}` : ''}`), el('span', { class: 'txt' }, `${e.num ? `[${e.num}] ` : ''}${e.text}`)] : `${fmtTime(e.t)} ${e.text}`));
+    }
+  };
+  q.addEventListener('input', draw); draw();
+  showModal(el('div', { class: 'arch' },
+    el('button', { class: 'btn ghost close', onclick: hideModal }, '✕'),
+    el('h2', {}, radio ? '📜 Historique radio' : '📜 Main courante'),
+    el('p', { class: 'dim' }, radio ? `${list.length} message(s) gardés sur cet appareil, même après avoir quitté le jeu. Vous pouvez supprimer cet historique.`
+      : `${list.length} ligne(s). La main courante ne peut pas être supprimée : chaque ligne s'efface toute seule au bout de 10 ans (durée de conservation administrative d'une main courante).`),
+    q, body,
+    radio ? el('button', { class: 'btn danger', onclick: () => { if (!confirm('Supprimer tout l\'historique radio ? Cette action est définitive.')) return; clearRadioHistory(); hideModal(); document.querySelectorAll('#radioLog .old, #radioLog .sep-old').forEach((x) => x.remove()); toast('Historique radio supprimé.', 'ok'); } }, '🗑 Supprimer l\'historique radio') : null));
+}
+startArchive();
 
 // =====================================================================
 // Fin d'affaire : évaluation
@@ -1345,6 +1391,9 @@ function bindUI() {
   bus.on('layout', () => M.refreshSize());
   $('#btnPause').addEventListener('click', togglePause);
 $('#btnCalls').addEventListener('click', toggleCalls);
+$('#btnMcHist').addEventListener('click', () => openArchive('mc'));
+$('#btnRadioHist').addEventListener('click', () => openArchive('radio'));
+showPastMainCourante(); try { renderRadio(); } catch { /* radio pas encore prête */ }
   $('#btnRadioVoice').addEventListener('click', toggleRadioVoice);
   $('#btnCallNow').addEventListener('click', () => { unlockAudio(); if (!G.mode) { toast('Lancez d\'abord une mission (🎬).', 'warn'); return; } if (G.mode !== 'libre') { G.mode = 'libre'; } callNow(); refreshPauseButtons(); });
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && (G.mode || (startShown && !startOpen()))) { hideModal(); showNextEval(); } });

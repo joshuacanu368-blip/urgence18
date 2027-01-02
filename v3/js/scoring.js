@@ -138,7 +138,9 @@ export function evaluate(call) {
   const notInformed = outKeys.filter((k) => !servicesOfKey(k).some((s) => call.informed?.has(s)));
   for (const s of new Set(notInformed.map((k) => servicesOfKey(k)[0]))) { s6 -= 0.4; errors.push(`Il fallait informer le ${SERVICES[s].num} (${SERVICES[s].label}) : ses moyens étaient nécessaires.`); }
   if (outKeys.length && !notInformed.length) good.push(`Service(s) partenaire(s) informé(s) : ${[...call.informed].map((s) => SERVICES[s].num).join(', ')}.`);
-  const allowed = reqTotal + Object.values(opt).reduce((a, b) => a + b, 0) + 1;
+  // les renforts justifiés accordés (évolution, bouton d'alerte d'une équipe) ne comptent pas comme du surdimensionnement
+  const renfortsOk = call.renforts.filter((r) => r.justified !== false && r.decision === 'accepte').reduce((a, r) => a + Object.values(r.types).reduce((x, y) => x + y, 0), 0);
+  const allowed = reqTotal + Object.values(opt).reduce((a, b) => a + b, 0) + 1 + renfortsOk;
   if (mine.length > allowed) { s6 -= 0.5; errors.push(`Moyens surdimensionnés (${mine.length} engagés).`); }
   if (call.renforts.some((r) => r.reason === 'manque')) { s6 -= 0.6; errors.push('Moyens initiaux insuffisants : le chef d\'agrès a dû demander un renfort.'); }
   const far = call.engageLog.filter((e) => e.dist > e.bestDist * 1.6 + 1500);

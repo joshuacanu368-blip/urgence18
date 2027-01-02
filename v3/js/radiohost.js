@@ -101,7 +101,7 @@ const pack = (m) => {
 bus.on('radio', (m) => {
   if (!phones.size || m.kind === 'alerte') return;
   const spoken = !m.mute, withVoice = spoken && !m.mine && m.kind !== 'cta' && neuralReady() && host.via !== 'b'; // Bluetooth trop lent pour la voix enregistrée : le téléphone lit lui-même
-  const by = [...phones.values()].some((ph) => (ph.ch || 1) === 1 || ph.ch === m.ch) || m.kind === 'renfort' || m.sos;
+  const by = [...phones.values()].some((ph) => (m.kind !== 'tactique' && (ph.ch || 1) === 1) || ph.ch === m.ch) || m.kind === 'renfort' || m.sos;
   const wav = withVoice && by;
   host.link.send('msg', { ...pack(m), say: spoken ? textOf(m).slice(0, 900) : '', v: voiceId(m), a: wav ? 1 : 0 });
   if (wav) sendVoice(m);

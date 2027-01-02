@@ -30,7 +30,8 @@ function setStatus(v, status, note = '') {
   bus.emit('vehicle:update', v);
 }
 
-const QUIET = new Set(['fin', 'retour', 'dispo', 'recu', 'causerie']);
+// 'tactique' : les messages des équipes sur le canal d'intervention (voir tactical.js), juste notés et entendus
+const QUIET = new Set(['fin', 'retour', 'dispo', 'recu', 'causerie', 'tactique']);
 export function radio(from, text, call, kind = 'info', extra = {}) {
   // les alertes de caserne et les réponses du centre ne sont pas des messages à acquitter ;
   // les fins et les retours non plus : ils sont seulement notés à la radio, sans signal
@@ -250,6 +251,7 @@ function startScene(v, call) {
     ...[...(tpl.events || []), ...autoHeli(call)].filter((e) => e.onScene).map((e) => ({ at: Date.now() + realMs(150 + (e.delay || 30) * 2), fn: () => sceneEvent(e, v, call) })),
     { at: call.sceneEndAt, fn: () => endScene(call) },
   ];
+  bus.emit('scene:start', { call, v }); // messages tactiques sur le canal d'intervention (tactical.js)
 }
 
 // Moyens manquants (seulement ceux que ce poste peut engager : le reste relève d'un autre service à informer)
@@ -259,13 +261,23 @@ export function missingMeans(call) {
 }
 const fmtNeed = (types) => Object.entries(types).map(([t, n]) => `${n} ${needLabel(t)}`).join(', ');
 
-function requestRenfort(call, from, types, text, reason = 'evolution', justified = true) {
-  if (!Object.keys(types).length) return;
+function requestRenfort(call, from, types, text, reason = 'evolution', justified = true, extra = {}) {
+  if (!Object.keys(types).length) return null;
   const r = { id: `RF${Date.now().toString(36)}${call.renforts.length}`, at: Date.now(), types, from, doneAt: null, reason, justified, decision: null, text };
   call.renforts.push(r);
-  radio(from, text, call, 'renfort', { renfortId: r.id });
-  bus.emit('notify', { kind: 'warn', text: `Demande de renfort sur ${call.num} : ${fmtNeed(types)} — à accorder ou refuser` });
+  radio(from, text, call, 'renfort', { renfortId: r.id, ...extra });
+  bus.emit('notify', { kind: 'warn', text: `${extra.panic ? '🚨 Bouton d\'alerte' : 'Demande de renfort'} sur ${call.num} : ${fmtNeed(types)} — à accorder ou refuser` });
   bus.emit('renfort:update', call);
+  return r;
+}
+// Bouton d'alerte d'une équipe (tactical.js) : vraie demande de renfort, à accorder ou refuser.
+// Seulement avec des moyens que ce poste engage et qui sont disponibles ; sinon, simple message (un autre service s'en charge).
+export function urgentRenfort(call, from, types, text) {
+  const target = call.location ? [call.location.lat, call.location.lon] : [call.loc.lat, call.loc.lon];
+  const mine = Object.fromEntries(Object.entries(types).filter(([k]) => Object.keys(requiredFor({ tpl: { moyens: { required: { [k]: 1 } } } }, G.poste).need).length
+    && k.split('|').some((t) => nearestAvailable(t, target).length)));
+  if (!Object.keys(mine).length) { radio(from, text, call, 'info', { panic: true }); return null; }
+  return requestRenfort(call, from, mine, text, 'alerte', true, { panic: true });
 }
 
 // L'opérateur accorde ou refuse une demande de renfort.

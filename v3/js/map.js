@@ -125,11 +125,12 @@ export function refreshSize() {
   map.invalidateSize();
   if (pendingView) { const v = pendingView; pendingView = null; map.setView(v.latlng || v.bounds.getCenter(), v.zoom || 15); if (v.bounds) map.fitBounds(v.bounds, { maxZoom: 16 }); } }
 
-export function focus(latlng, zoom = 15) { view({ latlng, zoom }); }
+export function focus(latlng, zoom = 15) { view({ latlng, zoom }); bus.emit('map:mirror', { k: 'focus', latlng: [latlng[0] ?? latlng.lat, latlng[1] ?? latlng.lng], zoom }); }
 
 // ---------- Résultats de recherche ----------
 export function showCandidates(results, onPick) {
   candLayer.clearLayers();
+  bus.emit('map:mirror', { k: 'cand', list: results.map((r) => ({ lat: r.lat, lon: r.lon, label: r.label })) }); // 2e écran
   results.forEach((r, i) => {
     const icon = L.divIcon({ className: '', html: `<div class="cmark">${i + 1}</div>`, iconSize: [18, 18], iconAnchor: [9, 9] });
     L.marker([r.lat, r.lon], { icon, zIndexOffset: 900 }).addTo(candLayer).bindTooltip(r.label).on('click', () => onPick && onPick(r, i));
@@ -138,20 +139,21 @@ export function showCandidates(results, onPick) {
     view({ bounds: L.latLngBounds(results.map((r) => [r.lat, r.lon])).pad(0.4) });
   }
 }
-export function clearCandidates() { candLayer.clearLayers(); }
+export function clearCandidates() { candLayer.clearLayers(); bus.emit('map:mirror', { k: 'cand', list: [] }); }
 
 // ---------- Géolocalisation du téléphone (cercle de précision) ----------
 let geoLayer = null;
 export function showGeoloc(g, fly = true) {
   if (!geoLayer) geoLayer = L.layerGroup().addTo(map);
   geoLayer.clearLayers();
+  bus.emit('map:mirror', { k: 'geo', g: g && !g.pending ? { lat: g.lat, lon: g.lon, acc: g.acc, source: g.source } : null, fly }); // 2e écran
   if (!g || g.pending) return;
   const circle = L.circle([g.lat, g.lon], { radius: g.acc, color: '#20c6d6', weight: 2, fillOpacity: 0.12, dashArray: '6 4' }).addTo(geoLayer);
   L.marker([g.lat, g.lon], { icon: L.divIcon({ className: '', html: '<div class="geomark">📡</div>', iconSize: [24, 24], iconAnchor: [12, 12] }), zIndexOffset: 950 })
     .addTo(geoLayer).bindTooltip(`Téléphone de l'appelant (${g.source}) — précision ±${g.acc} m`);
   if (fly) view({ bounds: circle.getBounds().pad(0.6) });
 }
-export function clearGeoloc() { geoLayer?.clearLayers(); }
+export function clearGeoloc() { geoLayer?.clearLayers(); bus.emit('map:mirror', { k: 'geo', g: null }); }
 
 // ---------- Secteurs (zone de premier appel de chaque caserne) ----------
 function hull(points) {

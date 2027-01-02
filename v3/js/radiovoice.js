@@ -70,7 +70,8 @@ function persona(from) {
 const queue = [];
 let busy = false, token = 0;
 // on entend : la voix radio activée (selon le canal écouté), et toujours une équipe qui répond à l'opérateur
-const audible = (m) => !audioState.radioOnPhone && !audioState.muted && (m.direct || (radioVoice.enabled && (m.kind === 'alerte' || !m.ch || hears(tuned.pc, m))));
+// le trafic tactique d'une intervention (tactical.js) ne s'entend que si on écoute ce canal-là (pas sur le canal commun)
+const audible = (m) => !audioState.radioOnPhone && !audioState.muted && (m.direct || (radioVoice.enabled && (m.kind === 'alerte' || !m.ch || (m.kind === 'tactique' ? tuned.pc === m.ch : hears(tuned.pc, m)))));
 bus.on('radio', (msg) => {
   if (audioState.radioOnPhone) return; // la radio passe par le téléphone
   if (msg.kind === 'alerte' && !radioVoice.enabled && !audioState.muted) { dispatchTones(); return; } // voix coupée : les tonalités seules

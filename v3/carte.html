@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>URGENCE 18 V3 — Carte (2e écran)</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='3' fill='%23c62a2f'/><text x='16' y='23' font-size='17' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>18</text></svg>">
+  <meta name="theme-color" content="#0c0d0f">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="carte2">
+  <div id="map2"></div>
+  <header class="c2-bar">
+    <span class="logo">18</span>
+    <b>Carte du secteur</b>
+    <span id="c2State" class="c2-state wait">En attente du jeu…</span>
+    <span class="c2-tools">
+      <button class="btn ghost sm" id="c2Focus" title="Centrer sur l'affaire sélectionnée dans le jeu">◎ Affaire en cours</button>
+      <button class="btn ghost sm" id="c2All" title="Voir toutes les interventions et les engins en déplacement">⤢ Tout voir</button>
+      <button class="btn ghost sm" id="c2Follow" title="Suivre automatiquement ce que vous regardez dans le jeu (adresse recherchée, « Voir »…)">🔗 Suivre le jeu</button>
+      <button class="btn ghost sm" id="c2Full" title="Afficher la carte en plein écran sur cet écran (Échap pour sortir)">⛶ Plein écran</button>
+    </span>
+  </header>
+  <div id="c2Legend" class="c2-legend"></div>
+  <div id="c2Wait" class="c2-wait">
+    <div><b>Carte sur le 2e écran</b><br>
+      Cette fenêtre affiche la carte du jeu en direct.<br>
+      Laissez le jeu ouvert dans la fenêtre principale : la carte se met à jour toute seule.<br>
+      <small>Si rien n'apparaît, revenez au jeu et cliquez sur « 🖥 2e écran » au-dessus de la carte.</small></div>
+  </div>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/carte.js"></script>
+</body>
+</html>
