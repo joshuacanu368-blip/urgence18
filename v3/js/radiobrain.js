@@ -67,6 +67,38 @@ function bilanOf(v, c) {
   return onScene(v) ? 'Reconnaissance en cours, on vous passe le bilan dès que possible.' : `Pas encore de bilan : nous sommes ${where(v)}`;
 }
 
+// ---------- Question précise sur la victime : on répond juste à ce qui est demandé ----------
+// On cherche dans le bilan de l'équipe le morceau qui répond (âge, conscience, douleur…) ; sinon une réponse nette.
+const TOPICS = [
+  { q: /\b(age|quel age|ans)\b/, c: /\d+ ans|enfant|bebe|nourrisson|agee|adolescent|jeune|parturiente/, no: (c) => (c.v?.age ? `La victime a ${c.v.age} ans.` : 'Adulte, on n\'a pas encore son âge exact.') },
+  { q: /\bhomme ou (une )?femme\b|\bsexe\b|\bun homme\b|\bune femme\b/, c: /\b(homme|femme|enfant|fille|garcon|parturiente|mere|bebe)\b/, no: () => 'On vous précise ça avec le bilan complet.' },
+  { q: /\bconscien\w*|\breveill\w*|\brepond\w*\b|\bparle\b/, c: /conscien|reveil|pls|coma|confus/, no: () => 'Oui, la victime est consciente et nous parle.' },
+  { q: /\brespir\w*|\bsouffl\w*/, c: /respir|ventil|acr|arret|asthme|rcp|detresse/, no: () => 'Oui, la victime respire normalement.' },
+  { q: /\b(incarcer\w*|coince\w*|bloque\w*|desincarc\w*)\b/, c: /incarc|desincar|coince/, no: () => 'Négatif, personne n\'est incarcéré.' },
+  { q: /\b(bless\w*|fracture\w*|saign\w*|plaie\w*|hemorrag\w*|casse\w*)\b/, c: /bless|fractur|saign|plaie|hemorr|trauma|brul|fracas/, no: () => 'Pas de blessure visible pour l\'instant.' },
+  { q: /\b(mal|douleur\w*|souffre\w*|plaint)\b/, c: /douleur|mal |fractur|plaie|trauma|brul|crise|colique/, no: () => 'Pas de douleur particulière signalée.' },
+  { q: /\b(tension|constantes|saturation|pouls|glycemie|temperature|frequence)\b/, c: /tension|satur|pouls|glyc|\d+\/\d+|temperat|hypo|hyper|fievre/, no: () => 'Constantes en cours, rien d\'alarmant pour l\'instant. On vous les passe avec le bilan.' },
+  { q: /\b(antecedent\w*|traitement\w*|medicament\w*|malade)\b/, c: /anticoag|traitement|anteced|diabet|sous \w+|epilep|cardiaque/, no: () => 'Pas d\'antécédent connu pour l\'instant, on se renseigne auprès de l\'entourage.' },
+  { q: /\b(ecg|electro\w*|medecin|medicalis\w*|smur|samu)\b/, c: /ecg|smur|medic|samu|avis/, no: () => 'Pas de médecin sur place pour l\'instant. On vous dit si on en a besoin.' },
+  { q: /\b(famille|proches?|entourage|temoins?|parents?)\b/, c: /proche|famille|accompagn|entourage|parent|temoin|mere/, no: () => 'Pas de famille sur place, seulement la victime.' },
+  { q: /\bcombien de (victimes|blesses|personnes|morts|impliques)\b|\bnombre de (victimes|blesses)\b|\bd'autres victimes\b|\bautres? blesses?\b/, c: /\d+ victime|victime\(s\)|victimes|aucune autre|seul|une victime|\d+ blesse/, no: (c) => { const n = c.v?.victimes ?? c.v?.nb; return n ? `${n} victime${n > 1 ? 's' : ''}.` : 'Une seule victime.'; } },
+  { q: /\b(transport\w*|evacu\w*|hopital|urgences|maternite)\b/, c: /transport|evacu|hopital|maternite|laisse sur place/, no: null },
+  { q: /\b(feu|flammes?|fumee|eteint|propag\w*)\b/, c: /feu|flamm|fumee|etein|propag|foyer|deblai/, no: null },
+];
+function detail(t, c) {
+  if (!c?.bilanText) return '';
+  const parts = c.bilanText.split(/(?<=[.;,])\s+/).map((s) => s.replace(/[.;,]+$/, '').trim()).filter(Boolean);
+  const got = [];
+  for (const tp of TOPICS) {
+    if (!tp.q.test(t)) continue;
+    const hit = parts.filter((p) => tp.c.test(norm(p)));
+    if (hit.length) { for (const h of hit) if (!got.includes(h)) got.push(h); }
+    else if (tp.no) { if (c.flags?.arret && /conscien|respir/.test(tp.q.source)) got.push('Négatif, la victime est en arrêt cardiaque, massage en cours'); else got.push(tp.no(c).replace(/\.$/, '')); }
+    if (got.length >= 2) break;
+  }
+  return got.length ? `${got.map(cap).join('. ')}.` : '';
+}
+
 // ---------- Question, ordre ou information ? ----------
 const QUESTION = /^vous (avez|voyez|savez|connaissez|entendez|pensez)\b|^(est ce|qui|que|quoi|quel(le)?s?|comment|pourquoi|combien|avez|etes|y a t il|ca )\b|\b(est ce qu\w*|qu'est ce|c'est quoi|combien|comment|pourquoi|quel(le)?s?|quand est ce|a quelle heure|d'ou|ou (etes|es|en|est|sont|vous|se))\b|\bou (vous )?etes\b|\b(avez|etes|voyez|recevez|entendez|savez|pensez|allez|venez|arrivez|rentrez|partez|aurez|serez|restez) vous\b|\b(a|est|va|reste|sont|ont|respire|parle|arrive|saigne) (t )?(il|elle|ils|elles|on)\b|\bquand$|\bou$|\bou non$/;
 const isQuestion = (raw, t) => (/\?/.test(raw) || has(t, QUESTION)) && !/^(quand|des que|si) vous\b/.test(t);
@@ -193,7 +225,7 @@ export function answer(v, text, { end = 0, all = false } = {}) {
     return scene ? `On est déjà ${where(v)}` : `Impossible tout de suite, nous sommes ${where(v)}`;
   }
   // « Le SMUR arrive dans cinq minutes », ou « il arrive quand, le SMUR ? »
-  if (ment && ment.type !== v.type && has(t, /\b(arriv\w*|en route|parti\w*|decoll\w*|sera la|rejoin\w*|quand|ou (est|en))\b/)) {
+  if (ment && ment.type !== v.type && has(t, /\b(arriv\w*|en route|parti\w*|decoll\w*|sera la|rejoin\w*|quand|ou (est|en)|sur place|sur les lieux|avec vous|(est|sont) la)\b/)) {
     const o = c && c.engaged.map(fleet.vehicle).find((x) => x?.type === ment.type && x.id !== v.id);
     if (q) return !o ? `${cap(nomType(ment.type))} n'est pas engagé avec nous, à notre connaissance.` : onScene(o) ? `${cap(nomType(ment.type))} est avec nous, sur les lieux.` : o.eta && o.status === 'route' ? `${cap(nomType(ment.type))} n'est pas encore là. Arrivée prévue dans ${minutesTo(o.eta)}.` : `On n'a pas encore ${nomType(ment.type)} en visuel.`;
     if (!ord) return `Reçu, on attend ${nomType(ment.type)}${scene ? ' sur place' : ''}.`;
@@ -203,13 +235,15 @@ export function answer(v, text, { end = 0, all = false } = {}) {
   if (c?.flags.wrongPlace && !c.flags.foundPlace && (ask || has(t, /\b(position|bilan|situation|statut|adresse)\b/))) return 'On ne trouve personne à cette adresse. Il nous faut l\'adresse exacte.';
   if (has(t, /\bposition\b(?! (laterale|d'attente|assise|allongee))|\bou (etes|es|est ce que vous|vous)\b|\bvous etes ou\b|\bt'es ou\b/) && (ask || !ord)) return `Nous sommes ${where(v)}`;
   if (ask && has(t, /\b(kilometres?|bornes|distance|loin)\b/)) return v.status === 'route' && v.dest ? `Encore ${fmtDist(haversine(v.pos, v.dest))} à faire.` : `Nous sommes ${where(v)}`;
-  if (ask && scene && has(t, /\b(fini|finir|termine\w*|en avez (vous )?pour|encore (pour )?longtemps|combien de temps|duree|liberes?)\b/)) return c?.sceneEndAt ? `On en a encore pour ${minutesTo(c.sceneEndAt)}.` : 'On vient d\'arriver, on ne sait pas encore.';
+  if (ask && scene && has(t, /\b(fini|finir|termine\w*|en avez (vous )?pour|encore (pour )?longtemps|combien de temps|duree|liberes?|partez|repartez|quittez)\b/)) return c?.sceneEndAt ? `On en a encore pour ${minutesTo(c.sceneEndAt)}.` : 'On vient d\'arriver, on ne sait pas encore.';
   if ((q && has(t, /\bcombien de temps\b|\barriv\w*|\bquand\b|\bminutes?\b|\bheure\b/)) || (ask && has(t, /\bdelai|\bheure d'arrivee\b/))) return v.status === 'route' && v.eta ? `Arrivée dans ${minutesTo(v.eta)}.` : cap(where(v));
   if (ask && has(t, /\b(feu|incendie|flammes?|fumee|foyer|propagation|brule)\b/)) {
     if (!scene) return notThere(v);
     if (c?.tpl?.domaine !== 'Incendie' && !/feu|incendie/i.test(motifOf(c))) return `Pas de feu ici, nous sommes là pour ${motifOf(c).toLowerCase()}.`;
     const d = sceneDone(c); return d < 0.35 ? 'Négatif, le feu est encore actif. Lances en action.' : d < 0.75 ? 'Feu circonscrit, il ne se propage plus. On continue l\'extinction.' : 'Feu éteint. Déblai et surveillance en cours.';
   }
+  // question précise sur la victime : la réponse à la question, pas tout le bilan
+  if (q && scene && !has(t, /\bbilan\b|\bsituation\b|\ba bord\b|\bequipage\b|\bvous etes combien\b/)) { const d = detail(t, c); if (d) return d; }
   if (ask && has(t, /\b(conscient\w*|inconscient\w*|respir\w*|pouls|coeur|arret cardiaque|parle)\b/)) {
     if (!scene) return notThere(v);
     if (c?.flags.arret) return 'Négatif, la victime est en arrêt cardiaque. Massage et défibrillateur en cours.';
@@ -254,7 +288,7 @@ export function answer(v, text, { end = 0, all = false } = {}) {
     return pick([`Reçu, on va ${ord.text}${later}.`, `Bien compris : ${ord.text}. On s'en occupe${later}.`, `Reçu : ${ord.text}. C'est pour nous${later}.`]);
   }
   if (/^(quand|des que|si) vous\b/.test(t)) return `Consigne reçue : « ${quote(raw)} ». On fera comme ça.`;
-  if (q) return pick([`Pour votre question, « ${quote(raw)} », on n'a pas l'information. On vérifie et on vous rappelle.`, `« ${quote(raw)} » : rien à signaler là-dessus pour l'instant. On vous tient au courant.`]);
+  if (q) return scene ? pick(['Négatif, on n\'a pas cette information pour l\'instant. On vérifie et on vous rappelle.', 'On ne sait pas encore, on regarde et on vous rappelle tout de suite.']) : notThere(v);
   // Trop court ou pas clair : on fait préciser au lieu de dire oui à tout
   if (t.split(' ').length < 3) return t ? `J'ai entendu « ${quote(raw)} ». Vous pouvez préciser ?` : 'Message haché, répétez s\'il vous plaît.';
   return pick([`Information reçue : ${quote(raw)}. On en tient compte.`, `Bien noté : ${quote(raw)}. On transmet à l'équipe.`, `Reçu pour ${quote(raw).replace(/^/, '« ')} ». Merci de l'info.`]);

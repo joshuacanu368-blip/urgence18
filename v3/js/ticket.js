@@ -109,7 +109,7 @@ export function ficheTypeFor(t, poste) {
 function typeBar(call) {
   const ft = FICHE_TYPES[call.ticket.ficheType];
   return el('div', { class: `fiche-type ft-${call.ticket.ficheType}` }, el('span', {}, `${ft.icon} Fiche ${ft.label.toUpperCase()}`),
-    el('small', { class: 'muted' }, call.ticket.domaine ? 'selon la nature choisie' : 'elle changera toute seule selon la nature choisie'));
+    el('small', { class: 'muted' }, call.ticket.domaine ? (call.ticket._auto?.nature && call.ticket._auto.motif === call.ticket.motif ? 'selon la nature reconnue automatiquement — vous pouvez la changer' : 'selon la nature choisie') : 'elle changera toute seule dès que l\'appelant aura expliqué ce qui se passe'));
 }
 // Mise à jour de l'état et de la transmission sans redessiner les cases (on ne gêne pas une saisie en cours)
 export function refreshFicheMeta(call) {

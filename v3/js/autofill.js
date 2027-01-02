@@ -122,10 +122,12 @@ export function applyFacts(call, key) {
   const mode = autoFillState.enabled ? autoFillState.mode || 'tout' : 'rien';
   if (mode === 'rien' || !call?.ticket) return [];
   if (mode === 'adresse' && !ADDRESS_KEYS.has(key)) return [];
-  const t = call.ticket;
+  // appel rattaché à une affaire : on complète la fiche de l'affaire (c'est elle qui est affichée)
+  const shown = call.linkedCall || call;
+  const t = shown.ticket;
   t._auto ||= {};
-  if (call.location) { if (mode === 'adresse') return []; } // position déjà validée : l'adresse est déjà dans la fiche
-  const f = ADDRESS_KEYS.has(key) ? (call.location ? {} : addressFields(call)) : {};
+  if (shown.location || call.location) { if (mode === 'adresse') return []; } // position déjà validée : l'adresse est déjà dans la fiche
+  const f = ADDRESS_KEYS.has(key) ? (shown.location || call.location ? {} : addressFields(call)) : {};
   if (mode === 'tout') Object.assign(f, fieldsFor(call, key, call.lastAnswer?.[key]));
   const changed = [];
   for (const [k, v] of Object.entries(f)) {
@@ -142,14 +144,29 @@ export function applyFacts(call, key) {
   }
   if (changed.length) {
     // mise à jour des cases affichées sans redessiner la fiche (on ne gêne pas une saisie en cours)
-    for (const k of changed) {
+    const visible = document.getElementById('ticketNum')?.textContent === `N° ${shown.num}`; // jamais dans la fiche d'un autre appel
+    for (const k of visible ? changed : []) {
       const inp = document.getElementById(`t_${k}`);
       if (inp && inp !== document.activeElement) { inp.value = t[k]; inp.classList.remove('autofilled'); void inp.offsetWidth; inp.classList.add('autofilled'); }
     }
-    bus.emit('ticket:change', call);
+    bus.emit('ticket:change', shown);
   }
   return changed;
 }
+
+// Nature de l'appel (domaine › catégorie › motif) : proposée toute seule dès que l'appelant a expliqué ce qui se passe.
+// Le type de fiche (pompiers, police, secours médical) suit. Jamais par-dessus un choix de l'opérateur, et modifiable.
+export function applyNature(call) {
+  const mode = autoFillState.enabled ? autoFillState.mode || 'tout' : 'rien';
+  const shown = call?.linkedCall || call, t = shown?.ticket, tpl = shown?.tpl;
+  if (mode !== 'tout' || !t || t.domaine || t.motif || !tpl?.domaine || !tpl.motif) return false;
+  t._auto ||= {};
+  t.domaine = tpl.domaine; t.categorie = tpl.categorie || ''; t.motif = tpl.motif;
+  Object.assign(t._auto, { domaine: t.domaine, categorie: t.categorie, motif: t.motif, nature: true });
+  bus.emit('ticket:nature', shown); bus.emit('ticket:change', shown);
+  return true;
+}
+bus.on('call:line', ({ call, m }) => { if (m?.who === 'caller' && call?.status === 'active') setTimeout(() => applyNature(call), 2500); });
 
 // petit délai : la case se remplit au moment où l'appelant répond, pas avant
 bus.on('call:fact', ({ call, key }) => setTimeout(() => applyFacts(call, key), 900));

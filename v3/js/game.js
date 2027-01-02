@@ -292,8 +292,9 @@ function scheduleDoublons(call) {
   for (const d of call.tpl.doublons) {
     if (Math.random() > (d.chance ?? 1)) continue;
     // ils appellent pendant qu'on est déjà en ligne : plusieurs appels en même temps
-    // déjà en ligne avec quelqu'un : c'est un collègue qui décroche (on ne l'entend pas), il nous prévient ensuite
-    setTimeout(() => { if (!G.mode || call.closedAt) return; if (G.calls.some((c) => c.status === 'active')) colleagueTakes(call, d.tpl); else newCall({ tplId: d.tpl, loc: call.loc, v: call.v, dupOf: call.id, parentId: call.id }); }, d.after * 1000);
+    // un autre témoin appelle pour la même affaire : c'est un collègue qui décroche (on ne l'entend pas)
+    // et qui nous prévient tout de suite ; on ne reçoit pas d'appel en double pour la même chose
+    setTimeout(() => { if (!G.mode || call.closedAt) return; colleagueTakes(call, d.tpl); }, d.after * 1000);
   }
 }
 const rootOf = (c) => c.dupOf || c.id;
@@ -320,13 +321,13 @@ export function colleagueTakes(main, tplId) {
   };
   colleagueFiches().push(fiche);
   (main.colleagueOwn ||= []).push(fiche.id);
-  // il finit son appel, puis il nous tient au courant
+  // il nous prévient tout de suite
   setTimeout(() => {
     if (!G.mode) return;
     fiche.told = true;
-    bus.emit('notify', { kind: 'warn', text: `👥 ${fiche.by} (autre opérateur) : j'ai eu un autre appel pour ${fiche.motif.toLowerCase()}${fiche.adresse ? `, ${fiche.adresse}` : ''}. ${fiche.nom} (${fiche.tel}) : « ${infos.slice(0, 2).join(' ')} » Fiche ${fiche.num.slice(-3)} à ajouter à votre affaire.` });
+    bus.emit('notify', { kind: 'warn', text: `👥 ${fiche.by} (autre opérateur) : je viens de prendre un autre appel pour ${fiche.motif.toLowerCase()}${fiche.adresse ? `, ${fiche.adresse}` : ''}. ${fiche.nom} (${fiche.tel}) : « ${infos.slice(0, 2).join(' ')} » Fiche ${fiche.num.slice(-3)} à ajouter à votre affaire.` });
     bus.emit('colleague:fiche', fiche);
-  }, G.colleagueDelayMs ?? randInt(20, 35) * 1000);
+  }, G.colleagueDelayMs ?? 0); // il prévient dès qu'il a l'appel
   return fiche;
 }
 export const canAddColleague = (call) => !!call && !call.closedAt && !call.linkedTo && !!call.pickupAt && colleagueFiches().some((x) => x.told && !x.linkedTo);

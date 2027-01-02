@@ -41,7 +41,8 @@ export const randomName = (gender) => `${pick(PRENOMS[gender || 'm'].adulte)} ${
 const joinLower = (prefix, s) => {
   if (!prefix) return s;
   const continues = /[a-zà-ÿ,]\s$/i.test(prefix); // "Bah ", "Alors, " : la phrase continue
-  return prefix + (continues && /^[A-ZÀ-Ý][a-zà-ÿ' ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+  // seulement les mots courants (« Il », « Le »…) : un prénom garde sa majuscule (« Alors, Sophie Roche »)
+  return prefix + (continues && /^(Il|Elle|Ils|Elles|Je|J'|On|Le|La|Les|L'|C'|Ça|Ce|Oui|Non|Au|Aux|Un|Une|Mon|Ma|Mes|Son|Sa|Ses|Nous|Vous|Juste|Pas|Dans|De|Des|Du|D'|En|Y|Tout|Là|Ici|Alors|Mais|Et|Je|Si)\b/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 };
 
 export function stylize(text, caller, stress, { annoyed = false } = {}) {
@@ -58,6 +59,6 @@ export function stylize(text, caller, stress, { annoyed = false } = {}) {
   if (prof === 'ado' && chance(0.35)) { pre(pick(['Genre, ', 'En fait, ', 'Bah ', ''])); t = t.replace(/\.$/, pick(['.', ', j\'vous jure.', ', c\'est chaud.'])); }
   if (prof === 'agee' && chance(0.25)) pre(pick(['Ah, mon pauvre monsieur, ', 'Écoutez, ', 'Oh, vous savez, ']));
   if (prof === 'confus' && chance(0.35)) pre(pick(['Euh… attendez… ', 'Je… je ne sais plus… si… ', 'Pardon, je m\'embrouille… ']));
-  if (prof === 'calme' && chance(0.2) && !/^(oui|d'accord|ok|hm|bien sûr|merci)\b/i.test(t)) pre(pick(['Bien sûr. ', 'D\'accord. ', 'Alors, ']));
+  // calme : il répond directement, sans « Bien sûr. » devant une réponse qui n'en demande pas
   return t.replace(/\s+/g, ' ').trim();
 }

@@ -191,13 +191,13 @@ let radioIn = null, radioNodes = [];
 function radioChain() {
   const c = ac();
   if (!radioIn) {
-    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; hp.Q.value = 0.9;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2700; lp.Q.value = 1.1;
-    const pk = c.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1700; pk.gain.value = 7; pk.Q.value = 1.2;
-    const sh = c.createWaveShaper(); const k = 4, curve = new Float32Array(2048); // saturation légère : son radio sans grésillement désagréable
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300; hp.Q.value = 0.7;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3800; lp.Q.value = 0.8;
+    const pk = c.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 2000; pk.gain.value = 3; pk.Q.value = 0.9;
+    const sh = c.createWaveShaper(); const k = 1.2, curve = new Float32Array(2048); // saturation légère : son radio sans grésillement désagréable
     for (let i = 0; i < curve.length; i++) { const x = (i / (curve.length - 1)) * 2 - 1; curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x)); }
     sh.curve = curve; sh.oversample = '2x';
-    const comp = c.createDynamicsCompressor(); comp.threshold.value = -30; comp.ratio.value = 8; comp.attack.value = 0.002; comp.release.value = 0.1;
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -24; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.1;
     const out = c.createGain(); out.gain.value = 0.55;
     hp.connect(lp); lp.connect(pk); pk.connect(sh); sh.connect(comp); comp.connect(out); out.connect(c.destination);
     radioIn = hp;
@@ -240,7 +240,7 @@ export function playRadio(r, seg) {
     const dur = data.length / r.sampleRate / p.pitch;
     const g = c.createGain(); g.gain.value = (0.75 / Math.max(0.05, peak)) * vol();
     src.connect(g); g.connect(radioChain());
-    radioNoise(dur + 0.05, 0.045 * vol()); // souffle de fond pendant qu'il parle
+    radioNoise(dur + 0.05, 0.018 * vol()); // léger souffle de fond pendant qu'il parle (la voix reste bien claire)
     radioNodes.push(src);
     src.onended = () => { radioNodes = radioNodes.filter((n) => n !== src); resolve(); };
     src.start();

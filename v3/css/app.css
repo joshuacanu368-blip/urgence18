@@ -425,6 +425,10 @@ a.btn { display: inline-block; text-decoration: none; color: var(--txt); }
 
 /* ---------- Modale ---------- */
 .modal { position: fixed; inset: 0; background: #000000c4; display: grid; place-items: center; z-index: 2000; }
+/* écran du début : la barre du haut reste visible et cliquable au-dessus */
+.modal.start { top: var(--topbar); }
+body.layout-edit .modal.start { display: none; } /* on voit les panneaux pour les déplacer, puis l'écran du début revient */
+.modal.start .modal-card { max-height: calc(100dvh - var(--topbar) - 24px); }
 .modal-card { width: min(920px, 94vw); max-height: 90vh; overflow: auto; background: var(--panel); border: 1px solid var(--line2); border-top: 3px solid var(--amber); border-radius: 2px; padding: 18px 22px; box-shadow: 0 20px 60px #000d; }
 .modal-card h2 { margin: 0 0 6px; color: #fff; font: 700 20px var(--cond); letter-spacing: .5px; }
 .modal-card h3 { color: var(--muted); margin: 16px 0 8px; font: 600 13px var(--cond); text-transform: uppercase; letter-spacing: 1.2px; }
@@ -585,6 +589,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; } .tbl th
   .rmsg .dim { grid-column: 1; }
   /* modales */
   .modal-card { width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; padding: 16px; }
+  .modal.start .modal-card { max-height: calc(100dvh - var(--topbar)); height: calc(100dvh - var(--topbar)); }
   .mode-grid, .cols3, .kpis { grid-template-columns: 1fr; }
   .crit { grid-template-columns: 1fr 70px 44px; } .crit small { grid-column: 1 / -1; }
   .form-row { flex-wrap: wrap; } .form-row label { min-width: 0; flex-basis: 100%; } .form-row input[type=text], .form-row select { min-width: 0; width: 100%; }

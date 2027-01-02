@@ -271,6 +271,8 @@ const DONT_KNOW = ['Je ne sais pas.', 'Je ne sais pas, je suis désolé.', 'Aucu
 
 // La dictée vocale perd souvent les apostrophes (« qu est ce qui se passe », « c est où », « s il respire ») : on les remet.
 export const elide = (s) => String(s).replace(/\b(qu|c|s|l|d|j|n|m|jusqu) (?=[aeiouyh])/g, "$1'").replace(/\bquest ce\b/g, "qu'est ce").replace(/\bquelqu un\b/g, "quelqu'un").replace(/\baujourd hui\b/g, "aujourd'hui");// Découpe en propositions et détecte les intentions
+// Sujets trop larges : ils ne passent que si la question ne parle de rien de plus précis
+const GENERIC_Q = new Set(['vehicles', 'color', 'hazards', 'signs', 'where', 'commune', 'number', 'what', 'health', 'road', 'building', 'access', 'since', 'evolution', 'with', 'danger', 'floor', 'inside', 'count']);
 export function detectIntents(text) {
   // Découpage en propositions sur le texte d'origine (pour garder les "?")
   const pieces = String(text).split(/(?<=[.?!;])\s*|\s+(?=(?:et|mais|puis|ensuite)\s)/i).filter((p) => p && p.trim());
@@ -286,7 +288,13 @@ export function detectIntents(text) {
     }
     for (const [id, re] of SOCIAL) if (re.test(cl)) add(found.social, id);
     if (advFound && !isQuestion) continue;
-    for (const [id, re] of QUESTIONS) if (re.test(cl)) { add(found.questions, id); cl = cl.replace(re, ' '); }
+    if (!isQuestion) { for (const [id, re] of QUESTIONS) if (re.test(cl)) { add(found.questions, id); cl = cl.replace(re, ' '); } continue; }
+    // une question = un sujet : on garde le sujet précis (« la fumée est de quelle couleur ? » -> la fumée, pas le teint)
+    const cands = [];
+    for (const [id, re] of QUESTIONS) { const m = cl.match(re); if (m) cands.push({ id, len: m[0].trim().length, generic: GENERIC_Q.has(id) }); }
+    const precise = cands.filter((x) => !x.generic), pool = precise.length ? precise : cands;
+    const scale = pool.find((x) => x.id === 'painscale'); // « sur 10, vous avez mal comment ? » : c'est l'échelle qu'on demande
+    if (pool.length) add(found.questions, (scale || pool.reduce((a, b) => (b.len > a.len ? b : a))).id);
   }
   // "breath_check" est aussi une question sur la respiration
   if (found.advice.includes('breath_check') && !found.questions.includes('breathing')) found.questions.push('breathing');
@@ -661,7 +669,7 @@ export function answer(c, text) {
   }
 
   // Appelant calme : donne parfois spontanément une information utile non encore dite
-  if (c.caller.profile === 'calme' && chance(0.25) && parts.length < 3) {
+  if (c.caller.profile === 'calme' && !qs.length && !intents.advice.length && chance(0.25) && parts.length < 3) {
     const k = (c.tpl.key || []).find((x) => !c.revealed.has(x) && !LOC_KEYS.has(x) && x !== 'callback');
     const v = k && factValue(k, c);
     if (v) { const said = fill(v, c.v); parts.push(said); c.lastAnswer[k] = said; c.revealed.add(k); revealedNow.push(k); }

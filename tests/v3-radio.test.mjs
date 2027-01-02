@@ -151,7 +151,9 @@ test('sans adresse : l\'équipe part dès que l\'adresse est validée', async ()
 
 test('VSAV est lu avec toutes ses lettres', async () => {
   const { speakable } = await import('../v3/js/radiovoice.js');
-  assert.equal(speakable('Départ VSAV 1, départ FPT 2.'), 'Départ vé, èss, aa, vé 1, départ èf, pé, té 2.');
+  // chaque lettre d'un engin est dite seule, comme dans l'alphabet : « Vé. Èsse. Ah. Vé. »
+  assert.equal(speakable('Départ VSAV 1, départ FPT 2.'), 'Départ. Vé. Èsse. Ah. Vé. 1, départ. Èffe. Pé. Té. 2.');
+  assert.equal(speakable('Pour le CTA.'), 'Pour le cé, té, a.');
 });
 
 test('la ville suit le compte sur un autre appareil', async () => {

@@ -99,9 +99,11 @@ function applySettings() {
   audioState.ringSound = RING_SOUNDS[s.ringSound] ? s.ringSound : 'console';
   audioState.caserneSound = CASERNE_SOUNDS[s.caserneSound] ? s.caserneSound : 'alarme';
   neural.enabled = s.neural !== false;
-  // remplissage de la fiche : sur ordinateur, par défaut seule l'adresse est notée automatiquement
-  // (on a un clavier pour noter le reste) et l'appelant patiente donc plus longtemps
-  autoFillState.mode = FILL_MODES[s.fillMode] ? s.fillMode : (s.autoFill === false ? 'rien' : isMobile() ? 'tout' : 'adresse');
+  // remplissage de la fiche : par défaut tout est noté automatiquement (« adresse seulement » : l'appelant patiente plus longtemps)
+  // « adresse seulement » était le réglage d'office sur ordinateur (pas un vrai choix) : une fois, on passe à « tout »
+  if (s.fillMode === 'adresse' && !s.fillAuto2) s.fillMode = 'tout';
+  s.fillAuto2 = true;
+  autoFillState.mode = FILL_MODES[s.fillMode] ? s.fillMode : (s.autoFill === false ? 'rien' : 'tout'); // par défaut la fiche se remplit toute seule (ordinateur et téléphone)
   autoFillState.enabled = autoFillState.mode !== 'rien';
   G.patience = autoFillState.mode === 'tout' ? 1 : 1.8;
   radioVoice.enabled = s.radioVoice === true; // la voix radio s'active dans les réglages (bouton « Voix radio »)
@@ -418,6 +420,8 @@ bus.on('call:location', (c) => { M.setIncident(c, true); M.clearCandidates(); re
 bus.on('call:closed', onClosed);
 bus.on('call:closed', () => renderRenfortBar());
 bus.on('ticket:change', (c) => { if (c.id === G.activeId) { renderCallerBar(); renderCalls(); } });
+// nature proposée toute seule : la fiche se redessine (type de fiche, rubriques) sauf si l'opérateur est en train d'y écrire
+bus.on('ticket:nature', (c) => { const a = activeCall(); if (a && (a === c || a.linkedCall === c) && !document.activeElement?.closest?.('#ticket')) renderTicket(a); });
 
 // =====================================================================
 // Saisie opérateur, micro
@@ -941,8 +945,15 @@ bus.on('call:select', renderInfoStrip);
 // =====================================================================
 // Fenêtres : accueil, missions, tableau de bord, paramètres, aide
 // =====================================================================
-function showModal(content) { const card = $('#modalCard'); card.innerHTML = ''; card.append(content); $('#modal').classList.remove('hidden'); }
-function hideModal() { $('#modal').classList.add('hidden'); }
+function showModal(content) { const card = $('#modalCard'); card.innerHTML = ''; card.append(content); $('#modal').classList.remove('hidden', 'start'); }
+// Avant le début de la partie, l'écran du début laisse la barre du haut visible et utilisable (réglages, aide, suivi…) ;
+// quand on ferme un de ces menus, on revient à l'écran du début.
+let startShown = false;
+const startOpen = () => $('#modal').classList.contains('start') && !$('#modal').classList.contains('hidden');
+function hideModal() {
+  $('#modal').classList.add('hidden'); $('#modal').classList.remove('start');
+  if (startShown && !G.mode) setTimeout(() => { if (!G.mode && $('#modal').classList.contains('hidden') && !document.querySelector('.v3d')) showStart(); }, 60);
+}
 
 // Encadré « Voix ultra-réalistes » : téléchargement unique, test, réglage
 const SAMPLES = [
@@ -1053,6 +1064,7 @@ function showStart() {
       el('span', {}, '📲 Envie de l\'avoir comme une appli (plein écran, icône sur l\'écran d\'accueil, jouable hors ligne) ? C\'est facultatif.'),
       el('button', { class: 'btn sm primary' }, 'Installer')),
     el('h3', {}, 'État des composants'), status));
+  $('#modal').classList.add('start'); startShown = true;
 }
 
 function showScenarios() {
@@ -1233,7 +1245,7 @@ function showHelp() {
 let pausedAt = 0;
 const pauseLabel = (icon, txt) => { $('#btnPause').innerHTML = `<span class="ico">${icon}</span><span class="lbl"> ${txt}</span>`; };
 function togglePause() {
-  if (!G.mode) return;
+  if (!G.mode) { toast('La garde n\'a pas encore commencé : choisissez votre poste et un mode pour lancer les appels.', 'warn'); return; }
   if (G.callsPaused && !G.paused) { // reprise des appels
     G.callsPaused = false; G.nextCallAt = Date.now() + 8000; pauseLabel('❚❚', 'Pause');
     toast('Les appels reprennent.', 'ok'); renderIndicators(); return;
@@ -1326,7 +1338,7 @@ function bindUI() {
   $('#btnPause').addEventListener('click', togglePause);
   $('#btnRadioVoice').addEventListener('click', toggleRadioVoice);
   $('#btnCallNow').addEventListener('click', () => { unlockAudio(); if (!G.mode) { toast('Lancez d\'abord une mission (🎬).', 'warn'); return; } if (G.mode !== 'libre') { G.mode = 'libre'; } if (G.callsPaused) pauseLabel('❚❚', 'Pause'); callNow(); });
-  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && G.mode) { hideModal(); showNextEval(); } });
+  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && (G.mode || (startShown && !startOpen()))) { hideModal(); showNextEval(); } });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F2') { e.preventDefault(); toggleMic(); }
     if (e.key === 'F4') { e.preventDefault(); const r = G.calls.find((c) => c.status === 'ringing'); if (r) doPickup(r.id); }
@@ -1337,7 +1349,7 @@ function bindUI() {
     if (e.key === 'F8') { e.preventDefault(); if (c) openWizard(); }
     if (e.key === 'F9') { e.preventDefault(); if (c && ['active', 'hold'].includes(c.status)) hangup(c.id); }
     if (e.key === 'F10') { e.preventDefault(); if (c && ['ended', 'missed'].includes(c.status)) bus.emit('fiche:done', c); }
-    if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && G.mode) { hideModal(); showNextEval(); }
+    if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && (G.mode || (startShown && !startOpen()))) { hideModal(); showNextEval(); }
   });
   document.addEventListener('click', unlockAudio, { once: true });
 }
